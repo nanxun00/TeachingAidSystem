@@ -1,0 +1,49 @@
+# 开发日志
+
+## 2026-11-19 — Day 1 基础工程
+
+### 环境与前提
+
+工作目录起初为空；WSL2 Ubuntu 26.04，系统 Python 3.14.4，uv 0.13.1，Git 2.53.0，Git 用户名与邮箱已配置。选用已安装的 Python 3.12.15，无系统安装或全局配置修改。没有找到正式需求文档，未宣称完成需求基线审阅。
+
+### 已完成与文件范围
+
+- 根 AGENTS.md、README.md、.gitignore；前端和 Java 仅 .gitkeep。
+- python-service/AGENTS.md 与独立 uv 项目，app/ 中实现配置、日志、响应、路由和异常处理，tests/ 中实现接口与配置测试。
+- other/docs/ 中建立项目背景、架构、阶段路线图与本日志。
+- 个人上下文在 Git 忽略的本地目录中，共享文档未纳入个人背景和私人规划。
+
+### 执行与结果
+
+1. 环境检查：pwd、ls、uname、os-release、python3 --version、uv --version、uv python list --only-installed、git --version、git config、git status、git remote、需求文件搜索。
+2. uv sync：成功，以 Python 3.12.15 创建服务 .venv，生成 uv.lock。另执行 uv sync --locked 成功。
+3. uv run pytest：最终 7 passed，无警告。覆盖接口、HTTP 错误与协议头、参数错误、500、配置优先级、URL 校验、OpenAPI、日志幂等。
+4. uv run uvicorn app.main:app --host 127.0.0.1 --port 8000：启动成功；curl 实测 /health 与 /api/v1/info 返回 200 且正文符合契约。
+5. httpx 实际 HTTP 检查：/openapi.json 返回 200 且两条业务路径存在；/docs 返回 200 且包含 Swagger UI HTML；未知路径返回统一 404。未执行浏览器端 CDN 资源加载验证。
+6. 验证完成后停止 Uvicorn，完成正常应用关闭。
+7. git init -b main 与 git remote add origin：仅根目录存在 .git，无嵌套仓库。git check-ignore 验证个人上下文、.env、虚拟环境和缓存被忽略，.env.example 不被忽略。
+
+### 遇到的问题与处理
+
+- 新版 Starlette 对 TestClient 的 httpx 兼容方式给出弃用警告；改用 httpx.AsyncClient + ASGITransport，AnyIO 作为显式测试依赖，重新测试无警告。测试显式运行应用生命周期。
+- git ls-remote https://github.com/nanxun00/TeachingAidSystem.git 失败：`could not read Username for 'https://github.com': No such device or address`。GitHub 连接器查分支返回 `Repository not found`。无法确认仓库存在性、可见性、写权限或远程提交状态，不能断言远程为空。
+
+### Git 交接状态与下一步
+
+本地 main 已初始化并准备首次暂存清单，尚无提交或远程推送。首次提交前由用户审阅完整清单；推送前须获得明确确认，并恢复认证、重新检查远程状态。若发现远程已有提交，先拉取并保留团队历史，不直接覆盖。推送 main 成功后再创建 dev/python。后续补充正式需求，并与 Java 团队确定首个接口契约。
+
+## 2026-11-19 — Python 服务架构审查与契约完善
+
+**已实现。** 保留应用工厂和两个系统 GET。FastAPI 的异常处理与 OpenAPI 共用 `ErrorResponse`，声明了必填的 `code`、`message` 和 `data: null`。补充应用模块和核心函数的中文职责说明，运行时服务版本与项目元数据由测试核对。
+
+**问题与处理。** 注入无效环境值后，旧测试在收集阶段导入 `app.main` 时即触发配置校验。pytest 现在在收集前屏蔽宿主服务变量和默认 dotenv，配置优先级用例仍可显式读取临时文件。原日志断言只有「找不到原始输入」这一条件，现在还必须捕获应用记录器输出的 ERROR 及异常类型。
+
+| 验证 | 本轮实际结果 |
+| --- | --- |
+| `uv sync --locked`、`uv run --locked pytest` | Python 3.12.15，锁定依赖同步成功，全部 9 项通过 |
+| 临时副本同时含无效 `.env` 和宿主变量 | 同一套 9 项通过。脱离 pytest 直接加载 ASGI 入口时按预期拒绝无效配置 |
+| 独立 Uvicorn 进程与真实 HTTP 请求 | `/health`、`/api/v1/info` 正文匹配且均为 200。`/openapi.json` 仅含两个系统操作，两者的 `4XX`、`500` 均引用统一错误模型。`/docs`、`/redoc` 返回 200 HTML，未知路径返回 404，`POST /health` 返回 405 并保留 `Allow: GET`。验证进程正常关闭 |
+
+**已确定待开发。** 优先用一门课程的脱敏资料验证带出处检索，业务代码随首个用例引入。各领域的使用者、数据流和验收样例见 [模块设计](../../python-service/docs/MODULE_PLAN.md)。
+
+**候选方案。** Java 双向调用路径、委托凭据和异步协议已写入 [API 草案](../../python-service/docs/API_DESIGN.md)，待双方联调确认。模型、索引、图存储与工作流技术按 [分阶段路线](../../python-service/docs/AI_ROADMAP.md) 评估。
