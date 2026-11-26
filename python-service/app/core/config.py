@@ -14,7 +14,10 @@ class Settings(BaseSettings):
     """启动时校验环境和日志级别。Java 地址仅预留给后续集成。"""
 
     model_config = SettingsConfigDict(
-        env_file=SERVICE_ROOT / ".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=SERVICE_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,
     )
 
     app_name: str = Field(default="TeachingAidSystem Python AI Service", min_length=1)

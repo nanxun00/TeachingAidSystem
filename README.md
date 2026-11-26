@@ -23,7 +23,7 @@ Day 1 服务骨架：配置、日志、统一 JSON 响应和异常处理、健�
 ```bash
 cd python-service
 uv sync --locked
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 访问 `/health`、`/api/v1/info`、`/docs`，运行 `uv run pytest` 验证。配置与响应示例见 [Python README](python-service/README.md)。

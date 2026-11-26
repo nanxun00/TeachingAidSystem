@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException
 from app.api.routes import router
 from app.core.config import SERVICE_VERSION, Settings
 from app.core.logging import configure_logging
+from app.core.request_logging import TracedFastAPI
 from app.schemas.response import ErrorCode, ErrorResponse
 
 logger = logging.getLogger("teaching_aid")
@@ -36,18 +37,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         logger.info("Service stopped")
 
-    application = FastAPI(
+    trace_headers = {
+        "X-Request-ID": {
+            "description": "本次请求实际采用的关联 ID。",
+            "schema": {"type": "string"},
+        }
+    }
+    application = TracedFastAPI(
         title=config.app_name,
         version=SERVICE_VERSION,
         lifespan=lifespan,
         responses={
+            200: {"headers": trace_headers},
             # 有入参的路由也使用统一的 4XX 模型，与校验异常处理器一致。
             "4XX": {
                 "model": ErrorResponse,
+                "headers": trace_headers,
                 "description": "HTTP 请求错误，或请求参数校验失败（422）。",
             },
             500: {
                 "model": ErrorResponse,
+                "headers": trace_headers,
                 "description": "未处理异常返回 INTERNAL_ERROR，data 为 null。",
             },
         },
