@@ -1,5 +1,7 @@
 # Python API 与 Java 通信契约
 
+Java 调用方和 Python 维护者可在此核对已实现的系统接口、Request ID 和错误响应。后半部分供两队评审双向业务调用，每节标题标明契约的确认状态。
+
 ## 当前可调用的接口（已实现）
 
 在 `python-service/` 启动 Uvicorn 后，`/openapi.json` 提供机器可读的契约，`/docs` 和 `/redoc` 提供文档页面。两个系统 GET 均无请求参数。下表的 JSON 是默认配置下响应体中的 `data`。

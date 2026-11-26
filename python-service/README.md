@@ -1,6 +1,6 @@
 # Python AI 服务
 
-**已实现**的能力包括独立 FastAPI 服务、配置、应用日志、健康检查、服务信息和统一错误响应。服务运行使用 Python 3.12、uv、FastAPI、Uvicorn、Pydantic 和 pydantic-settings。pytest、httpx 和 AnyIO 用于测试，具体版本由 uv.lock 固定。
+本页供 Python 服务开发者在本地启动 FastAPI、检查健康与服务信息接口，以及通过响应头中的 Request ID 查找访问日志。服务使用 Python 3.12、uv、FastAPI、Uvicorn、Pydantic 和 pydantic-settings。pytest、httpx 和 AnyIO 用于测试，具体版本由 uv.lock 固定。
 
 | 设计文档 | 适合查阅的内容 |
 | --- | --- |

@@ -1,4 +1,8 @@
-"""验证对外 HTTP 契约、配置来源以及异常在响应和应用日志中的表现。"""
+"""test_app.py 验证应用工厂组装后的 HTTP 契约、配置和请求追踪。
+
+测试通过 httpx 的 ASGITransport 直接调用独立的应用实例。测试专用路由
+触发校验失败、内部异常或请求交错。Uvicorn 自身的输出由 test_uvicorn.py 验证。
+"""
 
 import asyncio
 import logging
@@ -26,16 +30,19 @@ def anyio_backend() -> str:
 
 @pytest.fixture
 def settings() -> Settings:
+    """返回传给应用工厂的测试配置，显式跳过默认 .env。"""
     return Settings(_env_file=None, app_name="Test AI Service", app_env="test", log_level="INFO")
 
 
 @pytest.fixture
 def application(settings: Settings) -> FastAPI:
+    """用 settings 创建独立应用，让测试添加的路由只对本用例可见。"""
     return create_app(settings)
 
 
 @pytest.fixture
 async def client(application: FastAPI) -> AsyncIterator[AsyncClient]:
+    """在 application 生命周期内提供异步客户端，关闭异常透传以便检查 500 响应。"""
     async with application.router.lifespan_context(application):
         async with AsyncClient(
             transport=ASGITransport(app=application, raise_app_exceptions=False),
@@ -61,6 +68,7 @@ async def test_info(client: AsyncClient) -> None:
 
 
 async def test_http_errors(application: FastAPI, client: AsyncClient) -> None:
+    """通过 client 核对三种 HTTP 错误的公开正文及认证、方法协商所需的响应头。"""
     @application.get("/test/auth")
     def auth() -> None:
         raise HTTPException(401, detail="private-value", headers={"WWW-Authenticate": "Bearer"})
@@ -76,6 +84,7 @@ async def test_http_errors(application: FastAPI, client: AsyncClient) -> None:
 
 
 async def test_validation_error_contract(application: FastAPI, client: AsyncClient) -> None:
+    """向整数参数传入非数字文本以触发 422，核对响应头、公开正文和 OpenAPI 错误模型。"""
     @application.get("/test/number")
     def number(value: int) -> int:
         return value
@@ -100,6 +109,7 @@ async def test_internal_error_logs_type_only(
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """对照 500 响应和 caplog 中的异常类型、Request ID，并检查请求结束后的上下文。"""
     @application.get("/test/failure")
     def failure() -> None:
         raise RuntimeError("private-value")
@@ -123,6 +133,7 @@ async def test_internal_error_logs_type_only(
 
 
 def test_environment_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """用临时 .env 和环境变量验证加载优先级，并确认无效 Java 地址触发校验异常。"""
     env_file = tmp_path / ".env"
     env_file.write_text("APP_NAME=From dotenv\nJAVA_SERVICE_URL=http://java:8080\n", encoding="utf-8")
     monkeypatch.setenv("APP_NAME", "From environment")
@@ -140,6 +151,7 @@ def test_service_version_matches_project() -> None:
 
 
 async def test_openapi_and_docs(client: AsyncClient) -> None:
+    """核对系统路由声明的追踪头、错误模型及必填字段，并检查文档页可访问。"""
     response = await client.get("/openapi.json")
     assert response.status_code == 200
     schema = response.json()
@@ -160,6 +172,7 @@ async def test_openapi_and_docs(client: AsyncClient) -> None:
 
 
 def test_logging_is_idempotent(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    """从空处理器列表连续配置两次，验证同一事件不会因重复安装处理器而重复输出。"""
     logger = logging.getLogger("teaching_aid")
     monkeypatch.setattr(logger, "handlers", [])
     configure_logging(settings.log_level)
@@ -170,6 +183,7 @@ def test_logging_is_idempotent(settings: Settings, monkeypatch: pytest.MonkeyPat
 
 
 async def test_generated_request_ids(client: AsyncClient) -> None:
+    """从两个缺少追踪头的响应中取得不同的 UUIDv4，并核对请求外的默认标记。"""
     responses = [await client.get("/health"), await client.get("/api/v1/info")]
     ids = [response.headers["x-request-id"] for response in responses]
     assert all(UUID(value).version == 4 for value in ids)
@@ -184,7 +198,7 @@ async def test_invalid_request_ids(
     client: AsyncClient, values: list[str], capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # 用生产 formatter 核对实际写入 stderr 的整行文本。
+    """把 values 作为请求头发送，用 capsys 检查服务实际写出的日志只有一行。"""
     logger = logging.getLogger("teaching_aid")
     monkeypatch.setattr(logger, "handlers", [])
     configure_logging("INFO")
@@ -198,6 +212,7 @@ async def test_invalid_request_ids(
 
 
 async def test_overlapping_request_contexts(application: FastAPI, client: AsyncClient) -> None:
+    """让两个请求在同一路由内会合，核对各自挂起前、恢复后和退出时的上下文。"""
     barrier = asyncio.Barrier(2)
 
     @application.get("/test/context")

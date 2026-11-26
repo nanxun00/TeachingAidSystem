@@ -1,4 +1,8 @@
-"""在 HTTP 请求的完整生命周期内关联日志，并记录一条安全的访问事件。"""
+"""request_logging.py 负责 HTTP 请求追踪、响应头回传及安全访问日志。
+
+app.main 通过 TracedFastAPI 安装中间件，core.logging 从请求上下文读取 ID。
+日志字段只取定位请求所需的信息，查询串、正文及认证头可能含教学数据或凭据。
+"""
 
 import logging
 import re
@@ -18,14 +22,23 @@ HTTP_METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRA
 
 
 class RequestLoggingMiddleware:
+    """封装内层 ASGI 应用，使路由、异常处理器和日志过滤器共享本次 Request ID。"""
+
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """从 scope 读取请求信息，透传 receive，通过 send 发送带 ID 的响应。
+
+        非 HTTP 事件直接交给内层应用。HTTP 处理结束后恢复进入前的上下文。
+        内层抛出的普通异常以固定消息的 RuntimeError 传给服务器。
+        """
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
+        # 只接受单个 1 至 64 字符的 ASCII 标识，首位为字母或数字，其余可含 .、_、-。
+        # 重复头的含义不明确，非法值还可能伪造日志行，两种情况均生成新 ID。
         values = Headers(scope=scope).getlist("x-request-id")
         if len(values) == 1 and REQUEST_ID_PATTERN.fullmatch(values[0]):
             request_id = values[0]
@@ -33,9 +46,11 @@ class RequestLoggingMiddleware:
             request_id = uuid4().hex
         token = request_id_context.set(request_id)
         started = perf_counter()
+        # 尚未收到响应头时，500 是日志的回退值，不能据此确认客户端已收到响应。
         status = 500
 
         async def send_with_id(message: Message) -> None:
+            """在响应头发出前写入最终 ID，并记下实际响应状态供访问日志使用。"""
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]
@@ -50,6 +65,7 @@ class RequestLoggingMiddleware:
             raise RuntimeError("HTTP application failed") from None
         finally:
             try:
+                # 动态路径实参可能含学号。优先取路由模板，仅对已知文档页使用固定路径。
                 route = getattr(scope.get("route"), "path_format", None)
                 if route is None and scope["path"] in DOC_PATHS:
                     route = scope["path"]
@@ -62,10 +78,13 @@ class RequestLoggingMiddleware:
                     (perf_counter() - started) * 1000,
                 )
             finally:
+                # token 保存 set 前的绑定。即使写日志失败，也须恢复调用方原有的上下文。
                 request_id_context.reset(token)
 
 
 class TracedFastAPI(FastAPI):
+    """在 FastAPI 构建中间件栈时安装追踪，让工厂和测试仍可在应用实例上注册路由。"""
+
     def build_middleware_stack(self) -> ASGIApp:
-        # 放在框架 500 处理器外层，错误响应也经过 send_with_id。
+        """返回包住框架默认栈的 ASGI 应用，异常处理器发出的响应也经过 send_with_id。"""
         return RequestLoggingMiddleware(super().build_middleware_stack())

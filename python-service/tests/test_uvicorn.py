@@ -1,4 +1,9 @@
-"""通过回环 HTTP 和独立进程的完整输出验证实际部署边界。"""
+"""test_uvicorn.py 通过本机回环 HTTP 和独立 Uvicorn 进程验证服务入口。
+
+test_app.py 检查进程内的 ASGI 响应。TestClient 等进程内客户端看不到服务器
+访问日志、异常重抛后的输出或启动失败的退出码，这些行为在本文件中核对。
+请求和无效配置均使用可在日志中检索的合成标记。
+"""
 
 import os
 import re
@@ -15,7 +20,7 @@ from app.core.config import SERVICE_ROOT
 
 
 def server_environment() -> dict[str, str]:
-    # 显式覆盖服务配置，使真实子进程也与开发者本地 .env 隔离。
+    """返回供子进程使用的环境副本，用已知值覆盖当前服务的四项配置。"""
     return {
         **os.environ,
         "APP_ENV": "test",
@@ -27,11 +32,15 @@ def server_environment() -> dict[str, str]:
 
 @pytest.mark.parametrize("documented_launch", [True, False], ids=["documented", "default-access"])
 def test_uvicorn_access_log(tmp_path: Path, documented_launch: bool) -> None:
+    """在 tmp_path 收集子进程输出，并用真实请求核对访问日志与响应 ID。
+
+    documented_launch 为真时使用 README 的访问日志开关，为假时保留 Uvicorn
+    默认开关并加载临时故障路由，以检查 500 经过服务器后是否泄露异常消息。
+    """
     env = server_environment()
     target = "app.main:app"
     flags = ["--no-access-log"]
     if not documented_launch:
-        # 使用默认访问日志开关，并仅在测试进程中添加会抛出异常的动态路由。
         (tmp_path / "probe.py").write_text(
             'from app.main import app\n'
             '@app.get("/test/{student}")\n'
@@ -49,6 +58,7 @@ def test_uvicorn_access_log(tmp_path: Path, documented_launch: bool) -> None:
             cwd=SERVICE_ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
         )
         try:
+            # 端口 0 由系统分配。从启动日志读取实际端口，避免并行测试争用固定端口。
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
                 logs = log.read_text(encoding="utf-8")
@@ -113,6 +123,7 @@ def test_uvicorn_access_log(tmp_path: Path, documented_launch: bool) -> None:
 
 
 def test_invalid_configuration_refuses_startup_without_echoing_values() -> None:
+    """核对配置无效时的进程退出码及完整输出，字段名可定位，合成输入值应被隐藏。"""
     env = server_environment()
     env.update(JAVA_SERVICE_URL="PRIVATE-config-token", LOG_LEVEL="PRIVATE-invalid-level")
     result = subprocess.run(

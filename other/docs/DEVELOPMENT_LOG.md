@@ -1,5 +1,7 @@
 # 开发日志
 
+本日志按日期记录各轮工程变更、实际执行的验证和当时待解决的问题，供团队交接时追溯。当前启动方法见 [Python README](../../python-service/README.md)，后续阶段安排见 [Python 服务路线图](PYTHON_ROADMAP.md)。
+
 ## 2026-11-19 — Day 1 基础工程
 
 ### 环境与前提
