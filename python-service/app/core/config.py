@@ -1,4 +1,8 @@
-"""声明服务版本和启动配置，将本地 .env 固定在服务目录以支持不同启动位置。"""
+"""config.py 定义服务版本和应用工厂使用的 Settings。
+
+默认从环境变量及服务根目录的 .env 读取配置，使启动目录不影响配置来源。
+系统信息路由使用服务元数据，日志初始化使用经校验的日志级别。
+"""
 
 from pathlib import Path
 from typing import Literal
@@ -11,10 +15,17 @@ SERVICE_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    """启动时校验环境和日志级别。Java 地址仅预留给后续集成。"""
+    """校验服务名称、运行环境、日志级别和预留的 Java 地址。
+
+    应用工厂可接收测试显式构造的实例。无效配置会引发 ValidationError，
+    其文本保留字段名和校验原因，隐藏可能含凭据的输入值。
+    """
 
     model_config = SettingsConfigDict(
-        env_file=SERVICE_ROOT / ".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=SERVICE_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,
     )
 
     app_name: str = Field(default="TeachingAidSystem Python AI Service", min_length=1)

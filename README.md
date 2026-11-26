@@ -1,6 +1,6 @@
 # TeachingAidSystem 教学辅助系统
 
-面向高校教师、学生、教研审核员和管理员，逐步覆盖教学资源接入、知识图谱、题库、组卷、考试、阅卷与学情分析。
+教学辅助系统面向高校教师、学生、教研审核员和管理员，逐步覆盖教学资源接入、知识图谱、题库、组卷、考试、阅卷与学情分析。首次参与项目的开发者可从本页了解团队分工、仓库现状，并启动当前可运行的 Python 服务。
 
 ## 架构与分工
 
@@ -23,7 +23,7 @@ Day 1 服务骨架：配置、日志、统一 JSON 响应和异常处理、健�
 ```bash
 cd python-service
 uv sync --locked
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 访问 `/health`、`/api/v1/info`、`/docs`，运行 `uv run pytest` 验证。配置与响应示例见 [Python README](python-service/README.md)。

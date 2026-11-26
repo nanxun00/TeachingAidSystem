@@ -1,6 +1,6 @@
 # Python AI 服务
 
-**已实现**的能力包括独立 FastAPI 服务、配置、应用日志、健康检查、服务信息和统一错误响应。服务运行使用 Python 3.12、uv、FastAPI、Uvicorn、Pydantic 和 pydantic-settings。pytest、httpx 和 AnyIO 用于测试，具体版本由 uv.lock 固定。
+本页供 Python 服务开发者在本地启动 FastAPI、检查健康与服务信息接口，以及通过响应头中的 Request ID 查找访问日志。服务使用 Python 3.12、uv、FastAPI、Uvicorn、Pydantic 和 pydantic-settings。pytest、httpx 和 AnyIO 用于测试，具体版本由 uv.lock 固定。
 
 | 设计文档 | 适合查阅的内容 |
 | --- | --- |
@@ -17,7 +17,7 @@
 uv sync --locked
 # 可选；默认配置足够运行。如需自定义，复制后编辑本地文件。
 cp .env.example .env
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 `.python-version` 指定 3.12；uv 在未安装时可能下载用户级解释器。仓库根目录只维护一个 Git 仓库，不要在服务内 git init。
@@ -41,6 +41,20 @@ Swagger UI：<http://127.0.0.1:8000/docs>。UI 静态资源默认依赖外部 CD
 | JAVA_SERVICE_URL | http://localhost:8080 | 预留 Java 地址，尚未调用 |
 
 配置优先级：显式 Settings 参数 > 环境变量 > 服务目录 .env > 默认值。配置不合法会阻止启动。真实 .env 被 Git 忽略；.env.example 只含安全示例。无论命令工作目录如何，.env 都从服务根目录读取。
+
+## 请求追踪与日志
+
+Uvicorn 启动命令使用 `--no-access-log`。应用在生命周期启动时也会关闭 `uvicorn.access`，由 `teaching_aid.access` 统一向标准错误流写入 INFO 级访问事件。需要本地热重载时可在上述命令末尾追加 `--reload`。部署时启用默认应用生命周期，使用正常的 Uvicorn 日志级别；协议级 TRACE 调试和外部代理有各自的日志配置。
+
+`X-Request-ID` 接受单个 1 至 64 位 ASCII 标识，首字符为字母或数字，其余字符还可使用点、下划线和连字符。调用方应为每次请求提供不含业务数据的随机标识。缺失、重复或格式无效时，服务生成 32 位小写十六进制 UUIDv4。调用方从响应头取得最终 ID。应用日志的 `request_id` 字段在请求外显示为 `-`。
+
+访问事件保留方法、路由模板、状态码、耗时（毫秒）和关联 ID。未匹配路径显示为 `<unmatched>`，扩展 HTTP 方法显示为 `OTHER`。查询串、动态路径实参、正文、Authorization 和其他原始请求头均不写入访问日志。例如：
+
+```text
+INFO teaching_aid.access request_id=sample-01 HTTP method=GET path=/health status=200 duration_ms=1.42
+```
+
+配置校验失败时，启动进程报告字段和校验原因并退出，文本错误信息隐藏输入值。
 
 ## HTTP 契约（已实现）
 
