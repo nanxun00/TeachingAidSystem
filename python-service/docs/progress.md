@@ -1,0 +1,78 @@
+# Python AI 服务进度
+
+## 2026-11-30 · TASK-000 现状核查
+
+当前分支提供两个系统 GET。启动包描述的五条业务 POST 在此分支均未注册。五份合成请求均得到 HTTP 404，Java 调用行为待核实。TASK-000 已完成当前仓库与资料核查，TASK-001 待启动。
+
+### 仓库与运行基线
+
+| 项目 | 核查记录 |
+| --- | --- |
+| Git | 根目录 `/home/ava/workspace/TeachingAidSystem`，分支 `dev/python-request-tracing`，基线与回执时 HEAD 均为 `c71bf7a8d33908ab3fc63e8d8c6e29caf19c7128`。本地跟踪引用同指该提交；相对本地 main 领先 2 个提交。没有切分支、暂存、提交或推送 |
+| 工作区起点 | 已跟踪文件无改动。python-service/docs/ 原有五份未跟踪资料：TEAM_TASKS.md、架构设计评审稿 DOCX、分工与技术栈 V1.1 PDF、开发流程与技术攻坚指南 MD、需求文档 DOCX。保留原件 |
+| 团队结构 | frontend/、java-backend/ 在工作树中各只有 .gitkeep；other/docs/ 为团队共享文档。当前可见本地及远程跟踪引用的 java-backend/ 均只有占位文件。远程实时分支未知：git ls-remote --heads origin 需认证，GitHub 连接器返回 Repository not found |
+| Python | python-service/ 使用 .python-version（3.12）、pyproject.toml、uv.lock 和现有 .venv。实测 Python 3.12.15、uv 0.13.1；环境中 FastAPI 0.165.0、Uvicorn 0.54.0、Pydantic 2.14.4、pydantic-settings 2.16.3；pytest、httpx、AnyIO 用于测试 |
+| 配置与入口 | app/main.py 的 create_app 装配 app/api/routes.py；app/core/config.py 的 Settings 从环境变量、服务目录 .env 及默认值读取配置。APP_NAME、APP_ENV、LOG_LEVEL、JAVA_SERVICE_URL 见 .env.example。最后一项默认 http://localhost:8080，是 Python 预留的 Java 地址。README 本地启动命令为 `uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log`；8001 仅是启动包示例 |
+| 需求 | 已核对本地 2026-11-12 需求原件的 FR-KG/QB/PG/EX/GD/LA 和 NFR-01～04。此任务属于接口对齐与工程基线；各项业务及性能验收另行执行。受控需求版本待确认。启动包所引《AI接口与Python对接说明(2).md》原件未随包提供 |
+
+### 五路逐项对照
+
+Java 一栏的路径与类名均引自[启动包契约草案](api-contracts.md)。本分支缺 Controller、EduAiService、HTTP 客户端及配置。Python 证据为 `app/main.py:create_app` 注册的 `app/api/routes.py:router`，仅含 `health` 和 `service_info`。下表每一行都使用[合成样例](fixtures/contracts.json)向应用实际发送过请求。
+
+| Java 入口／调用位置（待源码核对） | Python POST 与实测 | 草案中的请求 → 顶层响应 | 仍需调用方核实 |
+| --- | --- | --- | --- |
+| POST /edu/ai/analysis · StudentAnalysisController | /analysis · 404 | paperScope、paperIds、testRecords 等 → report.full | 本人范围过滤、ts 单位与 accuracy 取值，空记录、纯文本及空报告回退 |
+| POST /edu/paper/generate · StudentPaperGenController | /paper/generate · 404 | requirement、counts、points、total、questionBank 等 → questionIds | counts 键、total 可空及精度、空题库是否跳过、兼容 ID 形状与题量不足处理；学生练习与教师正式组卷范围 |
+| POST /edu/paper/parse · TeacherQuestionController | /paper/parse · 404 | text、defaultPoint、inferMeta → questions、confidences、warnings、rawText | 题型与答案类型、可缺省字段、数组对齐、无法解析时的警告 |
+| POST /edu/materials/ai-upload · TeacherKnowledgeController | /material/parse · 404 | content → title、category、summary、keyPoints | 是否仅转发正文、Java 的字段映射与保存时序、超时是否保留原文 |
+| POST /edu/graph/generate · 图谱生成调用点（类名待提供） | /graph/summarize · 404 | nodes → summaries（以输入节点 ID 为键）、overview | 各节点类型可缺字段、空摘要的合并逻辑；按草案 GET /edu/graph 只取结构 |
+
+五次 404 均为 `{"code":"HTTP_ERROR","message":"Request failed","data":null}`。请求未进入业务校验，无法据此断定任何字段合法、必填或可空。OpenAPI 的 paths 与系统接口文档一致，只有 GET /health、GET /api/v1/info。现有系统响应使用 code/message/data，草案五路读顶层业务字段，直接套用系统包装可能导致 Java 取不到结果。
+
+### 待确认及所需材料
+
+1. Java 团队提供对应仓库/分支与提交、五处调用及 HTTP client 配置，或提供含状态码的脱敏成功、空输入、异常及超时报文。确认入站地址、Content-Type、权限过滤、鉴权、超时/重试和请求体上限。
+2. 双方逐路确定 camelCase、缺失与 null、数值精度、响应外层及失败解析。图谱 ID/边、正式组卷、判分与写库归属仍需评审；工作分界为 Java 管权限与业务事务，Python 按已授权快照计算和给建议。
+3. 团队检索路线、/api/v1 与 /ai/ 前缀提案、启动包无前缀同步五路的适用范围与优先级见 [ADR-001](decisions/ADR-001.md)。本轮无模型、数据库或部署决策。
+
+### 合并与验证
+
+- 以 python-service/docs/ 为任务文档目录。新增 requirements.md、api-contracts.md、fixtures/contracts.json、decisions/ADR-001.md、tasks/TASK-000.md、tasks/TASK-001.md、evaluation.md 及本账本。启动包架构内容并入现有 ARCHITECTURE.md，避免大小写同名；协作补充追加到 python-service/AGENTS.md。
+- 同步根 README.md 的需求状态及 other/docs/ 下的 PROJECT_CONTEXT.md、PYTHON_ROADMAP.md、DEVELOPMENT_LOG.md。根 AGENTS.md 延续团队原规则。启动包的操作说明和提示词仅供执行时参考。
+- 在 python-service/ 执行 `uv run --locked pytest -q`，退出 0，19 通过、0 失败、0 跳过。tests/test_uvicorn.py 包含本机回环 HTTP 与独立进程探活。另在已有 .venv 使用 TestClient 对 create_app() 发送三个 GET 和五个 POST，探针退出 0。详见[评测账本](evaluation.md)。未运行 Java 联调。
+- 后续按 [TASK-001 实施计划](tasks/TASK-001.md)复现锁定环境和配置、按已核实报文建立 DTO 与离线测试，再做实际 HTTP 和可用范围内的 Java 联调。获取 Java 证据之前可先验证 Python 基础工程。
+
+交接要点：OpenAPI 表示当前应用注册的操作；合成样例用于表达预期字段；双端兼容需要 Java 实际解析成功与失败响应的证据。后续任务按日期追加回执，保留本次核查基线。
+
+## 2026-11-30 · TASK-001 Python 工程与五路数据契约
+
+分支 dev/python-request-tracing，基线与回执时 HEAD 均为 c71bf7a。覆盖 FR-LA（学情）、FR-PG（选题）、FR-QB（解析）、FR-KG（资料与图谱）及 NFR-04 的接口可维护性。本轮完成 Python 本地工程与文档报文覆盖，实际 Java 服务联调待执行。
+
+- 用户补充了 python-service/docs/AI接口与Python对接说明.md。按第二节建立五组请求/首选响应模型，在 app/schemas/ai_contracts.py 独立使用；tests/test_ai_contracts.py 用合成 fixture 验证大小写、空值、错型、题目/置信度对齐和两类 ID 范围。原件中的 10 个请求/期望响应对象另行逐一校验通过。详见[五路模型及方法映射](api-contracts.md)。
+- 复用项目 .venv、Python 3.12、uv.lock、FastAPI 入口、健康探针、Settings、请求 ID 和日志配置。git check-ignore 验证 .env、.env.local、.venv 与缓存被忽略，.env.example 由 Git 跟踪。此次明确模板中 Java 地址的用途，运行手册补充锁定命令、两种端口与停服方式。
+- 在项目环境执行 uv sync --locked、uv run --locked pytest -q，36 项全过，其中契约 17 项。另在新临时环境从锁文件离线安装并复验 36 项。Uvicorn 在两个文档端口分别启动并关闭；健康、服务信息、OpenAPI 和 Swagger 页面均为 200。完整命令、退出码与边界见[评测账本](evaluation.md)。
+- 本轮新增模型与测试文件。更新 .env.example、README.md、docs/api-contracts.md、docs/ARCHITECTURE.md、docs/tasks/TASK-001.md、docs/evaluation.md 和本账本，另同步共享开发日志与路线图。Java、前端、运行时路由及依赖没有改动，未暂存、提交或推送。
+- 后续联调需运行对应版本的 Java 调用方，核对地址、认证、缺字段、非单选答案、HTTP 错误状态与超时降级，再按确认范围实现首个业务处理。TASK-002 候选范围为题库输入与独立规则验证，具体排期由团队确认。
+
+交接要点：8000 用于仓库本地运行，8001 对应 Java 说明的 Python 地址；DTO 验证可独立于 HTTP 路由；结果引用了哪些题目和节点，必须拿同一次请求的快照校验。
+
+## 2026-12-01 · TASK-002 候选题库快照与确定性输入校验
+
+在 `dev/python-request-tracing` 的 `c71bf7a` 工作树复用既有五路 DTO、锁定环境和测试。针对 FR-QB/FR-PG 的题库输入，新增 `app/modules/paper_generation/candidate_validation.py`、`tests/test_candidate_validation.py` 和任务卡，追加本进度与评测账本。
+
+领域函数保留候选行的原始顺序，返回是否可继续、总行数、有效行数和按索引排列的全部问题。同 ID 组计入问题时可以回溯首行。新能力供 Python 内部调用，公共报文和 HTTP 操作沿用 TASK-001 基线。
+
+服务目录执行 `uv run --locked --offline --no-sync pytest -q`，开发前 36 项通过，开发后 45 项通过。单跑新增规则 9 项、五路离线契约 17 项均通过。实施前后完整 OpenAPI 摘要相同。命令和耗时见[评测账本](evaluation.md)。
+
+本轮实现待审核。下一候选为 TASK-003 组卷蓝图与独立约束验证器；题型数量口径、总分精度和失败响应待 Java 对接确认。规则、测试样例及文件范围见 [TASK-002](tasks/TASK-002.md)。
+
+## 2026-12-01 · PLATFORM-002-BATCH-1 公共契约与安全边界
+
+PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing`、HEAD `c71bf7a` 的现有工作树上完成，待负责人审核。既有工作及五路 DTO 保留，依赖与锁文件沿用项目版本。
+
+- 实现公共响应、身份/委托、资源/证据与任务数据模型，提供 Service 异常、异步认证/授权接口、默认拒绝的受保护操作入口，以及可单独装配的平台 HTTP 渲染。A/B/C/D 通过公共类型共享来源和资源版本。
+- TASK-002 的当前领域调用改用快照自有 ID 集校验输出，原始请求和读取副本可独立改变。TASK-002 回执中使用原始请求的方法保留为历史报文校验记录。
+- 指定 pytest 命令前 45 项通过、后 71 项通过；应用工厂完整 OpenAPI 摘要前后一致。实际范围、命令与结果见[本批任务卡](tasks/PLATFORM-002-BATCH-1.md)和[评测账本](evaluation.md)。
+- 生产认证、委托和资源权限数据待 Java 确认，当前只有接口与合成替身。任务执行和 SSE 留至后续批次。下一候选为第二批 JavaClient 与 Model Gateway 接口和 Mock，依审核排期。
+
+2026-12-01 按审核反馈为本批 14 个 Python 源码与测试文件补充中文注释，解释候选快照的复制与计数、身份委托与撤权检查、证据定位、事件校验及新旧响应的适用范围。语法树比对与全量回归见[评测账本](evaluation.md)。
