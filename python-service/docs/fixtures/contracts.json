@@ -1,0 +1,168 @@
+{
+  "note": "仅合成测试样例；响应为契约期望示例，不是线上运行结果。字段实际必填和类型以代码核对为准。",
+  "cases": [
+    {
+      "name": "analysis",
+      "method": "POST",
+      "path": "/analysis",
+      "request": {
+        "reportType": "analysis",
+        "paperScope": "papers",
+        "paperIds": [
+          "p-demo"
+        ],
+        "paperCount": 1,
+        "testRecords": [
+          {
+            "paperId": "p-demo",
+            "paperName": "栈练习",
+            "score": 5,
+            "total": 5,
+            "accuracy": 100,
+            "durationMinutes": 1,
+            "ts": 1795996800000,
+            "answers": [
+              {
+                "qid": "q-demo-stack",
+                "type": "single",
+                "point": "栈",
+                "stem": "栈的访问原则是什么？",
+                "options": [
+                  "后进先出",
+                  "先进先出"
+                ],
+                "correctAnswer": "A",
+                "studentAnswer": "A",
+                "correct": true,
+                "score": 5,
+                "timeSeconds": 60
+              }
+            ]
+          }
+        ]
+      },
+      "expected_example": {
+        "report": {
+          "full": "本次栈练习1题答对；样本仅1题，不宜判断稳定掌握程度。"
+        }
+      }
+    },
+    {
+      "name": "paper_generate",
+      "method": "POST",
+      "path": "/paper/generate",
+      "request": {
+        "requirement": "从候选中选一道栈的单选题，总分5分。",
+        "counts": {},
+        "difficulty": "",
+        "points": [],
+        "total": null,
+        "questionBank": [
+          {
+            "id": "q-demo-stack",
+            "type": "single",
+            "point": "栈",
+            "difficulty": "easy",
+            "score": 5,
+            "stem": "栈的访问原则是什么？",
+            "options": [
+              "后进先出",
+              "先进先出"
+            ],
+            "answer": "A",
+            "analysis": null
+          }
+        ]
+      },
+      "expected_example": {
+        "questionIds": [
+          "q-demo-stack"
+        ]
+      }
+    },
+    {
+      "name": "paper_parse",
+      "method": "POST",
+      "path": "/paper/parse",
+      "request": {
+        "text": "1. 栈的访问原则是什么？ A. 后进先出 B. 先进先出 答案：A",
+        "defaultPoint": "栈",
+        "inferMeta": true
+      },
+      "expected_example": {
+        "questions": [
+          {
+            "type": "single",
+            "stem": "栈的访问原则是什么？",
+            "options": [
+              "后进先出",
+              "先进先出"
+            ],
+            "answer": "A",
+            "point": "栈",
+            "score": 5
+          }
+        ],
+        "confidences": [
+          0.95
+        ],
+        "warnings": [],
+        "rawText": "1. 栈的访问原则是什么？ A. 后进先出 B. 先进先出 答案：A"
+      }
+    },
+    {
+      "name": "material_parse",
+      "method": "POST",
+      "path": "/material/parse",
+      "request": {
+        "content": "栈是一种后进先出（LIFO）的线性数据结构。"
+      },
+      "expected_example": {
+        "title": "栈",
+        "category": "数据结构",
+        "summary": "栈采用后进先出访问原则。",
+        "keyPoints": [
+          "栈",
+          "后进先出"
+        ]
+      }
+    },
+    {
+      "name": "graph_summarize",
+      "method": "POST",
+      "path": "/graph/summarize",
+      "request": {
+        "nodes": [
+          {
+            "id": "kp-demo-stack",
+            "name": "栈",
+            "type": "point",
+            "chapter": "ch-demo",
+            "materials": 1,
+            "materialNames": [
+              "栈的基本概念.md"
+            ],
+            "relatedQuestions": [
+              {
+                "stem": "栈的访问原则是什么？",
+                "answer": "后进先出"
+              }
+            ]
+          }
+        ]
+      },
+      "expected_example": {
+        "summaries": {
+          "kp-demo-stack": {
+            "desc": "栈遵循后进先出。",
+            "keyPoints": [
+              "LIFO"
+            ],
+            "studyAdvice": "练习入栈与出栈操作。"
+          }
+        },
+        "overview": "建议先理解栈的访问原则。"
+      }
+    }
+  ]
+}

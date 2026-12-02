@@ -16,8 +16,8 @@
 ```bash
 uv sync --locked
 # 可选；默认配置足够运行。如需自定义，复制后编辑本地文件。
-cp .env.example .env
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+test -e .env || cp .env.example .env
+uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 `.python-version` 指定 3.12；uv 在未安装时可能下载用户级解释器。仓库根目录只维护一个 Git 仓库，不要在服务内 git init。
@@ -26,8 +26,12 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 curl http://127.0.0.1:8000/health
 curl http://127.0.0.1:8000/api/v1/info
 curl http://127.0.0.1:8000/openapi.json
-uv run pytest
+uv run --locked pytest -q
+# 单独运行五组报文的离线契约测试
+uv run --locked pytest -q tests/test_ai_contracts.py
 ```
+
+启动后在另一终端运行上述检查，结束时回到启动终端按 Ctrl-C。Java 对接说明中的 Python 地址为 `http://127.0.0.1:8001`；复现该监听地址时把启动和检查命令中的 8000 一起换成 8001。两个端口均已本机验证。五个业务接口目前提供可导入的请求/响应模型，HTTP 服务仍只注册两个系统 GET。字段、示例及校验方法见[五路契约](docs/api-contracts.md)。
 
 Swagger UI：<http://127.0.0.1:8000/docs>。UI 静态资源默认依赖外部 CDN；OpenAPI JSON 由本地服务提供。
 
