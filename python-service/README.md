@@ -4,10 +4,10 @@
 
 | 设计文档 | 适合查阅的内容 |
 | --- | --- |
-| [总体架构](docs/ARCHITECTURE.md) | Java 与 Python 的边界、领域依赖、模型接入、任务状态和评测 |
-| [模块设计](docs/MODULE_PLAN.md) | 六个规划模块的教学场景、输入输出、技术候选与验收样例 |
-| [API 设计](docs/API_DESIGN.md) | 现有接口的机器契约、错误响应，以及待协商的双向调用样例 |
-| [公共规范索引](docs/README_文档索引.md) | 已评审的架构方向、当前可导入的类型与待联调清单 |
+| [总体架构](../docs/architecture/python-runtime.md) | Java 与 Python 的边界、领域依赖、模型接入、任务状态和评测 |
+| [模块设计](../docs/architecture/python-module-design.md) | 六个规划模块的教学场景、输入输出、技术候选与验收样例 |
+| [API 设计](../docs/contracts/python-system-http.md) | 现有接口的机器契约、错误响应，以及待协商的双向调用样例 |
+| [公共规范索引](../docs/decisions/python-platform-baseline.md) | 已评审的架构方向、当前可导入的类型与待联调清单 |
 
 ## 本地运行
 
@@ -31,7 +31,7 @@ uv run --locked pytest -q
 uv run --locked pytest -q tests/test_ai_contracts.py
 ```
 
-启动后在另一终端运行上述检查，结束时回到启动终端按 Ctrl-C。Java 对接说明中的 Python 地址为 `http://127.0.0.1:8001`；复现该监听地址时把启动和检查命令中的 8000 一起换成 8001。两个端口均已本机验证。五个业务接口目前提供可导入的请求/响应模型，HTTP 服务仍只注册两个系统 GET。字段、示例及校验方法见[五路契约](docs/api-contracts.md)。
+启动后在另一终端运行上述检查，结束时回到启动终端按 Ctrl-C。Java 对接说明中的 Python 地址为 `http://127.0.0.1:8001`；复现该监听地址时把启动和检查命令中的 8000 一起换成 8001。两个端口均已本机验证。五个业务接口目前提供可导入的请求/响应模型，HTTP 服务仍只注册两个系统 GET。字段、示例及校验方法见[五路契约](../docs/contracts/java-python-five-operations.md)。
 
 Swagger UI：<http://127.0.0.1:8000/docs>。UI 静态资源默认依赖外部 CDN；OpenAPI JSON 由本地服务提供。
 
@@ -87,14 +87,7 @@ pytest 在收集用例前屏蔽宿主服务配置和本地 `.env`。配置优先
 
 ## 成员接入
 
-以下路径均相对 `python-service/`。历史任务书中的 `python-backend/` 统一映射到此目录。按首个实现创建所属模块即可。
-
-| 成员 | 所属目录（在 app/modules/ 下） | 独立开发的起点 |
-| --- | --- | --- |
-| A | `knowledge_engine/document/`、`knowledge_engine/retrieval/` | 用合成 ResourceRef 分块，保留 ResourceVersion 与 SourceLocator；向量测试注入预设向量 |
-| B | `knowledge_graph/` | 用合成 DocumentChunk 开发图谱抽取与 GraphRAG 的输入输出；保留块与来源，正式知识点 ID 待双方确认 |
-| C | `question_ai/`、`grading_ai/` | 用合成题目、量表和预设模型文本开发草稿与评分建议；题型细分契约依评审冻结，正式成绩归 Java |
-| D | `paper_generation/`、`learning_analytics/` | 复用候选快照校验，用五路 fixture 中的候选题及作答记录测试；正式组卷与档案写入归 Java |
+成员 A/B/C/D 按[团队目录与职责矩阵](../docs/team/responsibilities.md#python-成员与目录)确定范围。以下示例适用于在本目录开发和测试离线 Service。
 
 1. 从 [Service 接入示例](examples/service_integration.py) 开始。Router 校验 ExampleRequest，经 `Depends(get_example_service)` 把 ModelGateway 传给普通 Python Service。Service 返回 ExampleResult，平台路由负责响应包装和异常映射。测试应用显式挂载此 Router。生产 OpenAPI 只列两个系统 GET。
 2. 业务 Service 通过构造参数接收 `ModelGateway` 或 `JavaClient`。模型网关支持 `chat(messages)`、`embed(texts)`，模型由 Settings 选择。每次调用有总超时，默认一次尝试。文本须非空，向量按输入顺序返回，并校验数量、同批维度和有限数值。保存索引时由模块记录实际模型版本及维度。供应商实现与真实质量评测待接入。
@@ -109,4 +102,4 @@ uv run --locked pytest -q tests/test_uvicorn.py
 uv run --locked pytest -q
 ```
 
-CI 检查名为 `Python service tests`，每个 PR 都运行。全量测试会启动本机回环 HTTP 子进程，测试数据均可离线构造。Ruff 和 Mypy 的规则与历史代码基线待负责人分批接入。[开发规范](docs/04_Python开发规范文档.md) · [评测账本](docs/evaluation.md)
+CI 检查名为 `Python service tests`，每个 PR 都运行。全量测试会启动本机回环 HTTP 子进程，测试数据均可离线构造。Ruff 和 Mypy 的规则与历史代码基线待负责人分批接入。[开发规范](../docs/development/python-standards.md) · [评测账本](../docs/development/python-evaluation.md)
