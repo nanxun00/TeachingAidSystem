@@ -76,3 +76,41 @@ PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing
 - 生产认证、委托和资源权限数据待 Java 确认，当前只有接口与合成替身。任务执行和 SSE 留至后续批次。下一候选为第二批 JavaClient 与 Model Gateway 接口和 Mock，依审核排期。
 
 2026-12-01 按审核反馈为本批 14 个 Python 源码与测试文件补充中文注释，解释候选快照的复制与计数、身份委托与撤权检查、证据定位、事件校验及新旧响应的适用范围。语法树比对与全量回归见[评测账本](evaluation.md)。
+
+## 2026-12-02 · 公共工程底座交付报告
+
+**结论**　当前工作树达到 A/B/C/D 首批离线开发条件。复核分支为 `dev/python-request-tracing`，基线提交为 `e6e598a`。审查依据为现有需求、第一批平台回执、五路报文、四份公共规范与成员分工。代码通过干净环境的锁定安装、84 项测试及真实 HTTP 验收。远端交付需通过团队后续的提交和 PR 流程。[完整验证命令与覆盖边界](evaluation.md)
+
+### 能力审查与处置
+
+| 能力 | 审查发现 | 当前状态 |
+| --- | --- | --- |
+| 工程边界、FastAPI 工厂、uv、配置 | 已完成；服务目录为 python-service，依赖和解释器范围有锁定依据 | 完成。模型标识和单次调用预算接入现有 Settings |
+| 日志、请求 ID、异常、Git 忽略规则 | 已完成；安全摘要、上下文、回环 HTTP 和配置隔离已有回归 | 完成。模型异常复用既有状态码；新增配置纳入子进程测试环境 |
+| 公共 Schema 与五路外部报文 | 已完成基础版本；公共资源、证据、任务与五路 DTO 有测试 | 可离线导入和验证。生产 OpenAPI 仅两个系统 GET；Java 消费兼容待联调 |
+| 身份认证与资源授权 | 已完成基础版本；已验证委托、精确目标和当前授权，生产验证器和策略数据有外部依赖 | 基础版。真实受保护路由接入前须取得 Java 协议 |
+| Service 装配、模型与 Java 替身 | 缺失，妨碍四人使用同一套依赖独立测试 | 已补齐首批接口。chat/embed 有配置、超时与结果校验，get_resource 返回公共 ResourceRef。可直接构造 Service 或通过 Depends 装配 |
+| 业务模块接入范例 | 缺少完整可运行的参考路径 | 已完成。测试专用示例覆盖 Request、Router、注入、Service、Provider、Response 与异常映射 |
+| 自动检查与文档入口 | 存在缺陷。PR 缺少统一检查，历史目录与共享路线图容易造成误读 | 工作流和文档已修复，本地 actionlint 通过；实际 PR 的状态回报待核验。Ruff/Mypy 尚待形成规则基线 |
+| Task Management、SSE | 已完成基础数据类型，可校验 TaskAccepted、AITask、TaskEvent | 可延期。首批 Service 在本进程直接调用；首次要求跨进程恢复或事件重放时接入持久化、Worker 与传输 |
+| 数据库、向量库、对象存储及完整编排 | 首批输入可由合成资源、文档块、候选题、作答与向量提供 | 可延期。各模块接入真实数据规模、索引或对象读取时按既定架构实施 |
+
+### 文件清单
+
+| 范围 | 新增或修改 |
+| --- | --- |
+| 新增 CI | `.github/workflows/python-service.yml` |
+| 服务内新增接口与装配 | `app/api/dependencies.py`、`app/platform/model_gateway.py`、`app/integrations/java_client.py` |
+| 服务内新增示例与测试 | `examples/service_integration.py`、`tests/fakes/integrations.py`、`tests/test_service_integration.py` |
+| 服务内修改配置与验证 | `.env.example`、`app/core/config.py`、`app/core/exceptions.py`、`tests/test_uvicorn.py` |
+| 根目录与共享文档 | `README.md`、`other/docs/{ARCHITECTURE,PROJECT_CONTEXT,PYTHON_ROADMAP,DEVELOPMENT_LOG}.md` |
+| 服务入口与开发规范 | `python-service/README.md`、`python-service/AGENTS.md`；服务 docs 下的 `01_Python工程架构文档.md`、`03_Python_Service接口文档.md`、`04_Python开发规范文档.md`、`README_文档索引.md` |
+| 服务设计与回执 | 服务 docs 下的 `ARCHITECTURE.md`、`AI_ROADMAP.md`、`MODULE_PLAN.md`、`TEAM_TASKS.md`、`progress.md`、`evaluation.md` |
+
+复用标准库 asyncio、现有 Pydantic、FastAPI Depends 和 pytest。模型网关的合成向量用于验证 A/C 的调用形状与批次对应关系；模型文本用于 B/C/D 等调用链的离线验证。Java 接口范围限定在已有公共类型的资源读取，其他数据直接使用现有五路输入快照。成员可按[开发入口与目录映射](../README.md#成员接入)并行开工。
+
+### 待办与边界
+
+1. **首次 PR**　核对每个 PR 都产生同名 `Python service tests`，失败可见于 job 日志。工作流无路径过滤。远端必需检查策略由仓库维护者管理。
+2. **真实业务联调前**　确认 Java 委托、资源授权、API 与错误/超时样例，以及真实 Provider、固定模型版本和测试数据。A/B 的资源版本与图谱 ID、C 的题型数据及教师终审、D 的正式组卷与成绩数据等随对应业务对齐。
+3. **后续工程批次**　Ruff/Mypy 先形成局部可复现基线；任务投递、SSE、存储和多模型调度按首个实际依赖安排。

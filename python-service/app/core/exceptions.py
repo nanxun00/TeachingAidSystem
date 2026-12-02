@@ -50,3 +50,8 @@ class DependencyUnavailableError(ServiceError):
 
 class InternalServiceError(ServiceError):
     """未知故障默认不自动重试。"""
+
+
+class ModelUnavailableError(DependencyUnavailableError):
+    code = ErrorCode.MODEL_UNAVAILABLE
+    public_message = "Model unavailable"

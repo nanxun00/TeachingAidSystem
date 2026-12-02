@@ -1,0 +1,31 @@
+name: Python service
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: Python service tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: python-service
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.1"
+          enable-cache: false
+      - name: Install project Python from .python-version
+        run: uv python install
+      - name: Install locked dependencies
+        run: uv sync --locked
+      - name: Run all tests including Uvicorn HTTP smoke tests
+        run: uv run --locked pytest -q

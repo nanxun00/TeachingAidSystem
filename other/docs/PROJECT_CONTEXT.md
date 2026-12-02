@@ -23,7 +23,7 @@ TeachingAidSystem 面向高校教师、学生、教研审核员和管理员。�
 
 ## 已实现范围
 
-Day 1 基础应用、GET /health、GET /api/v1/info、基础日志、配置、统一 JSON 响应、异常处理与测试。验证结果与 Git 发布状态以 DEVELOPMENT_LOG.md 为准。尚无实际 AI 或业务功能。
+系统 GET、请求追踪、公共数据契约、委托授权入口、五路离线 DTO、组卷候选快照校验均有测试。公共模型网关和 Java 资源读取接口可注入替身。各成员可运行独立 Service；实际 Java、模型与业务 HTTP 接入待联调。当前范围见[共享路线图](PYTHON_ROADMAP.md)。
 
 ## 下一步待确认
 

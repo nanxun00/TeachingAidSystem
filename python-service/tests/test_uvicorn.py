@@ -20,12 +20,15 @@ from app.core.config import SERVICE_ROOT
 
 
 def server_environment() -> dict[str, str]:
-    """返回供子进程使用的环境副本，用已知值覆盖当前服务的四项配置。"""
+    """返回供子进程使用的环境副本，用已知值覆盖服务配置。"""
     return {
         **os.environ,
         "APP_ENV": "test",
         "APP_NAME": "HTTP test service",
         "LOG_LEVEL": "INFO",
+        "CHAT_MODEL": "test-chat",
+        "EMBEDDING_MODEL": "test-embedding",
+        "MODEL_TIMEOUT_SECONDS": "5",
         "JAVA_SERVICE_URL": "http://localhost:8080",
     }
 

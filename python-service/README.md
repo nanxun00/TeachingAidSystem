@@ -7,11 +7,11 @@
 | [总体架构](docs/ARCHITECTURE.md) | Java 与 Python 的边界、领域依赖、模型接入、任务状态和评测 |
 | [模块设计](docs/MODULE_PLAN.md) | 六个规划模块的教学场景、输入输出、技术候选与验收样例 |
 | [API 设计](docs/API_DESIGN.md) | 现有接口的机器契约、错误响应，以及待协商的双向调用样例 |
-| [AI 路线图](docs/AI_ROADMAP.md) | 先验证带出处的课件检索，再按业务收益引入模型与工作流 |
+| [公共规范索引](docs/README_文档索引.md) | 已评审的架构方向、当前可导入的类型与待联调清单 |
 
 ## 本地运行
 
-在本目录执行：
+从仓库根目录进入 `python-service/`。准备 uv（本轮使用 0.13.1，可用 `uv --version` 核对），在该目录执行下方命令。若已安装 pipx，可先用 `pipx install uv==0.13.1` 安装 uv。
 
 ```bash
 uv sync --locked
@@ -42,7 +42,10 @@ Swagger UI：<http://127.0.0.1:8000/docs>。UI 静态资源默认依赖外部 CD
 | APP_NAME | TeachingAidSystem Python AI Service | 服务显示名 |
 | APP_ENV | development | development / test / production |
 | LOG_LEVEL | INFO | DEBUG / INFO / WARNING / ERROR / CRITICAL |
-| JAVA_SERVICE_URL | http://localhost:8080 | 预留 Java 地址，尚未调用 |
+| JAVA_SERVICE_URL | http://localhost:8080 | 预留 Java HTTP 地址，离线替身直接读取合成快照 |
+| CHAT_MODEL | local-chat | 传给文本 Provider 的模型标识 |
+| EMBEDDING_MODEL | local-embedding | 传给向量 Provider 的模型标识；测试可指定 fixture 版本 |
+| MODEL_TIMEOUT_SECONDS | 15 | 单次模型调用的正有限秒数，超时取消调用并映射到 503 |
 
 配置优先级：显式 Settings 参数 > 环境变量 > 服务目录 .env > 默认值。配置不合法会阻止启动。真实 .env 被 Git 忽略；.env.example 只含安全示例。无论命令工作目录如何，.env 都从服务根目录读取。
 
@@ -78,6 +81,32 @@ INFO teaching_aid.access request_id=sample-01 HTTP method=GET path=/health statu
 
 ## 代码结构与验证
 
-`app/main.py` 提供应用工厂和 ASGI 入口，`api/` 放系统路由，`core/` 放配置和日志，`schemas/` 放公共响应模型。首个业务用例落地时再创建对应领域目录。
+`app/main.py` 提供应用工厂和 ASGI 入口，`api/` 放系统路由，`core/` 放配置和日志，`schemas/` 放公共响应模型。公共模型、资源与任务类型见 `app/contracts/`，既有候选快照校验位于 `app/modules/paper_generation/`。
 
 pytest 在收集用例前屏蔽宿主服务配置和本地 `.env`。配置优先级用测试临时文件验证。HTTP 测试使用独立应用实例和测试专用路由，核对响应体、协议头、OpenAPI 模型及实际异常日志。服务版本与项目元数据由测试交叉核对。
+
+## 成员接入
+
+以下路径均相对 `python-service/`。历史任务书中的 `python-backend/` 统一映射到此目录。按首个实现创建所属模块即可。
+
+| 成员 | 所属目录（在 app/modules/ 下） | 独立开发的起点 |
+| --- | --- | --- |
+| A | `knowledge_engine/document/`、`knowledge_engine/retrieval/` | 用合成 ResourceRef 分块，保留 ResourceVersion 与 SourceLocator；向量测试注入预设向量 |
+| B | `knowledge_graph/` | 用合成 DocumentChunk 开发图谱抽取与 GraphRAG 的输入输出；保留块与来源，正式知识点 ID 待双方确认 |
+| C | `question_ai/`、`grading_ai/` | 用合成题目、量表和预设模型文本开发草稿与评分建议；题型细分契约依评审冻结，正式成绩归 Java |
+| D | `paper_generation/`、`learning_analytics/` | 复用候选快照校验，用五路 fixture 中的候选题及作答记录测试；正式组卷与档案写入归 Java |
+
+1. 从 [Service 接入示例](examples/service_integration.py) 开始。Router 校验 ExampleRequest，经 `Depends(get_example_service)` 把 ModelGateway 传给普通 Python Service。Service 返回 ExampleResult，平台路由负责响应包装和异常映射。测试应用显式挂载此 Router。生产 OpenAPI 只列两个系统 GET。
+2. 业务 Service 通过构造参数接收 `ModelGateway` 或 `JavaClient`。模型网关支持 `chat(messages)`、`embed(texts)`，模型由 Settings 选择。每次调用有总超时，默认一次尝试。文本须非空，向量按输入顺序返回，并校验数量、同批维度和有限数值。保存索引时由模块记录实际模型版本及维度。供应商实现与真实质量评测待接入。
+3. JavaClient 当前支持 `await client.get_resource(resource_id, principal)`，返回公共 ResourceRef。受保护的业务应先调用 `require_authorized_user`，从已验证委托取得 principal。合成权限示例见 [授权契约测试](tests/contract/test_platform_security.py)。其他模块可直接使用 [五路报文样本](docs/fixtures/contracts.json) 测试输入快照。
+4. [适配器替身](tests/fakes/integrations.py) 提供 `FakeModelProvider(reply=..., vectors=...)` 和 `FakeJavaClient(principal=..., resources=...)`。单元测试直接传入实例；HTTP 测试通过每个 app 的 `dependency_overrides[get_model_provider]` 或 `dependency_overrides[get_java_client]` 返回替身。默认装配报告依赖不可用。业务模块只导入公开类型，测试代码负责选择替身。[完整测试](tests/test_service_integration.py)
+5. TaskAccepted、AITask、TaskEvent 可用于本地序列化和事件校验。任务投递、持久化、SSE 传输、重放及对象存储随需要这些能力的集成用例实施。首批 Service 可以直接异步调用。
+
+```bash
+uv run --locked pytest -q tests/test_service_integration.py
+uv run --locked pytest -q tests/contract tests/test_ai_contracts.py
+uv run --locked pytest -q tests/test_uvicorn.py
+uv run --locked pytest -q
+```
+
+CI 检查名为 `Python service tests`，每个 PR 都运行。全量测试会启动本机回环 HTTP 子进程，测试数据均可离线构造。Ruff 和 Mypy 的规则与历史代码基线待负责人分批接入。[开发规范](docs/04_Python开发规范文档.md) · [评测账本](docs/evaluation.md)

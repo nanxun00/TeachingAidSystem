@@ -25,7 +25,7 @@
 
 ### 2.2 公共异常
 
-第一批可导入的类位于 `app/core/exceptions.py`。下表设计名中的 ContractValidationError、UnauthenticatedError、PermissionDeniedError 分别对应实现名 `ValidationError`、`AuthenticationError`、`AuthorizationError`。已实现资源缺失、冲突、限流、依赖不可用和内部失败。临时/永久由 `ServiceError.retryable` 区分，当前仅限流与依赖暂不可用标为可重试。是否实际重放仍取决于幂等保证和调用预算。模型/组卷专用异常类留给对应能力接入。
+第一批可导入的类位于 `app/core/exceptions.py`。下表设计名中的 ContractValidationError、UnauthenticatedError、PermissionDeniedError 分别对应实现名 `ValidationError`、`AuthenticationError`、`AuthorizationError`。已实现资源缺失、冲突、限流、依赖不可用和内部失败。临时/永久由 `ServiceError.retryable` 区分，当前仅限流与依赖暂不可用标为可重试。是否实际重放仍取决于幂等保证和调用预算。模型网关使用 ModelUnavailableError（503）；组卷专用异常类随领域能力接入。
 
   异常                         含义                    HTTP 映射建议
   ---------------------------- --------------------- ---------------
@@ -220,6 +220,8 @@ Router 调用公开 Service 并将结果交给 `success(result)`。HTTP、新平
 
 ## 9. 公共平台 Service
 
+当前可用的方法及装配示例见 [Python README](../README.md#成员接入)。下表描述完整目标接口。本批网关接受消息序列或文本批次，由 Settings 选择模型，返回 ChatResult 或 EmbeddingResult。服务级错误使用已有 MODEL_UNAVAILABLE、RATE_LIMITED 分类。结构化输出、工具策略、流式输出、重排与多模型路由随具体用例开发。
+
 ### 9.1 ModelGateway
 
   ------------------------------------------------------------------------------------------------------------------------------------------------
@@ -240,6 +242,8 @@ Router 调用公开 Service 并将结果交给 `success(result)`。HTTP、新平
 Provider/Model/TaskType/Token/Latency/Status/Trace；默认不保存敏感完整内容。
 
 ### 9.2 JavaClient
+
+已有内部读取协议 `get_resource(resource_id, principal) -> ResourceRef` 和按主体隔离的合成实现。真实 Java HTTP 路径、委托及资源授权待联调。候选题与作答记录现阶段由五路 fixture 驱动；下表其余方法按后续任务接入。
 
   ----------------------------------------------------------------------------------------------------------------------
   方法                           参数                                      返回                        说明

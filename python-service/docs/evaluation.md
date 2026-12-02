@@ -60,3 +60,22 @@ Python 3.12.15、uv 0.13.1。使用固定合成题库，在服务目录执行以
 新平台操作仅在独立测试应用内装配。Java 认证与资源策略尚无生产实现，未执行双端联调；TaskEvent 覆盖数据，不含 SSE 投递与恢复验证。完整文件清单见[本批任务卡](tasks/PLATFORM-002-BATCH-1.md)。
 
 2026-12-01 中文注释补充后，14 个 Python 文件在编辑前后按路径排序所得的 AST 摘要一致。在服务目录执行 `PYTHONDONTWRITEBYTECODE=1 uv run --locked --offline --no-sync pytest -q -p no:cacheprovider`，退出码 0，71 项通过（1.86 秒）。
+
+## 2026-12-02 公共工程底座交付验收
+
+基线为本地 `dev/python-request-tracing` 的 `e6e598a`。修改前在服务目录执行 `uv run --locked pytest -q`，71 项通过。最终将当前服务的可交付文件复制到临时目录，排除已有虚拟环境、真实配置、缓存和原有未跟踪指南。使用新建虚拟环境和空的 uv 包缓存，从锁文件重新下载安装，在同一副本中验收。以下分组是全量测试的子集。
+
+| 实际执行 | 结果 |
+| --- | --- |
+| `uv --version`、`uv python install`、`uv sync --locked` | uv 0.13.1，选择本机已有 CPython 3.12.15，新环境安装 24 个锁定包 |
+| `uv run --locked pytest -q` | 84 passed，1.93 秒 |
+| `uv run --locked pytest -q tests/contract tests/test_ai_contracts.py` | 41 passed，覆盖公共数据、授权、平台响应、五路报文 |
+| `uv run --locked pytest -q tests/test_service_integration.py` | 13 passed，覆盖纯 Service 与 HTTP 注入、上下文关联、模型超时取消、错误分类、异常输出、Java 快照作用域与复制 |
+| `uv run --locked pytest -q tests/test_uvicorn.py` | 3 passed，含两种真实服务启动方式、HTTP 请求、日志脱敏和非法配置退出 |
+| `uv run --locked pytest -q tests/test_app.py` | 16 passed，含并发追踪、异常、公共错误契约与配置优先级 |
+| 独立运行 `python -m uvicorn app.main:app --host 127.0.0.1 --port 0 --no-access-log`，用 httpx 发送四次 GET | `/health`、`/api/v1/info`、`/openapi.json`、`/docs` 均为 200，响应回传同一指定 ID。验证健康值、版本、Swagger HTML 与 OpenAPI 的两个系统操作，随后正常关停 |
+| 对实际 HTTP 返回的完整 OpenAPI 排序编码后计算 SHA-256 | `658ea7ce80a119605383d829bc210878f2c792c2d02fab717b41563cabe16e87`，与第一批验收记录一致 |
+| `actionlint .github/workflows/python-service.yml` | actionlint 1.7.7，本地退出 0；未触发远端 GitHub Actions |
+| `git check-ignore` 与 `git ls-files` | 个人目录、.env、.env.local、虚拟环境、示例私钥路径被忽略；.env.example 已跟踪 |
+
+测试使用合成数据，无模型 Key、数据库或 Java 服务。当前证据覆盖 Python 本地开发与真实进程 HTTP，远端 CI、Java 消费者、真实模型输出质量及生产运行待各自联调。

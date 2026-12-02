@@ -188,7 +188,7 @@ Workflow；需要动态决策时由 Main Agent 调用 Tool。 6. Agent
 ## 5. 推荐工程目录
 
 ``` text
-teaching-assistant-python/
+python-service/
 ├── app/
 │   ├── main.py
 │   ├── api/v1/                 # routers、health、dependencies

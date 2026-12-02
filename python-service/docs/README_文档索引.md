@@ -58,10 +58,11 @@ Task 重试次数、事件保留、LangGraph Checkpointer 兼容版本。
 关闭 TBD 时，更新对应文档、OpenAPI、Schema 和测试，并通过 PR
 留痕。不得让 Codex 自行猜测 TBD。
 
-## 5. 下一阶段
+## 5. 可用实现与接入入口
 
 四份规范已落入本目录。PLATFORM-001 已完成架构审核。第一批代码、测试命令及生产接入边界见 [PLATFORM-002-BATCH-1 任务卡](tasks/PLATFORM-002-BATCH-1.md)。
 
+- 新成员从 [Python README](../README.md#成员接入) 进入实际工程。ModelGateway、JavaClient 只读接口、Mock、Service 示例与 PR 检查已落地。生产 Provider 与跨团队协议待联调。
 - A/B/C/D 从 `app/contracts/` 导入公共类型。Java 五路离线 DTO 与系统 GET 的现行格式分别见 [五路契约](api-contracts.md) 和 [系统 API](API_DESIGN.md)。
 - 第一批提供离线 Contract、Service 异常、授权检查入口与平台 HTTP 响应适配。身份验证与资源策略的真实实现等待 Java 协议；Task 目前只有数据类型。
 - 跨服务 API、身份 Claims、ID 与 MinIO 对象访问待双方确认。后续批次单独排期、实施与验收。

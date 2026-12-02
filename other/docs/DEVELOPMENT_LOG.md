@@ -63,3 +63,7 @@ Python 服务从单个合法的 `X-Request-ID` 取得关联 ID，其余请求生
 ## 2026-11-30 — TASK-001 Python 工程与离线数据契约
 
 Java 对接说明中的五组请求与首选响应均通过 Python 模型校验。本机锁定环境及全新临时环境全量测试各 36 项通过。Uvicorn 在 8000 与对接文档端口 8001 实际启动并完成探活。五路 HTTP 业务处理与 Java 端到端联调仍待后续任务。证据见[评测账本](../../python-service/docs/evaluation.md)。
+
+## 2026-12-02 — Python 公共工程底座交付
+
+本地分支基线 e6e598a 的 71 项测试通过。新增 PR 检查、可注入的模型网关、Java 资源元数据接口、合成替身和 Service 示例，统一四位成员的开发入口与共享路线。空包缓存与全新虚拟环境完成锁定安装，84 项测试全部通过，独立进程的四个检查地址均返回 200。工作流通过本地 actionlint，远端运行待首次 PR 核验。公共类型、成员起点、文件清单及联调依赖见[交付报告](../../python-service/docs/progress.md)与[验收记录](../../python-service/docs/evaluation.md)。

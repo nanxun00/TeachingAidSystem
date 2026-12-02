@@ -1,35 +1,22 @@
 # TeachingAidSystem 教学辅助系统
 
-教学辅助系统面向高校教师、学生、教研审核员和管理员，逐步覆盖教学资源接入、知识图谱、题库、组卷、考试、阅卷与学情分析。首次参与项目的开发者可从本页了解团队分工、仓库现状，并启动当前可运行的 Python 服务。
+前端调用 Java 业务后端，Java 管理身份权限、课程、题库、考试和正式成绩。Python 以单个 FastAPI 服务提供 AI 能力。当前分支中 `frontend/` 与 `java-backend/` 仅有占位文件，可独立启动的工程位于 `python-service/`。
 
-## 架构与分工
+## 首次运行
 
-Web 前端调用 Java 业务后端；Java 负责身份权限及业务数据，Python 提供独立 AI 能力服务。服务间接口与鉴权方案尚待团队确认，当前尚未接入任何业务服务或模型。
-
-```text
-frontend/         前端团队（当前仅目录占位）
-java-backend/     Java 团队（当前仅目录占位）
-python-service/   Python AI 服务
-other/docs/       团队共享文档
-AGENTS.md         团队开发规范
-```
-
-## 当前状态与启动
-
-Day 1 服务骨架：配置、日志、统一 JSON 响应和异常处理、健康检查、服务信息及自动化测试。需求摘要、五路拟对接接口与当前实现的差异见 [TASK-000 核查回执](python-service/docs/progress.md)。
-
-需要 uv 与 Python 3.12，在仓库根目录执行：
+准备 uv（本轮使用 0.13.1），在仓库根目录执行以下命令。uv 根据服务目录的 `.python-version` 选择 Python 3.12，并按提交的锁文件安装依赖。默认配置可直接运行。
 
 ```bash
 cd python-service
 uv sync --locked
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+uv run --locked pytest -q
+uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-访问 `/health`、`/api/v1/info`、`/docs`，运行 `uv run pytest` 验证。配置与响应示例见 [Python README](python-service/README.md)。
+打开 <http://127.0.0.1:8000/docs>，或在另一终端访问 `/health`、`/api/v1/info` 与 `/openapi.json`。项目的 PR 工作流执行同一套 pytest，包含独立 Uvicorn 进程的真实 HTTP 检查。
 
-Java 与 Python 联调可查阅 [API 契约与双向调用草案](python-service/docs/API_DESIGN.md)。已实现接口与候选报文在文档中分别标注。
+## 开始模块开发
 
-## 协作约定
-
-各团队维护自己的服务目录。使用个人分支与 PR，提交 uv.lock，不提交 .env、凭据、缓存、虚拟环境或个人上下文。首次初始化 main 推送需明确确认。开发前阅读 [AGENTS.md](AGENTS.md)，架构和进度见 [共享文档](other/docs/PROJECT_CONTEXT.md)。
+- **运行与接入**。配置、A/B/C/D 的目录、可注入依赖、Service 示例和分组测试命令见 [Python README](python-service/README.md)。
+- **现有能力**。系统提供两个 GET。五路 AI 报文可离线校验，候选题库可在本地校验。公共契约、授权入口、文本与向量模型网关及 Java 资源读取接口支持显式注入测试替身。真实 Provider、Java 鉴权与 HTTP 联调待接入。[公共规范与实现索引](python-service/docs/README_文档索引.md)
+- **协作**。各团队维护各自目录，成员在个人分支开发，经 PR 合入 main。公共契约与平台改动由 Python 负责人审核。使用合成样例，真实配置与个人资料保存在 Git 忽略目录。[团队规范](AGENTS.md) · [共享路线图](other/docs/PYTHON_ROADMAP.md)

@@ -20,8 +20,7 @@
 -   当前工程使用 Python 3.12（`>=3.12,<3.13`）、uv 和已跟踪的 `uv.lock`。在服务目录执行 `uv sync --locked`。新增中间件的版本兼容性随接入批次验证。
 -   生产依赖必须锁定版本；禁止生产环境无约束安装 `latest`。
 -   开发、测试、生产配置分离。
--   本地推荐 Docker Compose 启动 PostgreSQL、RabbitMQ、Milvus、Neo4j
-    等依赖；MinIO 开发实例/团队实例由技术负责人指定。
+-   成员首批离线开发使用合成 fixture 和显式注入的适配器。需要持久化时，由技术负责人安排 Compose 与对应服务的验收。
 -   `.env`、API Key、JWT 私钥、数据库密码和 MinIO 凭据不得提交 Git。
 
 ## 3. 代码风格与类型规范
@@ -302,21 +301,15 @@ Schema、业务约束和证据。 - 重试前判断错误是否可重试。 -
 Grading AI 与人工标注样本比较；模型建议不能替代人工金标准。 -
 评测集学生数据需脱敏或使用合成数据。
 
-CI Gate： 1. Ruff format/check。 2. Mypy（按项目配置）。 3. Pytest
-unit/contract。 4. 关键集成测试（CI 环境可用时）。 5. Schema/OpenAPI
-差异检查。 6. 依赖和密钥扫描（工具 TBD）。
+当前 PR 检查 `Python service tests` 在所有 PR 中执行锁定安装和全量 pytest，含真实 HTTP 子进程和项目契约。单元测试直接实例化 Service；Router 测试使用应用级依赖覆盖。入口和可运行样例见 [Python README](../README.md#成员接入)。
+
+静态检查按批接入。负责人先在独立变更中选定 Ruff、Mypy 的版本和规则，对公共层试跑并记录历史差异，再扩大到领域模块并设为必需检查。Schema/OpenAPI 差异与依赖扫描随稳定基线接入。
 
 ## 17. Git 分支、提交与 PR
 
 ### 17.1 分支策略
 
--   `main`：稳定版本。
--   `develop`：集成分支。
--   `feature/python-document-rag`：A。
--   `feature/python-knowledge-graph`：B。
--   `feature/python-question-ai`：C。
--   `feature/python-paper-learning`：D。
--   `feature/python-agent-runtime`：技术负责人。
+遵循根 AGENTS.md，在个人开发分支工作，通过 PR 合入 main。具体分支名与任务关联；远端权限和必需检查由仓库维护者配置。
 
 ### 17.2 提交规范
 
@@ -337,8 +330,7 @@ Schema/API
 和四份公共规范。 2. 检查当前分支、工作区状态和现有实现。 3.
 确认授权修改目录。 4. 先列计划和文件清单，再执行。 5. 不擅自修改公共
 Schema、目录边界、依赖版本和 ADR。 6. 不猜测未确认的 Java API。 7.
-不伪造测试通过；无法运行测试时说明原因。 8. 修改后运行相关测试、Ruff
-和类型检查。 9. 汇报变更、测试结果、风险、TBD 和未完成项。 10.
+不伪造测试通过；无法运行测试时说明原因。 8. 修改后运行锁定环境全量 pytest；静态检查按已接入的 CI 规则执行。 9. 汇报变更、测试结果、风险、TBD 和未完成项。 10.
 不提交密钥、个人数据或真实学生答案。
 
 Codex 任务提示词模板：
@@ -360,7 +352,7 @@ Codex 任务提示词模板：
 2. 给出实现计划与文件清单。
 3. 按契约实现，不猜测未确认的 Java API。
 4. 编写正常、边界、异常和权限测试。
-5. 运行 Ruff、Mypy、Pytest；无法运行时说明原因。
+5. 在 python-service/ 运行 uv run --locked pytest -q，记录实际结果。
 6. 不伪造测试结果，不提交密钥/敏感数据。
 7. 汇报修改、测试结果、风险和待负责人决策事项。
 ```
@@ -390,8 +382,7 @@ Codex 任务提示词模板：
 
 ## 21. 待确认事项
 
-新增依赖的版本兼容性、Ruff/Mypy 具体规则、GitHub Actions
-Runner/Secrets、PR 审核人数、生产日志/Trace
+新增依赖的版本兼容性、Ruff/Mypy 具体规则、后续集成环境、PR 审核人数、生产日志/Trace
 保留与脱敏策略、测试环境资源规格、组卷/学情算法教研参数和金标准数据集，均在工程实施前由对应责任人确认。
 
 未确认的参数不得写死在业务逻辑中。

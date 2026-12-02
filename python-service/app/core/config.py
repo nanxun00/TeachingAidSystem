@@ -32,3 +32,8 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     java_service_url: AnyHttpUrl = AnyHttpUrl("http://localhost:8080")
+
+    # 平台配置选择模型；业务请求只携带消息或待编码的文本。
+    chat_model: str = Field(default="local-chat", min_length=1, pattern=r"\S")
+    embedding_model: str = Field(default="local-embedding", min_length=1, pattern=r"\S")
+    model_timeout_seconds: float = Field(default=15.0, gt=0, allow_inf_nan=False)
