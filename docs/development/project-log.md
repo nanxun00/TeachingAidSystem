@@ -1,6 +1,8 @@
 # 开发日志
 
-本日志按日期记录各轮工程变更、实际执行的验证和当时待解决的问题，供团队交接时追溯。当前启动方法见 [Python README](../../python-service/README.md)，后续阶段安排见 [Python 服务路线图](PYTHON_ROADMAP.md)。
+> 状态：持续维护 ｜ 更新：2026-12-02 ｜ 对象：各团队开发者与项目维护者
+
+本日志按日期记录各轮工程变更、实际执行的验证和当时待解决的问题，供团队交接时追溯。当前启动方法见 [Python README](../../python-service/README.md)，后续阶段安排见 [Python 服务路线图](../architecture/python-delivery-roadmap.md)。
 
 ## 2026-11-19 — Day 1 基础工程
 
@@ -46,12 +48,28 @@
 | 临时副本同时含无效 `.env` 和宿主变量 | 同一套 9 项通过。脱离 pytest 直接加载 ASGI 入口时按预期拒绝无效配置 |
 | 独立 Uvicorn 进程与真实 HTTP 请求 | `/health`、`/api/v1/info` 正文匹配且均为 200。`/openapi.json` 仅含两个系统操作，两者的 `4XX`、`500` 均引用统一错误模型。`/docs`、`/redoc` 返回 200 HTML，未知路径返回 404，`POST /health` 返回 405 并保留 `Allow: GET`。验证进程正常关闭 |
 
-**已确定待开发。** 优先用一门课程的脱敏资料验证带出处检索，业务代码随首个用例引入。各领域的使用者、数据流和验收样例见 [模块设计](../../python-service/docs/MODULE_PLAN.md)。
+**已确定待开发。** 优先用一门课程的脱敏资料验证带出处检索，业务代码随首个用例引入。各领域的使用者、数据流和验收样例见 [模块设计](../architecture/python-module-design.md)。
 
-**候选方案。** Java 双向调用路径、委托凭据和异步协议已写入 [API 草案](../../python-service/docs/API_DESIGN.md)，待双方联调确认。模型、索引、图存储与工作流技术按 [分阶段路线](../../python-service/docs/AI_ROADMAP.md) 评估。
+**候选方案。** Java 双向调用路径、委托凭据和异步协议已写入 [API 草案](../contracts/python-system-http.md)，待双方联调确认。模型、索引、图存储与工作流技术按 [分阶段路线](../architecture/ai-use-case-roadmap.md) 评估。
 
 ## 2026-11-26 — Python 请求追踪与日志安全
 
 Python 服务从单个合法的 `X-Request-ID` 取得关联 ID，其余请求生成 UUIDv4。响应头、请求中的应用日志与安全访问日志使用同一 ID。访问事件采用路由模板和字段白名单。启动命令关闭默认 Uvicorn 访问日志，配置错误文本保留字段名和校验原因。
 
 在 Python 3.12.15 执行 `uv run --locked pytest`，全量 19 项通过。应用测试覆盖并发上下文、无效及重复 ID、422 和 500 响应。独立 Uvicorn 进程分别验证文档启动参数和默认访问日志开关，检查系统接口、OpenAPI、文档页面、404、动态路由 500 和日志中的合成敏感标记。另一个启动进程同时接收两个无效配置值，非零退出，输出含字段名且未出现标记。
+
+## 2026-11-30 — TASK-000 五路 AI 接口核查
+
+对照需求原件、启动包与分支 c71bf7a，已将需求摘要、合成样例、契约草案和任务卡合并到 Python 服务文档。本地既有回归 19 项通过，五路业务 POST 探针均返回 404。当前分支的 Java 目录只有占位文件，双端联调待取得 Java 调用方。逐路差异与下一阶段验收见 [TASK-000 回执](python-progress.md)。
+
+## 2026-11-30 — TASK-001 Python 工程与离线数据契约
+
+Java 对接说明中的五组请求与首选响应均通过 Python 模型校验。本机锁定环境及全新临时环境全量测试各 36 项通过。Uvicorn 在 8000 与对接文档端口 8001 实际启动并完成探活。五路 HTTP 业务处理与 Java 端到端联调仍待后续任务。证据见[评测账本](python-evaluation.md)。
+
+## 2026-12-02 — Python 公共工程底座交付
+
+本地分支基线 e6e598a 的 71 项测试通过。新增 PR 检查、可注入的模型网关、Java 资源元数据接口、合成替身和 Service 示例，统一四位成员的开发入口与共享路线。空包缓存与全新虚拟环境完成锁定安装，84 项测试全部通过，独立进程的四个检查地址均返回 200。工作流通过本地 actionlint，远端运行待首次 PR 核验。公共类型、成员起点、文件清单及联调依赖见[交付报告](python-progress.md)与[验收记录](python-evaluation.md)。
+
+## 2026-12-02 — Markdown 文档治理
+
+建立[项目文档索引](../README.md)，将共享 Markdown 按工程类别迁到根 `docs/`，保留根目录与 Python 服务两层指令。系统 HTTP、五路离线契约和待确认提案沿用各自适用范围，历史草案单独归档。锁定环境全量测试 84 项通过，迁移映射、冲突和待确认项见[文档盘点](documentation-audit.md)。

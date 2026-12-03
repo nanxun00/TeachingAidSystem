@@ -1,27 +1,8 @@
-# Python API 与 Java 通信契约
+# Java 与 Python 双向业务调用提案
 
-Java 调用方和 Python 维护者可在此核对已实现的系统接口、Request ID 和错误响应。后半部分供两队评审双向业务调用，每节标题标明契约的确认状态。
+> 状态：待双方确认 ｜ 更新：2026-12-02 ｜ 对象：Java 和 Python 接口负责人
 
-## 当前可调用的接口（已实现）
-
-在 `python-service/` 启动 Uvicorn 后，`/openapi.json` 提供机器可读的契约，`/docs` 和 `/redoc` 提供文档页面。两个系统 GET 均无请求参数。下表的 JSON 是默认配置下响应体中的 `data`。
-
-| 请求 | HTTP | data |
-| --- | --- | --- |
-| `GET /health` | 200 | `{"status":"ok"}`，表示进程可响应 |
-| `GET /api/v1/info` | 200 | `{"name":"TeachingAidSystem Python AI Service","version":"0.1.0","environment":"development"}` |
-
-成功响应采用 `{"code":"OK","message":"success","data":...}`。客户端先读 HTTP 状态，再读稳定的 `code`，展示文本可取 `message`。错误模型 `ErrorResponse` 的三个字段都必须存在，`data` 固定为 null。
-
-| 情况 | HTTP 与响应头 | JSON 响应 |
-| --- | --- | --- |
-| 未知路径、方法不支持等 HTTP 异常 | 保留原状态码，如 404、405。405 保留 `Allow`，带挑战的 401 保留 `WWW-Authenticate` | `{"code":"HTTP_ERROR","message":"Request failed","data":null}` |
-| 路由的入参校验失败 | 422 | `{"code":"VALIDATION_ERROR","message":"Request validation failed","data":null}` |
-| 未处理的内部异常 | 500 | `{"code":"INTERNAL_ERROR","message":"Internal server error","data":null}` |
-
-OpenAPI 在操作上用 `4XX` 表示客户端错误范围，并单列 `500`，两者引用同一错误模型。实际 HTTP 响应使用具体数字。422 和带挑战的 401 通过测试专用路由验证。调用方可以用 `POST /health` 核对真实的 405 报文。
-
-所有进入应用的 HTTP 请求共享同一追踪约定。可选请求头 `X-Request-ID` 接受单个匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` 的 ASCII 标识。服务回传有效标识，缺失、重复或无效时生成 UUIDv4 的 32 位十六进制表示。成功和错误响应都在同名响应头返回本次采用的值，JSON 正文保持原有格式。调用方负责为每次调用选择独立、无个人信息的 ID，并以响应头为准。此头只用于日志关联。
+本文保留原 API 设计中的检索、成绩摘要、任务和错误处理示例，供接口评审。示例路径、字段命名、任务状态及 Envelope 需与 [Python 平台 Service 契约](python-services.md)和 [Java 五路交接草案](java-python-five-operations.md)分别核对。已实现的接口见[系统 HTTP 契约](python-system-http.md)。
 
 ## 双向调用的责任（已确定待开发）
 
