@@ -1,0 +1,72 @@
+{
+  "note": "留出集：在抽取器冻结后另写的一小份合成语料，用于给出更接近真实分布的估计。句式刻意与开发语料不同，并且保留抽取器明显不支持的写法（例如“三次握手是 TCP 建立连接的过程”）。该集合只测一次，不据此继续调参。",
+  "courseId": "course-net-demo",
+  "documentId": "doc-net-01",
+  "resourceId": "res-net-01",
+  "resourceVersion": "01",
+  "chunkerName": "mock-chunker",
+  "chunkerVersion": "1.0.0",
+  "chapters": {
+    "ch-transport": "第1章 传输层",
+    "ch-network": "第2章 网络层",
+    "ch-application": "第3章 应用层"
+  },
+  "chunks": [
+    {
+      "chunkId": "chunk-net-001",
+      "chunkIndex": 0,
+      "chapterId": "ch-transport",
+      "sectionPath": ["第1章 传输层", "1.1 传输层协议"],
+      "content": "传输层包括 TCP 和 UDP。\nTCP 是一种面向连接的传输层协议。\nUDP 是一种无连接的传输层协议。\nTCP 与 UDP 是并列关系。"
+    },
+    {
+      "chunkId": "chunk-net-002",
+      "chunkIndex": 1,
+      "chapterId": "ch-transport",
+      "sectionPath": ["第1章 传输层", "1.2 连接管理"],
+      "content": "三次握手是 TCP 建立连接的过程。\n学习三次握手之前需要先掌握 TCP 报文格式。\n四次挥手是 TCP 释放连接的过程。"
+    },
+    {
+      "chunkId": "chunk-net-003",
+      "chunkIndex": 2,
+      "chapterId": "ch-transport",
+      "sectionPath": ["第1章 传输层", "1.3 可靠传输"],
+      "content": "拥塞控制与流量控制相关。\n拥塞控制属于传输层。\n滑动窗口是 TCP 实现流量控制的机制。\n流量控制是一种避免发送方压垮接收方的机制。"
+    },
+    {
+      "chunkId": "chunk-net-004",
+      "chunkIndex": 3,
+      "chapterId": "ch-network",
+      "sectionPath": ["第2章 网络层", "2.1 网络层协议"],
+      "content": "网络层包括 IP 协议和 ICMP 协议。\nIP 地址属于网络层。\nIP 协议是一种无连接的网际协议。\nICMP 协议是一种传递差错报告的控制协议。"
+    },
+    {
+      "chunkId": "chunk-net-005",
+      "chunkIndex": 4,
+      "chapterId": "ch-network",
+      "sectionPath": ["第2章 网络层", "2.2 路由"],
+      "content": "路由选择建立在网络层的基础上。\n路由表是一种保存到达各网段路径的表项集合。\n路由选择协议包括 RIP 和 OSPF。"
+    },
+    {
+      "chunkId": "chunk-net-006",
+      "chunkIndex": 5,
+      "chapterId": "ch-application",
+      "sectionPath": ["第3章 应用层", "3.1 Web 协议"],
+      "content": "HTTP 是一种应用层协议。\nHTTP 依赖于 TCP。\nHTTPS 是一种基于加密的 HTTP 协议。\nHTTPS 与 HTTP 是并列关系。"
+    },
+    {
+      "chunkId": "chunk-net-007",
+      "chunkIndex": 6,
+      "chapterId": "ch-application",
+      "sectionPath": ["第3章 应用层", "3.2 域名系统"],
+      "content": "DNS 是一种把域名解析为 IP 地址的应用层协议。\n域名是一种便于人记忆的主机标识。\nDNS 查询之前需要先掌握域名结构。"
+    },
+    {
+      "chunkId": "chunk-net-008",
+      "chunkIndex": 7,
+      "chapterId": "ch-application",
+      "sectionPath": ["第3章 应用层"],
+      "content": "应用层协议包括 HTTP、DNS 和 SMTP。\nSMTP 是一种发送电子邮件的应用层协议。\nFTP 是一种传输文件的应用层协议。"
+    }
+  ]
+}
