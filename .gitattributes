@@ -1,2 +1,2 @@
-*.java linguist-language=Java
+java-backend/**/*.java linguist-language=Java
 *.py linguist-language=Python
