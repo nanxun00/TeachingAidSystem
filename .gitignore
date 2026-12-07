@@ -29,3 +29,13 @@ target/
 .DS_Store
 Thumbs.db
 *.log
+# Java
+*.class
+*.jar
+*.war
+*.ear
+target/
+build/
+out/
+.gradle/
+*.iml
