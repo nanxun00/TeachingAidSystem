@@ -77,3 +77,7 @@ Java 对接说明中的五组请求与首选响应均通过 Python 模型校验�
 ## 2026-12-08 — Python 服务本地镜像
 
 新增 Python 多阶段镜像和构建上下文过滤。锁定安装、非 root 启动、Docker 健康检查、系统 HTTP 及容器停机清理均已在本地验证。宿主回归 84 项通过。[运行方式](../../python-service/README.md#docker-本地运行) · [实测记录](python-evaluation.md)
+
+## 2026-12-08 — Python 镜像发布工作流
+
+为 Python 镜像添加独立的 GitHub Actions 构建与 GHCR 发布流程。YAML、Buildx 构建和容器 HTTP 检查通过，Python 回归 288 项通过。GHCR 发布待 `main` 实际运行验证。[发布方式](../../python-service/README.md#ghcr-镜像) · [实测记录](python-evaluation.md)

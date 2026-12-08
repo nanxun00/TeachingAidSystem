@@ -94,3 +94,14 @@ Python 3.12.15、uv 0.13.1。使用固定合成题库，在服务目录执行以
 | `curl --fail` 检查 `/health`、`/api/v1/info`、`/openapi.json`、`/docs` | 全部 HTTP 200。健康值为 `ok`，环境为 `production`，OpenAPI 包含两个系统操作 |
 | `docker logs`、`docker stop`、`docker rm` | 捕获启动、关联请求访问和停机日志。退出码 0，测试容器已清理 |
 | `uv sync --locked`、`uv run --locked pytest -q` | 宿主 Python 3.12.15、uv 0.13.1，两条命令均退出 0。84 项通过，耗时 1.68 秒 |
+
+## 2026-12-08 · Python 镜像发布工作流 · 5c2862e 工作树
+
+| 验证 | 实际结果 |
+| --- | --- |
+| `actionlint .github/workflows/python-image.yml .github/workflows/python-service.yml` | actionlint 1.7.12，两份工作流均通过 |
+| 工作流静态核对 | 15 个触发场景通过配置核对。4 个 Action 的完整 SHA 均与官方版本标签一致，镜像名、两个标签、GHCR 凭据引用、作业权限和 `type=gha` 缓存配置符合要求 |
+| `docker buildx build --load --platform linux/amd64 -f python-service/Dockerfile ./python-service` | 在 Docker Desktop Linux 引擎上成功构建本地验证镜像，核对了源码与提交 OCI 标签 |
+| 容器与回归 | 健康状态为 `healthy`，`/health`、`/api/v1/info`、`/openapi.json`、`/docs` 均为 HTTP 200。`uv sync --locked` 与 `uv run --locked pytest -q` 退出 0，全量 288 项通过 |
+
+GitHub Actions 发布尚未执行。包级写权限、GitHub Actions 缓存与远程镜像标签以 `main` 首次运行结果为准。

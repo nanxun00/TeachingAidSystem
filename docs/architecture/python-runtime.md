@@ -31,6 +31,8 @@ Uvicorn 加载 `app.main:app`。应用工厂可接收一个 `Settings` 对象，
 
 [Python Dockerfile](../../python-service/Dockerfile) 在构建阶段使用 uv 0.13.1 从 `uv.lock` 安装生产依赖。运行阶段使用 Python 3.12，以非 root 用户启动相同的 `app.main:app`，监听 `0.0.0.0:8000`。Docker 通过容器内的 `GET /health` 判断进程是否可用，服务配置由运行时环境变量提供。[构建与检查命令](../../python-service/README.md#docker-本地运行)
 
+发布工作流按相同 Dockerfile 从 `main` 构建镜像，使用提交 SHA 和 `latest` 标记 GHCR 版本。[GHCR 镜像说明](../../python-service/README.md#ghcr-镜像)
+
 ## 领域与依赖方向（已确定待开发）
 
 首个领域有真实用例时，在 `app/modules/<领域>/` 放入用例及其输入输出。系统探针继续由 `app/api/` 提供。Java 客户端、模型提供方、存储驱动随首次实际调用放入 `app/integrations/`。这些是同一 Python 服务中的代码边界。

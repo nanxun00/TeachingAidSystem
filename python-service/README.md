@@ -56,6 +56,12 @@ docker logs teaching-aid-python-service-local
 docker stop teaching-aid-python-service-local
 ```
 
+## GHCR 镜像
+
+[Python image](../.github/workflows/python-image.yml) 在 `main` 的应用代码、锁定依赖、Docker 构建文件或发布工作流变更后构建 Linux amd64 镜像。工作流进入默认分支后，可在 GitHub Actions 的 **Python image → Run workflow** 选择 `main` 手动发布。
+
+镜像使用 `ghcr.io/nanxun00/teaching-aid-python`，以完整提交 SHA 标识源码版本，`latest` 指向最近一次发布的版本。首次运行后在 GitHub Packages 核对两个标签和镜像摘要。如果同名包已存在且发布作业被拒绝，在包的 **Package settings → Manage Actions access** 为 `TeachingAidSystem` 授予 **Write**。
+
 ## 配置
 
 | 变量 | 默认值 | 说明 |
