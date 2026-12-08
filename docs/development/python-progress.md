@@ -119,6 +119,15 @@ PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing
 2. **真实业务联调前**　确认 Java 委托、资源授权、API 与错误/超时样例，以及真实 Provider、固定模型版本和测试数据。A/B 的资源版本与图谱 ID、C 的题型数据及教师终审、D 的正式组卷与成绩数据等随对应业务对齐。
 3. **后续工程批次**　Ruff/Mypy 先形成局部可复现基线；任务投递、SSE、存储和多模型调度按首个实际依赖安排。
 
+## 2026-12-06 · C 模块 question_ai 首批交付
+
+分支 `feature/python-question-ai`，基线 `a9f672e`，PR #3。覆盖 FR-QB 的 AI 出题能力，交付可离线验证的草稿闭环。
+
+- 新增 `app/modules/question_ai/`：`schemas.py` 定义 QuestionDraft、KnowledgePointTag、DuplicateCheckResult、QuestionQualityReport 和 GenerationRequest，证据直接复用 `app/contracts/resources.py` 的 RetrievalEvidence；`draft_validation.py` 按题型做确定性校验（题干、选项、答案形状、解析、知识点、证据、分值），ERROR 阻止送审、WARNING 仅提示；`service.py` 提供 QuestionAIService 的生成、评估、状态判定与查重，生成器与相似度函数均为注入点；`mock_generation.py` 为单选、多选、判断、填空四种客观题型提供离线 Mock 草稿。
+- 测试：`tests/test_question_ai_draft.py` 10 项、`tests/test_question_ai_generation.py` 7 项，共 17 项全部通过。全量 `uv run --locked pytest -q` 中另有 `test_app`、`test_uvicorn` 的少量失败，来自本机 Windows 上 pytest 临时目录权限与子进程时序，与本次改动无关。CI 结果见 PR #3。
+- 边界：AI 输出只是草稿，状态为 PENDING_REVIEW 或 REJECTED；不写正式题库，不决定客观题得分；查重 0.85 是可配置的初始阈值，精确查重与语义查重分开报告。
+- 待确认：四种题型的答案结构（choice / choices / value / blanks）需与 Java 正式题型字段对齐；语义查重待接入 A 的向量检索或 Java 授权索引；模型网关可用后替换 MockQuestionGenerator。
+
 ## 2026-12-08 · CI/CD 第一阶段任务 02 Python 本地镜像
 
 在 `dev/python-request-tracing` 的 `9af6e73` 工作树新增 [Dockerfile](../../python-service/Dockerfile) 与 [.dockerignore](../../python-service/.dockerignore)。镜像从锁文件安装生产依赖，以 `10001:10001` 启动现有 `app.main:app`，复用系统 HTTP 契约。容器监听 8000，`APP_ENV` 默认为 `production`。
