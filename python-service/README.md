@@ -35,6 +35,27 @@ uv run --locked pytest -q tests/test_ai_contracts.py
 
 Swagger UI：<http://127.0.0.1:8000/docs>。UI 静态资源默认依赖外部 CDN；OpenAPI JSON 由本地服务提供。
 
+## Docker 本地运行
+
+在 `python-service/` 构建镜像并将容器端口发布到本机回环地址。镜像中 `APP_ENV` 默认为 `production`，可通过 `docker run -e` 或 `--env-file` 在启动时提供环境配置。
+
+```bash
+docker build -t teaching-aid-python-service:local .
+docker run --rm -d --name teaching-aid-python-service-local \
+  -p 127.0.0.1:8000:8000 teaching-aid-python-service:local
+docker inspect --format '{{.State.Health.Status}}' teaching-aid-python-service-local
+```
+
+健康状态变为 `healthy` 后，检查 HTTP 响应和日志。`docker stop` 正常关闭服务，`--rm` 随后移除容器。
+
+```bash
+curl --fail http://localhost:8000/health
+curl --fail http://localhost:8000/api/v1/info
+curl --fail http://localhost:8000/openapi.json
+docker logs teaching-aid-python-service-local
+docker stop teaching-aid-python-service-local
+```
+
 ## 配置
 
 | 变量 | 默认值 | 说明 |

@@ -1,6 +1,6 @@
 # 测试与评测账本
 
-> 状态：历史测试账本，真实 Java 调用待联调 ｜ 更新：2026-12-02 ｜ 对象：Python 开发与验收人员
+> 状态：历史测试账本，真实 Java 调用待联调 ｜ 更新：2026-12-08 ｜ 对象：Python 开发与验收人员
 
 本文按批次保存实测结果、测试范围及未验证项。对应交付见[进度](python-progress.md)。
 
@@ -81,3 +81,16 @@ Python 3.12.15、uv 0.13.1。使用固定合成题库，在服务目录执行以
 | `git check-ignore` 与 `git ls-files` | 个人目录、.env、.env.local、虚拟环境、示例私钥路径被忽略；.env.example 已跟踪 |
 
 测试使用合成数据，无模型 Key、数据库或 Java 服务。当前证据覆盖 Python 本地开发与真实进程 HTTP，远端 CI、Java 消费者、真实模型输出质量及生产运行待各自联调。
+
+## 2026-12-08 · Python 本地镜像 · 9af6e73 工作树
+
+使用 Docker Desktop Linux 引擎 29.9.2 验收。在 WSL 通过 `docker.exe --context desktop-linux` 调用本地引擎。首次获取 Docker Hub 授权超时，从 Google 公共缓存预拉取与 Docker Hub 摘要一致的 Linux/amd64 基础镜像后构建成功。
+
+| 验证 | 实际结果 |
+| --- | --- |
+| 在 `python-service/` 运行 `docker.exe --context desktop-linux build --progress=plain -t teaching-aid-python-service:local .` | 退出 0。构建阶段以 uv 0.13.1 执行 `uv sync --locked --no-dev --no-cache`，安装 16 个生产包 |
+| Docker 构建上下文探针 | 6 个预期文件进入上下文，23 个模拟环境文件、密钥、缓存及开发文件均被排除 |
+| `docker create`、`docker start`、`docker inspect`、`docker exec` | 发布 `127.0.0.1:8000:8000`，状态为 `healthy`。容器使用 Python 3.12.16 和 UID/GID `10001:10001`。核实运行镜像中没有 uv、pytest、httpx 或本地配置 |
+| `curl --fail` 检查 `/health`、`/api/v1/info`、`/openapi.json`、`/docs` | 全部 HTTP 200。健康值为 `ok`，环境为 `production`，OpenAPI 包含两个系统操作 |
+| `docker logs`、`docker stop`、`docker rm` | 捕获启动、关联请求访问和停机日志。退出码 0，测试容器已清理 |
+| `uv sync --locked`、`uv run --locked pytest -q` | 宿主 Python 3.12.15、uv 0.13.1，两条命令均退出 0。84 项通过，耗时 1.68 秒 |

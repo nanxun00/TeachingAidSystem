@@ -1,6 +1,6 @@
 # Python AI 服务进度
 
-> 状态：历史回执与现行交接 ｜ 更新：2026-12-02 ｜ 对象：Python 开发者和审核者
+> 状态：历史回执与现行交接 ｜ 更新：2026-12-08 ｜ 对象：Python 开发者和审核者
 
 各回执保留记录时的实现状态、提交基线和文件路径。现行布局见[文档索引](../README.md)。
 
@@ -118,3 +118,9 @@ PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing
 1. **首次 PR**　核对每个 PR 都产生同名 `Python service tests`，失败可见于 job 日志。工作流无路径过滤。远端必需检查策略由仓库维护者管理。
 2. **真实业务联调前**　确认 Java 委托、资源授权、API 与错误/超时样例，以及真实 Provider、固定模型版本和测试数据。A/B 的资源版本与图谱 ID、C 的题型数据及教师终审、D 的正式组卷与成绩数据等随对应业务对齐。
 3. **后续工程批次**　Ruff/Mypy 先形成局部可复现基线；任务投递、SSE、存储和多模型调度按首个实际依赖安排。
+
+## 2026-12-08 · CI/CD 第一阶段任务 02 Python 本地镜像
+
+在 `dev/python-request-tracing` 的 `9af6e73` 工作树新增 [Dockerfile](../../python-service/Dockerfile) 与 [.dockerignore](../../python-service/.dockerignore)。镜像从锁文件安装生产依赖，以 `10001:10001` 启动现有 `app.main:app`，复用系统 HTTP 契约。容器监听 8000，`APP_ENV` 默认为 `production`。
+
+本地 Linux 引擎已验收镜像构建、容器探活、四个系统检查地址、日志和停机清理。宿主 pytest 84 项通过。运行方式、环境限制及实际命令见[本地运行指南](../../python-service/README.md#docker-本地运行)和[评测账本](python-evaluation.md)。
