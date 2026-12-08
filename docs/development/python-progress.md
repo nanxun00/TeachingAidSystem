@@ -127,3 +127,12 @@ PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing
 - 测试：`tests/test_question_ai_draft.py` 10 项、`tests/test_question_ai_generation.py` 7 项，共 17 项全部通过。全量 `uv run --locked pytest -q` 中另有 `test_app`、`test_uvicorn` 的少量失败，来自本机 Windows 上 pytest 临时目录权限与子进程时序，与本次改动无关。CI 结果见 PR #3。
 - 边界：AI 输出只是草稿，状态为 PENDING_REVIEW 或 REJECTED；不写正式题库，不决定客观题得分；查重 0.85 是可配置的初始阈值，精确查重与语义查重分开报告。
 - 待确认：四种题型的答案结构（choice / choices / value / blanks）需与 Java 正式题型字段对齐；语义查重待接入 A 的向量检索或 Java 授权索引；模型网关可用后替换 MockQuestionGenerator。
+
+## 2026-12-08 · C 模块 grading_ai 首批交付
+
+分支 `feature/python-grading-ai`，基线 `4bb23fb`。覆盖 FR-GD-02 的主观题评分建议，交付可离线验证的建议闭环。
+
+- 新增 `app/modules/grading_ai/`：`schemas.py` 定义 RubricItem（用 `match_mode` 区分同义表达 ANY 与并列要点 ALL）、GradingRequest（校验评分点总分不超过题目满分）、CriterionResult 和 SubjectiveGradingSuggestion；`rubric.py` 按关键词做确定性判定，按命中比例给分并取 0.5 精度；`service.py` 汇总建议分与置信度、标注是否需人工复核，评语由可注入的 feedback_writer 生成，未注入时使用确定性模板，保证离线可运行。
+- 测试：`tests/test_grading_ai.py` 11 项全部通过。全量 `uv run --locked pytest -q` 为 296 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
+- 边界：建议分不作为成绩；评分点为空、评分点未配置关键词、学生答案为空、作答过短、置信度偏低均标注需人工复核；日志与异常不输出作答原文。
+- 待确认：评分点关键词与 Java 评分标准的字段映射；评语生成接入模型网关后替换默认模板。
