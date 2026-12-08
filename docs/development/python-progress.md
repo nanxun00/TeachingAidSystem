@@ -1,6 +1,6 @@
 # Python AI 服务进度
 
-> 状态：历史回执与现行交接 ｜ 更新：2026-12-02 ｜ 对象：Python 开发者和审核者
+> 状态：历史回执与现行交接 ｜ 更新：2026-12-08 ｜ 对象：Python 开发者和审核者
 
 各回执保留记录时的实现状态、提交基线和文件路径。现行布局见[文档索引](../README.md)。
 
@@ -127,3 +127,15 @@ PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing
 - 测试：`tests/test_question_ai_draft.py` 10 项、`tests/test_question_ai_generation.py` 7 项，共 17 项全部通过。全量 `uv run --locked pytest -q` 中另有 `test_app`、`test_uvicorn` 的少量失败，来自本机 Windows 上 pytest 临时目录权限与子进程时序，与本次改动无关。CI 结果见 PR #3。
 - 边界：AI 输出只是草稿，状态为 PENDING_REVIEW 或 REJECTED；不写正式题库，不决定客观题得分；查重 0.85 是可配置的初始阈值，精确查重与语义查重分开报告。
 - 待确认：四种题型的答案结构（choice / choices / value / blanks）需与 Java 正式题型字段对齐；语义查重待接入 A 的向量检索或 Java 授权索引；模型网关可用后替换 MockQuestionGenerator。
+
+## 2026-12-08 · CI/CD 第一阶段任务 02 Python 本地镜像
+
+在 `dev/python-request-tracing` 的 `9af6e73` 工作树新增 [Dockerfile](../../python-service/Dockerfile) 与 [.dockerignore](../../python-service/.dockerignore)。镜像从锁文件安装生产依赖，以 `10001:10001` 启动现有 `app.main:app`，复用系统 HTTP 契约。容器监听 8000，`APP_ENV` 默认为 `production`。
+
+本地 Linux 引擎已验收镜像构建、容器探活、四个系统检查地址、日志和停机清理。宿主 pytest 84 项通过。运行方式、环境限制及实际命令见[本地运行指南](../../python-service/README.md#docker-本地运行)和[评测账本](python-evaluation.md)。
+
+## 2026-12-08 · CI/CD 第一阶段任务 03 Python 镜像发布
+
+[Python image](../../.github/workflows/python-image.yml) 在主仓库 `main` 的构建输入变化时运行，也可在 `main` 手动运行。使用 Buildx、GitHub Actions 缓存和作业的 `GITHUB_TOKEN` 发布完整 SHA 与 `latest` 标签。普通 PR 继续使用独立的 `Python service tests`。
+
+本地 YAML、镜像构建与容器探活已验收，pytest 288 项通过。GHCR 实际发布、缓存读写和包级权限待合并至 `main` 后核验。[评测账本](python-evaluation.md)
