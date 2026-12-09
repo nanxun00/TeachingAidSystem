@@ -5,6 +5,7 @@
 | 设计文档 | 适合查阅的内容 |
 | --- | --- |
 | [总体架构](../docs/architecture/python-runtime.md) | Java 与 Python 的边界、领域依赖、模型接入、任务状态和评测 |
+| [发布与部署](../docs/development/python-deployment.md) | Actions 自动部署、服务器首次配置、手动换版与回滚 |
 | [模块设计](../docs/architecture/python-module-design.md) | 六个规划模块的教学场景、输入输出、技术候选与验收样例 |
 | [API 设计](../docs/contracts/python-system-http.md) | 现有接口的机器契约、错误响应，以及待协商的双向调用样例 |
 | [公共规范索引](../docs/decisions/python-platform-baseline.md) | 已评审的架构方向、当前可导入的类型与待联调清单 |
@@ -58,9 +59,11 @@ docker stop teaching-aid-python-service-local
 
 ## GHCR 镜像
 
-[Python image](../.github/workflows/python-image.yml) 在 `main` 的应用代码、锁定依赖、Docker 构建文件或发布工作流变更后构建 Linux amd64 镜像。工作流进入默认分支后，可在 GitHub Actions 的 **Python image → Run workflow** 选择 `main` 手动发布。
+[Python image](../.github/workflows/python-image.yml) 在主仓库更新 `main` 后复用 Python CI，再构建 Linux amd64 镜像。工作流进入默认分支后，可在 GitHub Actions 的 **Python image → Run workflow** 选择 `main` 手动发布并触发部署。
 
 镜像使用 `ghcr.io/nanxun00/teaching-aid-python`，以完整提交 SHA 标识源码版本，`latest` 指向最近一次发布的版本。首次运行后在 GitHub Packages 核对两个标签和镜像摘要。如果同名包已存在且发布作业被拒绝，在包的 **Package settings → Manage Actions access** 为 `TeachingAidSystem` 授予 **Write**。
+
+生产部署按完整 SHA 选择镜像。Actions Runner 从 GHCR 导出归档，经 SSH/SCP 交给服务器导入，Compose 根据容器健康和 `/health` HTTP 200 判定是否完成换版。首次配置和回滚见[部署手册](../docs/development/python-deployment.md)。
 
 ## 配置
 

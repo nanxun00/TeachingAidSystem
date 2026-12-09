@@ -4,19 +4,18 @@ on:
   push:
     branches:
       - main
-    paths:
-      - ".github/workflows/python-image.yml"
-      - "python-service/app/**"
-      - "python-service/.dockerignore"
-      - "python-service/.python-version"
-      - "python-service/Dockerfile"
-      - "python-service/pyproject.toml"
-      - "python-service/uv.lock"
   workflow_dispatch:
 
 jobs:
+  tests:
+    if: github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/python-service.yml
+
   publish:
     name: Build and publish Python image
+    needs: tests
     if: github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -26,6 +25,7 @@ jobs:
     concurrency:
       group: python-image-main
       cancel-in-progress: false
+      queue: max
     env:
       IMAGE_NAME: ghcr.io/nanxun00/teaching-aid-python
     steps:
