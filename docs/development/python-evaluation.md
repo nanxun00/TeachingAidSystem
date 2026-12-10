@@ -120,3 +120,14 @@ GitHub Actions 发布尚未执行。包级写权限、GitHub Actions 缓存与�
 | 回滚 | 真实候选镜像 `unhealthy`、容器 `healthy` 但宿主收到 HTTP 302，以及注入 Compose 启动错误三种情况均恢复至上一版本。脚本返回非零，回滚后再次校验 Docker 健康、HTTP 与版本记录。另验证管理员按本地 SHA 手动回滚，运行中没有自动清理镜像 |
 
 生产 SSH/SCP、`hit` 的实际 Docker 或 sudo 权限、GitHub Actions 新链路和服务器端真实切换未执行。首次上线步骤见[部署手册](python-deployment.md)。
+
+## 2026-12-10 · Deploy Python 签名失败回归
+
+在 [Deploy Python #1](https://github.com/nanxun00/TeachingAidSystem/actions/runs/48538103861/job/149122787215) 中，签名步骤在发起 SSH 之前退出。用 OpenSSH 10.2p1 和临时密钥验证，`id_deploy` 存在且权限为 `0600` 时，CRLF、BOM、无效内容或没有配套公钥的 RSA PEM 均可复现原错误。生产 Secret 的具体格式未核实。
+
+| 验证 | 结果 |
+| --- | --- |
+| 部署回归 | `bash .github/scripts/test-deploy-python.sh` 的 10 项用例通过，覆盖换行、BOM、RSA PEM、无效或加密密钥、签名身份、上传与 sudo 参数及临时目录清理 |
+| 回环集成 | 隔离容器中通过真实 SSH、SCP/SFTP、现有服务器脚本的验签与哈希校验以及 `sudo -n` 参数规则。错误验签公钥和不匹配的 SSH 主机密钥均被拒绝。镜像导入、Compose 和 HTTP 探活使用替身 |
+| Python 测试 | `uv run --locked pytest -q` 通过，299 项 |
+| 静态检查 | `bash -n` 和 ShellCheck 通过。actionlint 1.7.12 仅定向忽略已有的 `concurrency.queue` 解析差异，其余检查通过 |
