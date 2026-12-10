@@ -127,3 +127,23 @@ PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing
 - 测试：`tests/test_question_ai_draft.py` 10 项、`tests/test_question_ai_generation.py` 7 项，共 17 项全部通过。全量 `uv run --locked pytest -q` 中另有 `test_app`、`test_uvicorn` 的少量失败，来自本机 Windows 上 pytest 临时目录权限与子进程时序，与本次改动无关。CI 结果见 PR #3。
 - 边界：AI 输出只是草稿，状态为 PENDING_REVIEW 或 REJECTED；不写正式题库，不决定客观题得分；查重 0.85 是可配置的初始阈值，精确查重与语义查重分开报告。
 - 待确认：四种题型的答案结构（choice / choices / value / blanks）需与 Java 正式题型字段对齐；语义查重待接入 A 的向量检索或 Java 授权索引；模型网关可用后替换 MockQuestionGenerator。
+
+## 2026-12-06 · D 模块组卷与学情分析首版
+
+在 `feature/python-paper-learning` 上从 `main` 开始。项目负责人已确认以最新 `main` 为基线，推送自己的 feature 分支，PR base 选 `main`，不直接推送 `main`。按成员矩阵使用 `python-service/` 与 `learning_analytics/`；任务书中的 `python-backend/`、`learning/` 是旧命名。代码尚未提交或推送。
+
+- 新增 `app/modules/paper_generation/schemas.py` 与 `service.py`：确定性、有限搜索组卷；硬约束包含精确总分、题型数量、必考知识点、候选 ID 范围、无重复和显式套卷最大重合率。诊断区分候选不足、知识点缺口、不可行与搜索预算耗尽；软难度偏差单独提示。
+- 新增 `app/modules/learning_analytics/`：对合成/授权快照计算正确率、得分率、难度加权得分率、耗时、趋势、样本与缺失字段；薄弱点保留源作答和题目 ID。图谱关系、资源证据和练习题均由调用方传入；待确认关系不作确定归因，推荐只接受明确知识点映射和同课程有效候选。
+- 新增 `tests/test_paper_generation.py`、`tests/test_learning_analytics.py` 与模块说明 `python-service/docs/features/paper-learning/README.md`。不改公共 DTO、HTTP 路由、其他成员目录或依赖锁文件。
+- Python 3.12.14 / uv 0.12.5 锁定环境下，D 模块测试 17 项通过（0.07 秒）；全量测试 305 项中 303 项通过、2 项在现有 `tests/test_uvicorn.py` Windows 子进程退出时失败，具体见[评测账本](python-evaluation.md)。
+- 待完成：负责人确认分值/难度阈值与 Java DTO；对接真实 Java、B 图谱与 A 检索公开 Service；扩展 500 题约束组合性能测量；完善 AB 卷策略、联调说明和 PR。没有使用真实学生数据或密钥。
+
+## 2026-12-07 · D 模块学习计划补充
+
+在昨天的未提交变更上继续，保持 `feature/python-paper-learning`。`LearningAnalysisReport` 新增模块内部 `LearningPlan`，复用薄弱知识点、已确认先修关系、检索证据 ID、练习题 ID 与来源作答记录生成稳定顺序步骤；先修环路不作为因果关系。补充关系环路、无解重复率和相同输入可复现性测试，并增加固定组卷/学情合成夹具及 Java/前端内部 Service 接入说明。专项测试 22 项通过；500 候选场景在本机 pytest 计时低于 0.005 秒；全量测试 308 项通过，2 项既有 Uvicorn 子进程关闭日志断言失败。本批未修改公共契约、路由或依赖。
+
+## 2026-12-07 · D 模块独立工作补充及 Windows 测试修复
+
+- 扩展组卷测试：500 道混合候选覆盖题型、知识点与难度目标，并验证双套卷不超过 20% 重合；搜索中提前剪除违反重合约束的分支，避免先前多套卷场景搜索预算耗尽。D 专项测试 24 项通过。
+- 修复 `tests/test_uvicorn.py` 的 Windows 关闭日志失败：Windows `Popen.terminate()` 是强制终止，不能触发 Uvicorn 正常 lifespan shutdown。改为创建独立进程组并发送 `CTRL_BREAK_EVENT`，实际观察到关闭日志；非 Windows 流程不变。Uvicorn 测试 3 项通过，全量 Python 测试 312 项通过。
+- 变更仍在 `feature/python-paper-learning`，未提交、未推送。没有改生产 HTTP 路由、公共契约或其他方向目录。需要等待队友的 Java 正式 DTO、B 图谱与 A 检索接口，才能做真实联调；阈值及教研规则也待负责人确认。
