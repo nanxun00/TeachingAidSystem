@@ -135,14 +135,16 @@
 
     <build>
         <plugins>
-            <!-- 编译插件 -->
+            <!-- 编译插件：版本显式锁定，避免本地与 CI 解析到不同版本 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.15.0</version>
                 <configuration>
                     <compilerArgument>-parameters</compilerArgument>
-                    <!-- JDK 23 起 javac 默认不再执行仅存在于 classpath 的注解处理器（Lombok），
-                         构建基线 JDK 25 下需显式开启，否则所有 Lombok 生成的成员都会报 cannot find symbol -->
+                    <!-- 编译目标固定 Java 17，允许 JDK 17 及以上版本（含本机 JDK 21）构建。
+                         JDK 23 起 javac 默认不再执行 classpath 上的注解处理器（Lombok），
+                         故显式声明 proc=full，保证各 JDK 版本行为一致 -->
                     <proc>full</proc>
                 </configuration>
             </plugin>
@@ -167,7 +169,7 @@
                         </requireMavenVersion>
                         <requireJavaVersion>
                             <version>[17,)</version>
-                            <message>本项目要求 JDK 17 及以上版本。</message>
+                            <message>本项目编译目标固定 Java 17，允许 JDK 17 及以上版本（如 JDK 21）构建。</message>
                         </requireJavaVersion>
                         <banDuplicatePomDependencyVersions/>
                         <enforceBytecodeVersion>
