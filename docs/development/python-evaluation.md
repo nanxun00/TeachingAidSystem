@@ -1,6 +1,6 @@
 # 测试与评测账本
 
-> 状态：历史测试账本，真实 Java 调用待联调 ｜ 更新：2026-12-08 ｜ 对象：Python 开发与验收人员
+> 状态：历史测试账本，真实 Java 调用待联调 ｜ 更新：2026-12-09 ｜ 对象：Python 开发与验收人员
 
 本文按批次保存实测结果、测试范围及未验证项。对应交付见[进度](python-progress.md)。
 
@@ -105,3 +105,18 @@ Python 3.12.15、uv 0.13.1。使用固定合成题库，在服务目录执行以
 | 容器与回归 | 健康状态为 `healthy`，`/health`、`/api/v1/info`、`/openapi.json`、`/docs` 均为 HTTP 200。`uv sync --locked` 与 `uv run --locked pytest -q` 退出 0，全量 288 项通过 |
 
 GitHub Actions 发布尚未执行。包级写权限、GitHub Actions 缓存与远程镜像标签以 `main` 首次运行结果为准。
+
+## 2026-12-09 · Python 服务自动部署
+
+开发分支 `dev/python-request-tracing`，基线 `a55d3f0`。容器测试使用本机 Docker Engine 29.9.2、Compose 2.40.3、临时 Compose 项目、测试镜像和临时 Ed25519 密钥。端口仅绑定本机回环。
+
+| 验证 | 结果 |
+| --- | --- |
+| 锁定环境与 pytest | `uv sync --locked` 和 `uv run --locked pytest -q` 成功，288 项通过 |
+| YAML、Action 配置与 Shell | PyYAML 验证三个 workflow 和 Compose，`bash -n` 与 ShellCheck 通过。actionlint 1.7.12 尚未识别 GitHub 当前文档中的 `concurrency.queue`，定向忽略这一条后通过。sudoers 示例通过 sudo.ws 的 `visudo.ws -c -f` 语法检查 |
+| Compose 配置 | 2.40.3 用完整 SHA 正常渲染，容器名、回环端口、restart、init 与 pull policy 符合要求，缺少版本变量时拒绝配置 |
+| 安装与失败输入 | 拒绝缺失、短或大写 SHA、无效目录名、缺文件、错误 gzip、篡改校验和、与审核副本不同的脚本、缺失镜像、错误 Compose 项目或服务和工作目录、无效的版本记录和重复部署锁 |
+| 本机真实换版 | 成功核验签名、导入归档并更新原 Compose 服务。基础配置的文件摘要与服务环境值保持一致。换版后 `/health`、`/api/v1/info`、`/openapi.json` 和 `/docs` 返回 HTTP 200 |
+| 回滚 | 真实候选镜像 `unhealthy`、容器 `healthy` 但宿主收到 HTTP 302，以及注入 Compose 启动错误三种情况均恢复至上一版本。脚本返回非零，回滚后再次校验 Docker 健康、HTTP 与版本记录。另验证管理员按本地 SHA 手动回滚，运行中没有自动清理镜像 |
+
+生产 SSH/SCP、`hit` 的实际 Docker 或 sudo 权限、GitHub Actions 新链路和服务器端真实切换未执行。首次上线步骤见[部署手册](python-deployment.md)。

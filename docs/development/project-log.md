@@ -1,6 +1,6 @@
 # 开发日志
 
-> 状态：持续维护 ｜ 更新：2026-12-08 ｜ 对象：各团队开发者与项目维护者
+> 状态：持续维护 ｜ 更新：2026-12-09 ｜ 对象：各团队开发者与项目维护者
 
 本日志按日期记录各轮工程变更、实际执行的验证和当时待解决的问题，供团队交接时追溯。当前启动方法见 [Python README](../../python-service/README.md)，后续阶段安排见 [Python 服务路线图](../architecture/python-delivery-roadmap.md)。
 
@@ -81,3 +81,7 @@ Java 对接说明中的五组请求与首选响应均通过 Python 模型校验�
 ## 2026-12-08 — Python 镜像发布工作流
 
 为 Python 镜像添加独立的 GitHub Actions 构建与 GHCR 发布流程。YAML、Buildx 构建和容器 HTTP 检查通过，Python 回归 288 项通过。GHCR 发布待 `main` 实际运行验证。[发布方式](../../python-service/README.md#ghcr-镜像) · [实测记录](python-evaluation.md)
+
+## 2026-12-09 — Python 服务自动部署
+
+把 `main` 的 pytest、GHCR 镜像发布、Runner 归档传输和服务器 Compose 更新串联起来。服务器沿用现有 Python Compose 服务，并保留上一验证版本供自动回滚。生产启用前由管理员核对 SSH 主机公钥、`hit` 的非交互授权及现有 Compose 配置。[部署手册](python-deployment.md) · [本地验证](python-evaluation.md)

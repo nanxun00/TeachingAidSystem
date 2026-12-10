@@ -1,6 +1,6 @@
 # Python AI 服务进度
 
-> 状态：历史回执与现行交接 ｜ 更新：2026-12-08 ｜ 对象：Python 开发者和审核者
+> 状态：历史回执与现行交接 ｜ 更新：2026-12-09 ｜ 对象：Python 开发者和审核者
 
 各回执保留记录时的实现状态、提交基线和文件路径。现行布局见[文档索引](../README.md)。
 
@@ -148,3 +148,11 @@ PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing
 - 测试：`tests/test_grading_ai.py` 11 项全部通过。全量 `uv run --locked pytest -q` 为 296 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
 - 边界：建议分不作为成绩；评分点为空、评分点未配置关键词、学生答案为空、作答过短、置信度偏低均标注需人工复核；日志与异常不输出作答原文。
 - 待确认：评分点关键词与 Java 评分标准的字段映射；评语生成接入模型网关后替换默认模板。
+
+## 2026-12-09 · Python 服务自动部署
+
+在 `dev/python-request-tracing` 的 `a55d3f0` 工作树实现 Python CD。开始时工作区位于已发布的 `main` 基线 `cd063ac`，开发分支为其祖先。实际验证在开发分支执行。
+
+- 主仓库 `main` 在镜像发布前复用 Python pytest，Deploy Python 的触发条件限定为同仓库 `main` 上成功发布的 Python image 作业。Runner 按 SHA 导出并签名，服务器离线加载。
+- 部署脚本登记现有 Compose 项目和服务，只更新 Python 镜像，使用原子版本记录和容器健康、HTTP 200 双检查。失败时恢复上一经验证的本地镜像并保留失败状态。系统 HTTP 契约沿用现行实现。
+- 生产 SSH、`hit` 的 Docker 权限和真实上线仍待管理员验收。服务器安装、Secrets 清单和手动操作见[部署手册](python-deployment.md)，验证记录见[评测账本](python-evaluation.md)。
