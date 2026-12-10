@@ -2,3 +2,4 @@ java-backend/**/*.java linguist-language=Java
 java-backend/** -linguist-vendored
 *.py linguist-language=Python
 java-backend/target/** linguist-generated=true
+.github/scripts/*.sh text eol=lf
