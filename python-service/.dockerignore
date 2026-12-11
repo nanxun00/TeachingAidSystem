@@ -1,0 +1,20 @@
+# Only send dependency metadata and application files to the builder.
+**
+!.python-version
+!pyproject.toml
+!uv.lock
+!app/
+!app/**
+
+# Exclude local configuration, certificates, and generated files within app/.
+app/**/.*
+app/**/__pycache__/
+app/**/*.py[cod]
+app/**/*.env
+app/**/*.env.*
+app/**/*.pem
+app/**/*.key
+app/**/*.p12
+app/**/*.pfx
+app/**/*.tmp
+app/**/*~

@@ -1,0 +1,60 @@
+.shell-root {
+  --bg: #fff;
+  --side: #fafbfc;
+  --fg: #1d1d1f;
+  --muted: #81858c;
+  --line: #ececec;
+  --hover: #f2f3f5;
+  --brand: #2563eb;
+  --brand-soft: #eef3ff;
+  --ok: #1a9e55;
+  --warn: #b4793a;
+  --danger: #d33;
+  --radius: 14px;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+}
+.shell-root.shell-full { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+.shell-root.shell-full > .page-root { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+.topbar {
+  height: 56px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,.04);
+}
+.shell-sticky .topbar { position: sticky; top: 0; z-index: 50; box-shadow: none; }
+.topbar .wordmark { font-size: 18px; font-weight: 650; letter-spacing: -.4px; white-space: nowrap; }
+.top-nav { display: flex; gap: 5px; flex-wrap: wrap; }
+.shell-wide-nav .top-nav { margin-left: 10px; }
+.top-nav a { padding: 7px 14px; border-radius: 999px; font-size: 13.5px; color: var(--muted); white-space: nowrap; }
+.top-nav a:hover { background: var(--hover); color: var(--fg); }
+.top-nav a.active { background: var(--brand-soft); color: var(--brand); font-weight: 500; }
+.spacer { flex: 1; }
+.top-tip { font-size: 12.5px; color: var(--muted); }
+.icon-btn {
+  width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line);
+  background: #fff; display: grid; place-items: center; color: var(--muted);
+}
+.icon-btn:hover { background: var(--hover); color: var(--fg); }
+.space-link {
+  padding: 6px 13px; border-radius: 999px; background: #eaf1ff;
+  color: #2563eb; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+}
+.space-avatar { display: none; }
+
+@media (max-width: 900px) {
+  .topbar { padding: 0 14px; gap: 10px; }
+  .shell-wide-nav .top-nav { margin-left: 0; }
+  .top-nav { gap: 2px; }
+  .top-nav a { padding: 6px 10px; font-size: 12.5px; }
+}
+@media (max-width: 680px) {
+  .shell-sticky:has(.space-link) .top-nav { display: none; }
+}

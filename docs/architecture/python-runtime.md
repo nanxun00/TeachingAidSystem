@@ -1,6 +1,6 @@
 # Python AI 服务架构
 
-> 状态：运行现状与目标设计说明 ｜ 更新：2026-12-02 ｜ 对象：Python 开发与联调人员
+> 状态：运行现状与目标设计说明 ｜ 更新：2026-12-09 ｜ 对象：Python 开发与联调人员
 
 本文说明当前 FastAPI 请求经过哪些模块，以及后续教学能力应如何划分职责。按规划，Python 负责教学资料处理、检索、分析和生成，Java 持有用户、课程、考试与成绩的权威数据并决定读写权限。教师在页面上看到一份 AI 生成的报告时，应能区分 Java 提供的考试数据、Python 算出的指标和模型撰写的建议。
 
@@ -26,6 +26,16 @@ Uvicorn 加载 `app.main:app`。应用工厂可接收一个 `Settings` 对象，
 | `app/schemas/response.py` | 定义成功响应、错误响应和两个系统接口的数据类型 |
 | `app/platform/model_gateway.py`、`app/integrations/java_client.py` | 文本与向量的有界调用、已授权 Java 资源读取协议，通过 FastAPI Depends 或构造参数注入 |
 | `tests/` | 用隔离的配置和独立的应用实例验证 HTTP 行为、错误日志、版本与 OpenAPI |
+
+## 本地容器运行
+
+[Python Dockerfile](../../python-service/Dockerfile) 在构建阶段使用 uv 0.13.1 从 `uv.lock` 安装生产依赖。运行阶段使用 Python 3.12，以非 root 用户启动相同的 `app.main:app`，监听 `0.0.0.0:8000`。Docker 通过容器内的 `GET /health` 判断进程是否可用，服务配置由运行时环境变量提供。[构建与检查命令](../../python-service/README.md#docker-本地运行)
+
+发布工作流按相同 Dockerfile 从 `main` 构建镜像，使用提交 SHA 和 `latest` 标记 GHCR 版本。[GHCR 镜像说明](../../python-service/README.md#ghcr-镜像)
+
+## 服务器自动部署（配置已实现，生产待验收）
+
+主仓库 `main` 通过 pytest 后构建并发布镜像。GitHub Actions Runner 从 GHCR 按完整 SHA 拉取 Linux amd64 镜像，把签名归档经 SCP 传到服务器。服务器在本地导入镜像，由 Compose 更新现有 Python 服务，继续监听 `127.0.0.1:18000`。容器进入 `healthy` 且宿主请求 `/health` 得到 HTTP 200 后记录版本，失败则恢复上一经验证的本地版本。[部署与回滚手册](../development/python-deployment.md)
 
 ## 领域与依赖方向（已确定待开发）
 

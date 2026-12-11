@@ -1,0 +1,101 @@
+name: Deploy Python
+
+on:
+  workflow_run:
+    workflows: ["Python image"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  check-secret-scope:
+    name: Check production SSH secret scope
+    if: >-
+      github.repository == 'nanxun00/TeachingAidSystem' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/python-image.yml' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      attempt: ${{ steps.scope.outputs.attempt }}
+    steps:
+      # This job has no environment. Expose only a boolean to the shell.
+      - name: Reject matching secrets outside python-production
+        id: scope
+        shell: bash
+        env:
+          HAS_NON_ENVIRONMENT_SSH_SECRETS: >-
+            ${{ secrets.DEPLOY_HOST != '' || secrets.DEPLOY_PORT != '' || secrets.DEPLOY_USER != '' ||
+                secrets.DEPLOY_SSH_PRIVATE_KEY != '' || secrets.DEPLOY_KNOWN_HOSTS != '' }}
+        run: |
+          if [[ $HAS_NON_ENVIRONMENT_SSH_SECRETS != false ]]; then
+            echo "::error::The five deployment SSH secrets must exist only in the python-production environment. Remove matching repository or organization secrets from this repository."
+            exit 1
+          fi
+          printf 'attempt=%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy Python to production
+    needs: check-secret-scope
+    if: needs.check-secret-scope.outputs.attempt == github.run_attempt
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: python-production
+    concurrency:
+      group: teaching-aid-python-production
+      cancel-in-progress: false
+      queue: max
+    env:
+      IMAGE_NAME: ghcr.io/nanxun00/teaching-aid-python
+      IMAGE_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Check the main commit
+        id: version
+        shell: bash
+        run: |
+          [[ $IMAGE_SHA =~ ^[0-9a-f]{40}$ ]] || exit 1
+          main_ref=$(git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main)
+          if [[ ${main_ref%%$'\t'*} != "$IMAGE_SHA" ]]; then
+            echo "Skipping deployment of $IMAGE_SHA because main has advanced."
+            exit 0
+          fi
+          printf 'current=true\n' >> "$GITHUB_OUTPUT"
+      - name: Check out deployment files from the built commit
+        if: steps.version.outputs.current == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.IMAGE_SHA }}
+          persist-credentials: false
+      - name: Export the Linux amd64 image from GHCR
+        if: steps.version.outputs.current == 'true'
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/python-ghcr.XXXXXXXX")
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          image="$IMAGE_NAME:$IMAGE_SHA"
+          docker pull --platform linux/amd64 "$image"
+          revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
+          [[ $revision == "$IMAGE_SHA" ]] || { echo "Image revision does not match the build SHA." >&2; exit 1; }
+          docker save --platform linux/amd64 "$image" | gzip -1 > "$RUNNER_TEMP/image-$IMAGE_SHA.tar.gz"
+      - name: Transfer the signed bundle and run the deployment
+        if: steps.version.outputs.current == 'true'
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: exec bash .github/scripts/deploy-python.sh

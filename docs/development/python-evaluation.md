@@ -1,6 +1,6 @@
 # 测试与评测账本
 
-> 状态：历史测试账本，真实 Java 调用待联调 ｜ 更新：2026-12-02 ｜ 对象：Python 开发与验收人员
+> 状态：历史测试账本，真实 Java 调用待联调 ｜ 更新：2026-12-09 ｜ 对象：Python 开发与验收人员
 
 本文按批次保存实测结果、测试范围及未验证项。对应交付见[进度](python-progress.md)。
 
@@ -119,3 +119,52 @@ Python 3.12.15、uv 0.13.1。使用固定合成题库，在服务目录执行以
 定位到 `tests/test_uvicorn.py` 在 Windows 使用 `Popen.terminate()`，会调用强制进程终止，Uvicorn 来不及执行 lifespan shutdown，因此日志缺少 `Application shutdown complete`。测试现改为创建独立进程组并发送 `CTRL_BREAK_EVENT`；非 Windows 仍使用原终止方式。一次受限环境运行无法启动回环服务，改在正常 Windows 权限下验证：`uv run --locked pytest -q tests/test_uvicorn.py` 为 3 passed（2.38 秒），`uv run --locked pytest -q` 为 312 passed（6.21 秒）。因此这两项关闭日志失败已解决；服务生产代码、接口和依赖未改。
 
 组卷另增加 500 道混合候选及双套卷重合率场景。`uv run --locked pytest -q tests/test_learning_analytics.py tests/test_paper_generation.py` 为 24 passed；全量测试 312 passed。测试和性能均使用固定合成输入，不代表与 Java/A/B 的真实联调结果。
+## 2026-12-08 · Python 本地镜像 · 9af6e73 工作树
+
+使用 Docker Desktop Linux 引擎 29.9.2 验收。在 WSL 通过 `docker.exe --context desktop-linux` 调用本地引擎。首次获取 Docker Hub 授权超时，从 Google 公共缓存预拉取与 Docker Hub 摘要一致的 Linux/amd64 基础镜像后构建成功。
+
+| 验证 | 实际结果 |
+| --- | --- |
+| 在 `python-service/` 运行 `docker.exe --context desktop-linux build --progress=plain -t teaching-aid-python-service:local .` | 退出 0。构建阶段以 uv 0.13.1 执行 `uv sync --locked --no-dev --no-cache`，安装 16 个生产包 |
+| Docker 构建上下文探针 | 6 个预期文件进入上下文，23 个模拟环境文件、密钥、缓存及开发文件均被排除 |
+| `docker create`、`docker start`、`docker inspect`、`docker exec` | 发布 `127.0.0.1:8000:8000`，状态为 `healthy`。容器使用 Python 3.12.16 和 UID/GID `10001:10001`。核实运行镜像中没有 uv、pytest、httpx 或本地配置 |
+| `curl --fail` 检查 `/health`、`/api/v1/info`、`/openapi.json`、`/docs` | 全部 HTTP 200。健康值为 `ok`，环境为 `production`，OpenAPI 包含两个系统操作 |
+| `docker logs`、`docker stop`、`docker rm` | 捕获启动、关联请求访问和停机日志。退出码 0，测试容器已清理 |
+| `uv sync --locked`、`uv run --locked pytest -q` | 宿主 Python 3.12.15、uv 0.13.1，两条命令均退出 0。84 项通过，耗时 1.68 秒 |
+
+## 2026-12-08 · Python 镜像发布工作流 · 5c2862e 工作树
+
+| 验证 | 实际结果 |
+| --- | --- |
+| `actionlint .github/workflows/python-image.yml .github/workflows/python-service.yml` | actionlint 1.7.12，两份工作流均通过 |
+| 工作流静态核对 | 15 个触发场景通过配置核对。4 个 Action 的完整 SHA 均与官方版本标签一致，镜像名、两个标签、GHCR 凭据引用、作业权限和 `type=gha` 缓存配置符合要求 |
+| `docker buildx build --load --platform linux/amd64 -f python-service/Dockerfile ./python-service` | 在 Docker Desktop Linux 引擎上成功构建本地验证镜像，核对了源码与提交 OCI 标签 |
+| 容器与回归 | 健康状态为 `healthy`，`/health`、`/api/v1/info`、`/openapi.json`、`/docs` 均为 HTTP 200。`uv sync --locked` 与 `uv run --locked pytest -q` 退出 0，全量 288 项通过 |
+
+GitHub Actions 发布尚未执行。包级写权限、GitHub Actions 缓存与远程镜像标签以 `main` 首次运行结果为准。
+
+## 2026-12-09 · Python 服务自动部署
+
+开发分支 `dev/python-request-tracing`，基线 `a55d3f0`。容器测试使用本机 Docker Engine 29.9.2、Compose 2.40.3、临时 Compose 项目、测试镜像和临时 Ed25519 密钥。端口仅绑定本机回环。
+
+| 验证 | 结果 |
+| --- | --- |
+| 锁定环境与 pytest | `uv sync --locked` 和 `uv run --locked pytest -q` 成功，288 项通过 |
+| YAML、Action 配置与 Shell | PyYAML 验证三个 workflow 和 Compose，`bash -n` 与 ShellCheck 通过。actionlint 1.7.12 尚未识别 GitHub 当前文档中的 `concurrency.queue`，定向忽略这一条后通过。sudoers 示例通过 sudo.ws 的 `visudo.ws -c -f` 语法检查 |
+| Compose 配置 | 2.40.3 用完整 SHA 正常渲染，容器名、回环端口、restart、init 与 pull policy 符合要求，缺少版本变量时拒绝配置 |
+| 安装与失败输入 | 拒绝缺失、短或大写 SHA、无效目录名、缺文件、错误 gzip、篡改校验和、与审核副本不同的脚本、缺失镜像、错误 Compose 项目或服务和工作目录、无效的版本记录和重复部署锁 |
+| 本机真实换版 | 成功核验签名、导入归档并更新原 Compose 服务。基础配置的文件摘要与服务环境值保持一致。换版后 `/health`、`/api/v1/info`、`/openapi.json` 和 `/docs` 返回 HTTP 200 |
+| 回滚 | 真实候选镜像 `unhealthy`、容器 `healthy` 但宿主收到 HTTP 302，以及注入 Compose 启动错误三种情况均恢复至上一版本。脚本返回非零，回滚后再次校验 Docker 健康、HTTP 与版本记录。另验证管理员按本地 SHA 手动回滚，运行中没有自动清理镜像 |
+
+生产 SSH/SCP、`hit` 的实际 Docker 或 sudo 权限、GitHub Actions 新链路和服务器端真实切换未执行。首次上线步骤见[部署手册](python-deployment.md)。
+
+## 2026-12-10 · Deploy Python 签名失败回归
+
+在 [Deploy Python #1](https://github.com/nanxun00/TeachingAidSystem/actions/runs/48538103861/job/149122787215) 中，签名步骤在发起 SSH 之前退出。用 OpenSSH 10.2p1 和临时密钥验证，`id_deploy` 存在且权限为 `0600` 时，CRLF、BOM、无效内容或没有配套公钥的 RSA PEM 均可复现原错误。生产 Secret 的具体格式未核实。
+
+| 验证 | 结果 |
+| --- | --- |
+| 部署回归 | `bash .github/scripts/test-deploy-python.sh` 的 10 项用例通过，覆盖换行、BOM、RSA PEM、无效或加密密钥、签名身份、上传与 sudo 参数及临时目录清理 |
+| 回环集成 | 隔离容器中通过真实 SSH、SCP/SFTP、现有服务器脚本的验签与哈希校验以及 `sudo -n` 参数规则。错误验签公钥和不匹配的 SSH 主机密钥均被拒绝。镜像导入、Compose 和 HTTP 探活使用替身 |
+| Python 测试 | `uv run --locked pytest -q` 通过，299 项 |
+| 静态检查 | `bash -n` 和 ShellCheck 通过。actionlint 1.7.12 仅定向忽略已有的 `concurrency.queue` 解析差异，其余检查通过 |

@@ -1,6 +1,6 @@
 # Python AI 服务进度
 
-> 状态：历史回执与现行交接 ｜ 更新：2026-12-02 ｜ 对象：Python 开发者和审核者
+> 状态：历史回执与现行交接 ｜ 更新：2026-12-09 ｜ 对象：Python 开发者和审核者
 
 各回执保留记录时的实现状态、提交基线和文件路径。现行布局见[文档索引](../README.md)。
 
@@ -147,3 +147,31 @@ PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing
 - 扩展组卷测试：500 道混合候选覆盖题型、知识点与难度目标，并验证双套卷不超过 20% 重合；搜索中提前剪除违反重合约束的分支，避免先前多套卷场景搜索预算耗尽。D 专项测试 24 项通过。
 - 修复 `tests/test_uvicorn.py` 的 Windows 关闭日志失败：Windows `Popen.terminate()` 是强制终止，不能触发 Uvicorn 正常 lifespan shutdown。改为创建独立进程组并发送 `CTRL_BREAK_EVENT`，实际观察到关闭日志；非 Windows 流程不变。Uvicorn 测试 3 项通过，全量 Python 测试 312 项通过。
 - 变更仍在 `feature/python-paper-learning`，未提交、未推送。没有改生产 HTTP 路由、公共契约或其他方向目录。需要等待队友的 Java 正式 DTO、B 图谱与 A 检索接口，才能做真实联调；阈值及教研规则也待负责人确认。
+## 2026-12-08 · CI/CD 第一阶段任务 02 Python 本地镜像
+
+在 `dev/python-request-tracing` 的 `9af6e73` 工作树新增 [Dockerfile](../../python-service/Dockerfile) 与 [.dockerignore](../../python-service/.dockerignore)。镜像从锁文件安装生产依赖，以 `10001:10001` 启动现有 `app.main:app`，复用系统 HTTP 契约。容器监听 8000，`APP_ENV` 默认为 `production`。
+
+本地 Linux 引擎已验收镜像构建、容器探活、四个系统检查地址、日志和停机清理。宿主 pytest 84 项通过。运行方式、环境限制及实际命令见[本地运行指南](../../python-service/README.md#docker-本地运行)和[评测账本](python-evaluation.md)。
+
+## 2026-12-08 · CI/CD 第一阶段任务 03 Python 镜像发布
+
+[Python image](../../.github/workflows/python-image.yml) 在主仓库 `main` 的构建输入变化时运行，也可在 `main` 手动运行。使用 Buildx、GitHub Actions 缓存和作业的 `GITHUB_TOKEN` 发布完整 SHA 与 `latest` 标签。普通 PR 继续使用独立的 `Python service tests`。
+
+本地 YAML、镜像构建与容器探活已验收，pytest 288 项通过。GHCR 实际发布、缓存读写和包级权限待合并至 `main` 后核验。[评测账本](python-evaluation.md)
+
+## 2026-12-08 · C 模块 grading_ai 首批交付
+
+分支 `feature/python-grading-ai`，基线 `4bb23fb`。覆盖 FR-GD-02 的主观题评分建议，交付可离线验证的建议闭环。
+
+- 新增 `app/modules/grading_ai/`：`schemas.py` 定义 RubricItem（用 `match_mode` 区分同义表达 ANY 与并列要点 ALL）、GradingRequest（校验评分点总分不超过题目满分）、CriterionResult 和 SubjectiveGradingSuggestion；`rubric.py` 按关键词做确定性判定，按命中比例给分并取 0.5 精度；`service.py` 汇总建议分与置信度、标注是否需人工复核，评语由可注入的 feedback_writer 生成，未注入时使用确定性模板，保证离线可运行。
+- 测试：`tests/test_grading_ai.py` 11 项全部通过。全量 `uv run --locked pytest -q` 为 296 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
+- 边界：建议分不作为成绩；评分点为空、评分点未配置关键词、学生答案为空、作答过短、置信度偏低均标注需人工复核；日志与异常不输出作答原文。
+- 待确认：评分点关键词与 Java 评分标准的字段映射；评语生成接入模型网关后替换默认模板。
+
+## 2026-12-09 · Python 服务自动部署
+
+在 `dev/python-request-tracing` 的 `a55d3f0` 工作树实现 Python CD。开始时工作区位于已发布的 `main` 基线 `cd063ac`，开发分支为其祖先。实际验证在开发分支执行。
+
+- 主仓库 `main` 在镜像发布前复用 Python pytest，Deploy Python 的触发条件限定为同仓库 `main` 上成功发布的 Python image 作业。Runner 按 SHA 导出并签名，服务器离线加载。
+- 部署脚本登记现有 Compose 项目和服务，只更新 Python 镜像，使用原子版本记录和容器健康、HTTP 200 双检查。失败时恢复上一经验证的本地镜像并保留失败状态。系统 HTTP 契约沿用现行实现。
+- 生产 SSH、`hit` 的 Docker 权限和真实上线仍待管理员验收。服务器安装、Secrets 清单和手动操作见[部署手册](python-deployment.md)，验证记录见[评测账本](python-evaluation.md)。
