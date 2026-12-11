@@ -82,6 +82,43 @@ Python 3.12.15、uv 0.13.1。使用固定合成题库，在服务目录执行以
 
 测试使用合成数据，无模型 Key、数据库或 Java 服务。当前证据覆盖 Python 本地开发与真实进程 HTTP，远端 CI、Java 消费者、真实模型输出质量及生产运行待各自联调。
 
+## D 模块首版 · 2026-12-06 · feature/python-paper-learning
+
+环境：Windows，CPython 3.12.14，uv 0.12.5，仓库 `uv.lock`。使用合成题目、作答、图谱关系和推荐快照；没有连接 Java、A/B 服务或真实学生数据。
+
+| 验证命令 | 结果 |
+|---|---|
+| `uv run --locked pytest -q tests/test_paper_generation.py tests/test_learning_analytics.py` | 17 passed，0 failed，0.07 秒。覆盖硬约束、缺题/无解/预算诊断、重复 ID、小数分值、套卷差异、500 候选 ≤10 秒、掌握度/趋势/薄弱点溯源、样本缺失、先修关系状态、资源证据溯源及练习范围 |
+| `uv run --locked pytest -q` | 303 passed，2 failed，约 6.9 秒。两项均为既有 `tests/test_uvicorn.py`，失败点是 Windows 子进程终止后日志缺少 `Application shutdown complete`；业务模块、公共契约和其他测试通过。需要单独判断该环境下的关闭时序，不将其记作 D 模块回归 |
+| `git diff --check` | 通过；最终文件清单与状态待交付前复核 |
+
+性能测试仅在一个固定的 500 候选、20 题、等分值合成场景执行，断言低于 10 秒；有限 DFS 遇到难解场景可耗尽节点预算，并诚实返回“未找到解”而不保证数学不可行。掌握度计算的默认阈值 0.60 和最少 3 个样本是可配置基线，待教研确认；资源与练习建议需由真实上游按知识点提供证据。HTTP/OpenAPI 未变更，Java 双端契约未联调。
+
+## D 模块补充 · 2026-12-07
+
+| 验证命令 | 结果 |
+|---|---|
+| `uv run --locked pytest -q tests/test_learning_analytics.py tests/test_paper_generation.py` | 17 passed，0 failed，0.07 秒；增加已确认先修顺序进入学习计划的断言 |
+| `uv run --locked pytest -q` | 303 passed，2 failed，6.78 秒。失败仍为既有 `tests/test_uvicorn.py` 两个关闭日志断言；LearningPlan 和其他模块测试通过 |
+
+全量测试在补充 LearningPlan 后待再次执行。
+
+2026-12-07 追加边界回归后，在 Python 3.12.14 / uv 0.12.5 环境复跑：`uv run --locked pytest -q tests/test_learning_analytics.py tests/test_paper_generation.py` 为 20 passed（0.10 秒）；`uv run --locked pytest -q` 为 306 passed、2 failed（6.10 秒）。两项失败仍是既有 Uvicorn Windows 子进程退出后缺少 shutdown complete 日志断言。
+
+### 合成夹具与调用准备 · 2026-12-07
+
+新增 `tests/fixtures/paper_learning/paper_generation.json`、`learning_analysis.json`，分别覆盖候选集与组卷约束，以及作答、先修关系、检索证据和练习候选。模块文档增加 Java/前端接入字段映射、调用边界和未冻结契约说明。
+
+| 验证命令 | 结果 |
+|---|---|
+| `uv run --locked pytest -q --durations=5 tests/test_paper_generation.py tests/test_learning_analytics.py` | 22 passed，0 failed；pytest 显示最慢 5 项均低于 0.005 秒，包含固定 500 候选场景 |
+| `uv run --locked pytest -q` | 308 passed，2 failed，6.38 秒；仍为既有 Windows Uvicorn 子进程关闭日志断言 |
+
+### Windows 关闭日志问题复核 · 2026-12-07
+
+定位到 `tests/test_uvicorn.py` 在 Windows 使用 `Popen.terminate()`，会调用强制进程终止，Uvicorn 来不及执行 lifespan shutdown，因此日志缺少 `Application shutdown complete`。测试现改为创建独立进程组并发送 `CTRL_BREAK_EVENT`；非 Windows 仍使用原终止方式。一次受限环境运行无法启动回环服务，改在正常 Windows 权限下验证：`uv run --locked pytest -q tests/test_uvicorn.py` 为 3 passed（2.38 秒），`uv run --locked pytest -q` 为 312 passed（6.21 秒）。因此这两项关闭日志失败已解决；服务生产代码、接口和依赖未改。
+
+组卷另增加 500 道混合候选及双套卷重合率场景。`uv run --locked pytest -q tests/test_learning_analytics.py tests/test_paper_generation.py` 为 24 passed；全量测试 312 passed。测试和性能均使用固定合成输入，不代表与 Java/A/B 的真实联调结果。
 ## 2026-12-08 · Python 本地镜像 · 9af6e73 工作树
 
 使用 Docker Desktop Linux 引擎 29.9.2 验收。在 WSL 通过 `docker.exe --context desktop-linux` 调用本地引擎。首次获取 Docker Hub 授权超时，从 Google 公共缓存预拉取与 Docker Hub 摘要一致的 Linux/amd64 基础镜像后构建成功。

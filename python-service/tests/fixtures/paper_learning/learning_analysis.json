@@ -1,0 +1,32 @@
+{
+  "courseId": "course-fixture",
+  "scope": "STUDENT",
+  "answerRecords": [
+    {"answerRecordId": "answer-1", "examId": "exam-1", "questionId": "q-stack-1",
+     "submittedAtMs": 1000, "isCorrect": false, "earnedScore": 0, "maxScore": 2,
+     "durationSeconds": 55, "difficulty": "medium", "knowledgePointIds": ["kp-stack"]},
+    {"answerRecordId": "answer-2", "examId": "exam-1", "questionId": "q-stack-2",
+     "submittedAtMs": 2000, "isCorrect": false, "earnedScore": 0, "maxScore": 2,
+     "durationSeconds": 60, "difficulty": "hard", "knowledgePointIds": ["kp-stack"]},
+    {"answerRecordId": "answer-3", "examId": "exam-2", "questionId": "q-stack-3",
+     "submittedAtMs": 3000, "isCorrect": false, "earnedScore": 0, "maxScore": 2,
+     "durationSeconds": 50, "difficulty": "easy", "knowledgePointIds": ["kp-stack"]},
+    {"answerRecordId": "answer-4", "examId": "exam-2", "questionId": "q-queue-1",
+     "submittedAtMs": 4000, "isCorrect": true, "earnedScore": 2, "maxScore": 2,
+     "durationSeconds": 20, "difficulty": "easy", "knowledgePointIds": ["kp-queue"]}
+  ],
+  "knowledgeRelations": [
+    {"relationId": "relation-stack-queue", "sourceKnowledgePointId": "kp-stack",
+     "targetKnowledgePointId": "kp-queue", "relationType": "PREREQUISITE", "status": "CONFIRMED"}
+  ],
+  "resourceEvidenceByKnowledgePoint": {
+    "kp-stack": [{"evidenceId": "evidence-stack", "resourceId": "resource-1",
+      "resourceVersion": "v1", "chunkId": "chunk-1", "content": "栈的后进先出规则",
+      "sourceLocator": {"pageStart": 2, "pageEnd": 2}, "rank": 1,
+      "retrievalTraceId": "trace-1"}]
+  },
+  "practiceCandidates": [
+    {"questionId": "practice-stack", "questionType": "single", "score": 2,
+     "difficulty": "easy", "knowledgePointIds": ["kp-stack"], "courseId": "course-fixture"}
+  ]
+}
