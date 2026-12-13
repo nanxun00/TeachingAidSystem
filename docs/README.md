@@ -1,6 +1,6 @@
 # 教学辅助系统文档索引
 
-> 状态：现行入口 ｜ 更新：2026-12-02 ｜ 对象：新成员、各团队维护者、验收人员和 Codex
+> 状态：现行入口 ｜ 更新：2026-12-09 ｜ 对象：新成员、各团队维护者、验收人员和 Codex
 
 从[根 README](../README.md)了解项目，在[根 AGENTS.md](../AGENTS.md)核对工程约束，再阅读[团队职责](team/responsibilities.md)、[系统架构](architecture/system.md)和任务对应的专业文档。
 
@@ -53,6 +53,7 @@
 | 文档 | 用途 |
 | --- | --- |
 | [Python 启动与接入指南](../python-service/README.md) | 本地安装、运行、日志、依赖注入和 Service 示例 |
+| [Python 发布与部署](development/python-deployment.md) | Actions、服务器首次配置、Secrets、健康检查和回滚 |
 | [Python 工程规范](development/python-standards.md) | 专项开发规范、测试方法、PR 审核与交付 |
 | [Python 进度](development/python-progress.md) · [评测账本](development/python-evaluation.md) | 任务回执、验证命令、实测结果和覆盖范围 |
 | [项目开发日志](development/project-log.md) | 跨团队里程碑、工程变化与验证摘要 |
