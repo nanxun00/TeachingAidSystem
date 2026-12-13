@@ -175,7 +175,7 @@ def test_b_status_enum_mapping(graph_status: str, tag_status: KnowledgePointStat
     assert tag_from_graph(point).status is tag_status
 
 
-def test_confirmd_tag_keeps_draft_pending_review() -> None:
+def test_confirmed_tag_keeps_draft_pending_review() -> None:
     # 已确认知识点 + 有证据 → 草稿可以送审
     draft = _service().generate(
         GenerationRequest(
