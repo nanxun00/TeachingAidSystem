@@ -148,3 +148,13 @@ PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing
 - 测试：`tests/test_grading_ai.py` 11 项全部通过。全量 `uv run --locked pytest -q` 为 296 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
 - 边界：建议分不作为成绩；评分点为空、评分点未配置关键词、学生答案为空、作答过短、置信度偏低均标注需人工复核；日志与异常不输出作答原文。
 - 待确认：评分点关键词与 Java 评分标准的字段映射；评语生成接入模型网关后替换默认模板。
+
+## 2026-12-13 · C 模块接口契约对齐
+
+分支 `docs/python-question-grading-contracts`，基线 `44e0e4b`（PR #5 合并点）。响应团队"接口契约对齐"，交付 C 模块的契约文档、Mock 样例与跨模块契约测试。
+
+- 新增 `python-service/docs/features/question-grading-ai/CONTRACTS.md`：列出 C 消费的上游契约（A 的 `RetrievalEvidence`、B 的 `KnowledgePoint`/`KnowledgeRelation`）、两个 Service 的入参与返回字段表、ID 来源与空值规则、异常语义，以及 10 项待确认事项。
+- 新增 `python-service/docs/fixtures/question-grading.json`：由真实代码生成（非手写），含 `aToC_retrievalEvidence`、`cGenerationRequest`、`cQuestionDraft`、`javaToC_gradingRequest`、`cSubjectiveGradingSuggestion` 五段样例。
+- 新增 `python-service/tests/contract/test_question_grading_contracts.py`：10 项契约测试，覆盖 A 的证据被原样消费、B 的字段与状态映射、C 输出 camelCase 序列化、样例文件可回读。
+- 测试：全量 `uv run --locked pytest -q` 为 306 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
+- 对齐中发现的两处差异（详见 CONTRACTS.md §2.2 与 §8，均未擅自修改公共契约）：① B 用 `knowledgePointId`/`sectionPath`，C 用 `kpId`/`chapterPath`；② B 的状态枚举为 `PENDING_CONFIRMATION`/`CONFIRMED`/`MERGED`/`DISABLED`，C 为 `CANDIDATE`/`PENDING_CONFIRM`/`CONFIRMED`/`DEPRECATED`。C 侧先在契约测试里固定映射规则，等负责人拍板后再决定是否统一字段名。
