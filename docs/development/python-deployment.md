@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-    Main["主仓库 main 更新"] --> CI["Python service pytest"]
+    Main["主仓库 main 的 Python 相关更新或手动发布"] --> CI["Python service pytest"]
     CI --> Image["构建 linux/amd64 并发布 GHCR"]
     Image --> Runner["Actions Runner 按 SHA 拉取、压缩和签名"]
     Runner -->|SSH 与 SCP| Server["服务器验证并导入镜像"]
@@ -16,8 +16,10 @@ flowchart LR
     Health -->|失败| Restore["用本地上一版镜像恢复并重新探活"]
 ```
 
-- [Python image](../../.github/workflows/python-image.yml) 在主仓库每次推送 `main` 后复用 [Python service](../../.github/workflows/python-service.yml) 的锁定环境与 pytest，再发布完整 Git SHA 和 `latest`。镜像发布前的测试针对实际合入提交，PR 的测试检查继续独立运行。
-- [Deploy Python](../../.github/workflows/deploy-python.yml) 只接受主仓库 `main` 上成功的 Python image 推送或手动发布。部署任务排队串行，服务器另用 `flock` 排斥自动与手动脚本同时更新。Runner 在准备前和切换前检查 `main`，跳过已经被后续提交替代的构建。
+- [Python image](../../.github/workflows/python-image.yml) 在主仓库 `main` 的 Python 应用、测试、镜像输入、发布工作流、部署文件、版本检查或 .gitattributes 变化时，以及手动发布时复用 [Python service](../../.github/workflows/python-service.yml) 的锁定环境与 pytest，再发布完整 Git SHA 和 `latest`。镜像发布前的测试针对实际合入提交，PR 的测试检查继续独立运行。
+- [Deploy Python](../../.github/workflows/deploy-python.yml) 只接受主仓库 `main` 上成功的 Python image 推送或手动发布。部署任务排队串行，服务器另用 `flock` 排斥自动与手动脚本同时更新。Runner 在准备前和切换前检查 `main`，跳过已被后续 Python 相关提交替代的构建。
+- [候选检查](../../.github/scripts/check-version.sh) 在构建前、部署准备前及传输后获取完整 main 历史，要求候选属于 main，按第一父链检查后续相关改动。单独 Java、前端或普通文档提交不会淘汰排队中的 Python 镜像。fetch 或历史检查失败时停止。工作流使用不持久化凭据的 checkout，需保证 runner 可以读取 origin。调整构建上下文时同步更新 paths、检查脚本和测试。
+- **启用前置条件**：签名清单新增 allowed-versions，包含候选及全部祖先 SHA。服务器在 flock 内验签后核对已有版本，拒绝覆盖更新或分叉的已部署版本。手动回退接口不变。维护者需在合入前协调暂停发布并审核同步服务器 cd/deploy.sh，确认当前版本属于 main 历史后再恢复。新旧上传格式不兼容，模板不匹配会安全中止。本次未操作服务器。
 - Runner 用作业的 `GITHUB_TOKEN` 读取 GHCR，核对镜像中的 Git revision，按完整 SHA 导出 tar.gz，并签名归档、Compose 模板及脚本的 SHA-256 清单。SCP 将文件送到本次运行的暂存目录。服务器核验签名和哈希，检查 gzip 完整性后执行 `docker load`，并使用 `--pull never` 运行 Compose。服务器访问 GHCR 的 TLS 超时不影响这条部署路径。
 - Runner 在 `RUNNER_TEMP` 下创建仅当前用户可访问的临时目录，写入私钥并用 `ssh-keygen -y` 无交互验证。写入时统一 CRLF 换行并去除开头的 UTF-8 BOM。签名使用从该私钥派生的公钥文件定位同一把私钥，SSH 和 SCP 使用该私钥认证。密钥内容不进入日志，步骤退出时清理临时目录。
 - 服务器按已批准的 Compose 项目和服务标签更新原容器，只覆盖镜像与拉取策略。容器名称为 `teaching-aid-python`，绑定 `127.0.0.1:18000:8000`，使用 `restart: unless-stopped` 和 `init: true`。[仓库 Compose 模板](../../deploy/python-service/compose.yaml)

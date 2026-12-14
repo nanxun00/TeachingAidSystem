@@ -59,21 +59,20 @@ unset DEPLOY_KNOWN_HOSTS
 archive="image-$IMAGE_SHA.tar.gz"
 mv -- "$RUNNER_TEMP/$archive" "$work/"
 cp -- deploy/python-service/{compose.yaml,deploy.sh} "$work/"
+repo=$PWD
+git rev-list "$IMAGE_SHA" > "$work/allowed-versions"
 cd -- "$work"
-sha256sum -- "$archive" compose.yaml deploy.sh > SHA256SUMS
+sha256sum -- "$archive" compose.yaml deploy.sh allowed-versions > SHA256SUMS
 # OpenSSH pairs this public key with its sibling private key, also used by SSH and SCP.
 ssh-keygen -Y sign -f "$key.pub" -n teaching-aid-python-deploy SHA256SUMS
 
 # shellcheck disable=SC2029
 ssh "${options[@]}" python-deploy "mkdir -m 700 -- '$remote_dir'"
 remote_created=true
-scp "${options[@]}" -- "$archive" SHA256SUMS SHA256SUMS.sig compose.yaml deploy.sh "python-deploy:$remote_dir/"
+scp "${options[@]}" -- "$archive" SHA256SUMS SHA256SUMS.sig compose.yaml deploy.sh allowed-versions "python-deploy:$remote_dir/"
 
-main_ref=$(git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main)
-if [[ ${main_ref%%$'\t'*} != "$IMAGE_SHA" ]]; then
-  echo "Skipping deployment of $IMAGE_SHA because main advanced during transfer."
-  exit 0
-fi
+current=$(cd -- "$repo" && bash .github/scripts/check-version.sh python "$IMAGE_SHA")
+[[ $current == current=true ]] || exit 0
 
 script="$cd_dir/deploy.sh"
 # The SHA and staging name are constrained before interpolation into this command.
