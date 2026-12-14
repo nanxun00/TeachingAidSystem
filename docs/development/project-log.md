@@ -96,7 +96,7 @@ Java 对接说明中的五组请求与首选响应均通过 Python 模型校验�
 
 基于 b8b2325，增加 [Java 探针与生产模板](java-cd-foundation.md)、Thin JAR 映射去重保护及[迁移审计](java-migration-audit.md)。prod 默认关闭 Liquibase。MySQL 8.4.13 空库在 edu-table-017 失败，历史 SQL 保持原样。隔离回环进程分别停 MySQL 和 Redis 7.4.12，存活 200、就绪 503，恢复后均 200。未做 Docker 或生产验证。
 
-Java 完整 verify 通过 9 模块、40 项测试。生产模板检查通过。
+Java 完整 verify 通过 9 模块、40 项测试。生产模板检查通过。本阶段还对 Java 环境校验脚本和 Python 部署相关脚本执行了 ShellCheck 和 Bash 语法检查，均通过。
 
 ## 2026-12-14 — Python 镜像触发隔离与部署候选检查
 
