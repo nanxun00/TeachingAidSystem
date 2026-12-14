@@ -35,6 +35,8 @@
     <properties>
         <!-- 项目版本号 -->
         <revision>1.0T</revision>
+        <!-- Checkstyle 13 起需要 JDK 21，12.3.1 可在 JDK 17 上运行现有规则。 -->
+        <checkstyle.version>12.3.1</checkstyle.version>
     </properties>
 
     <!-- 全局依赖版本管理 -->
@@ -193,6 +195,8 @@
                 <artifactId>spotless-maven-plugin</artifactId>
                 <configuration>
                     <java>
+                        <!-- 仓库中的 Java 源码使用 CRLF，各平台检查同一种换行。 -->
+                        <lineEndings>WINDOWS</lineEndings>
                         <!-- 步骤按声明顺序执行：格式化 → 清理 → 补 License Header；@formatter:off/on 包裹的区间跳过 -->
                         <toggleOffOn/>
                         <eclipse>
