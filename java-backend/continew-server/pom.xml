@@ -16,6 +16,10 @@
     <description>API 及打包部署模块</description>
 
     <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
         <!-- 系统管理模块 -->
         <dependency>
             <groupId>${project.groupId}</groupId>
@@ -175,6 +179,8 @@
                             <excludes>
                                 <exclude>${config-path}</exclude>
                                 <exclude>db/</exclude>
+                                <!-- continew-system 已携带相同映射，避免 MyBatis 重复注册 -->
+                                <exclude>mapper/**</exclude>
                                 <exclude>templates/</exclude>
                                 <exclude>logback-spring.xml</exclude>
                             </excludes>

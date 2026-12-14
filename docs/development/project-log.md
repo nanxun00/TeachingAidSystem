@@ -91,3 +91,9 @@ Java 对接说明中的五组请求与首选响应均通过 Python 模型校验�
 补齐 Maven 3.9.16 Wrapper，接入系统模块源码、资源和测试目录，固定 JDK 17 兼容的 Checkstyle 版本及 Java 文件的 CRLF 换行检查。新增 Java CI 工作流，执行 Maven `clean verify` 并收集测试、覆盖率和打包文件。
 
 本地 `clean test` 与 `clean verify` 的九个模块全部成功，37 项测试通过。系统模块覆盖率达标，已检查默认 thin-jar 与系统资源。Linux 与 Windows Wrapper 均已启动，GitHub Actions 首次运行待验收。[Java 构建与持续集成](java-ci.md)
+
+## 2026-12-14 — Java CD 前置治理
+
+基于 b8b2325，增加 [Java 探针与生产模板](java-cd-foundation.md)、Thin JAR 映射去重保护及[迁移审计](java-migration-audit.md)。prod 默认关闭 Liquibase。MySQL 8.4.13 空库在 edu-table-017 失败，历史 SQL 保持原样。隔离回环进程分别停 MySQL 和 Redis 7.4.12，存活 200、就绪 503，恢复后均 200。未做 Docker 或生产验证。
+
+Java 完整 verify 通过 9 模块、40 项测试。生产模板检查通过。

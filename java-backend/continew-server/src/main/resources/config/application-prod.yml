@@ -51,8 +51,8 @@ spring.datasource:
     max-lifetime: 1800000
 ## Liquibase 配置
 spring.liquibase:
-  # 是否启用
-  enabled: true
+  # 生产迁移由独立审核流程负责。
+  enabled: false
   # 配置文件路径
   change-log: classpath:/db/changelog/db.changelog-master.yaml
 
@@ -236,6 +236,8 @@ sa-token:
     # 安全配置：排除（放行）路径配置
     security.excludes:
       - /error
+      - /actuator/health/liveness
+      - /actuator/health/readiness
       # 静态资源
       - /*.html
       - /*/*.html
@@ -256,7 +258,7 @@ sa-token:
 
 --- ### Snail Job 配置
 snail-job:
-  enabled: true
+  enabled: ${SNAIL_JOB_ENABLED:true}
   ## 服务端配置（任务调度中心）
   server:
     # 服务端地址
