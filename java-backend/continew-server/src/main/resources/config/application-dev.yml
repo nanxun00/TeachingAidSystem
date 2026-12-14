@@ -232,6 +232,8 @@ sa-token.extension:
   # 安全配置：排除（放行）路径配置
   security.excludes:
     - /error
+    - /actuator/health/liveness
+    - /actuator/health/readiness
     # 静态资源
     - /*.html
     - /*/*.html
