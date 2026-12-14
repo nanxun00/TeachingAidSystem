@@ -1,0 +1,39 @@
+# Overlay for disposable CI projects only. No database ports or host data.
+services:
+  backend:
+    image: ${CI_IMAGE:?}
+    container_name: ${COMPOSE_PROJECT_NAME:?}-backend
+    networks: [default, fixtures]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  mysql:
+    image: mysql:8.4
+    networks: [fixtures]
+    tmpfs: [/var/lib/mysql]
+    environment:
+      MYSQL_DATABASE: fixture
+      MYSQL_USER: fixture
+      MYSQL_PASSWORD: ${CI_DB_PASSWORD:?}
+      MYSQL_ROOT_PASSWORD: ${CI_ROOT_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h127.0.0.1 -ufixture fixture -e "SELECT 1"']
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  redis:
+    image: redis:7-alpine
+    networks: [fixtures]
+    environment:
+      REDISCLI_AUTH: ${CI_REDIS_PASSWORD:?}
+    command: ["sh", "-ec", 'exec redis-server --requirepass "$$REDISCLI_AUTH" --save ""']
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+networks:
+  fixtures:
+    internal: true
