@@ -1,0 +1,80 @@
+name: Java CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'java-backend/**'
+      - '.github/workflows/java-ci.yml'
+      - '.gitattributes'
+  push:
+    branches: [main]
+    paths:
+      - 'java-backend/**'
+      - '.github/workflows/java-ci.yml'
+      - '.gitattributes'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Java Maven verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: java-backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17 and restore Maven dependencies
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: corretto
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: java-backend/**/pom.xml
+
+      - name: Validate Maven Wrapper
+        run: ./mvnw --version
+
+      - name: Test, check code quality, and package
+        run: ./mvnw --batch-mode --no-transfer-progress clean verify
+
+      - name: Verify packaged classes and resources
+        run: |
+          test -s continew-server/target/app/bin/continew-admin.jar
+          jar tf continew-server/target/app/bin/continew-admin.jar | grep -Fx 'top/continew/admin/ContiNewAdminApplication.class'
+
+          system_jars=(continew-system/target/continew-system-*.jar)
+          test "${#system_jars[@]}" -eq 1
+          jar tf "${system_jars[0]}" > continew-system/target/jar-entries.txt
+          grep -Fx 'top/continew/admin/manage/file/util/StoragePathValidator.class' continew-system/target/jar-entries.txt
+          grep -Fx 'mapper/DeptMapper.xml' continew-system/target/jar-entries.txt
+
+      - name: Upload Surefire and JaCoCo reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: java-test-reports
+          path: |
+            java-backend/**/target/surefire-reports/TEST-*.xml
+            java-backend/**/target/site/jacoco/jacoco.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload verified JARs
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: java-build-jars
+          path: |
+            java-backend/continew-server/target/app/bin/continew-admin.jar
+            java-backend/continew-system/target/continew-system-*.jar
+          if-no-files-found: error
+          retention-days: 7

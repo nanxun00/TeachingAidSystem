@@ -35,6 +35,13 @@
     </dependencies>
 
     <build>
+        <sourceDirectory>main/java</sourceDirectory>
+        <testSourceDirectory>test/java</testSourceDirectory>
+        <resources>
+            <resource>
+                <directory>main/resources</directory>
+            </resource>
+        </resources>
         <plugins>
             <!-- 本模块为登出 Cookie 安全边界等认证 Web 层逻辑提供纯单元测试（无外部依赖），需在 CI 中实际运行 -->
             <plugin>
@@ -42,6 +49,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <skip>false</skip>
+                    <failIfNoTests>true</failIfNoTests>
                 </configuration>
             </plugin>
             <plugin>

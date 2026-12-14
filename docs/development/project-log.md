@@ -1,6 +1,6 @@
 # 开发日志
 
-> 状态：持续维护 ｜ 更新：2026-12-09 ｜ 对象：各团队开发者与项目维护者
+> 状态：持续维护 ｜ 更新：2026-12-14 ｜ 对象：各团队开发者与项目维护者
 
 本日志按日期记录各轮工程变更、实际执行的验证和当时待解决的问题，供团队交接时追溯。当前启动方法见 [Python README](../../python-service/README.md)，后续阶段安排见 [Python 服务路线图](../architecture/python-delivery-roadmap.md)。
 
@@ -85,3 +85,9 @@ Java 对接说明中的五组请求与首选响应均通过 Python 模型校验�
 ## 2026-12-09 — Python 服务自动部署
 
 把 `main` 的 pytest、GHCR 镜像发布、Runner 归档传输和服务器 Compose 更新串联起来。服务器沿用现有 Python Compose 服务，并保留上一验证版本供自动回滚。生产启用前由管理员核对 SSH 主机公钥、`hit` 的非交互授权及现有 Compose 配置。[部署手册](python-deployment.md) · [本地验证](python-evaluation.md)
+
+## 2026-12-14 — Java Maven 构建与 CI
+
+补齐 Maven 3.9.16 Wrapper，接入系统模块源码、资源和测试目录，固定 JDK 17 兼容的 Checkstyle 版本及 Java 文件的 CRLF 换行检查。新增 Java CI 工作流，执行 Maven `clean verify` 并收集测试、覆盖率和打包文件。
+
+本地 `clean test` 与 `clean verify` 的九个模块全部成功，37 项测试通过。系统模块覆盖率达标，已检查默认 thin-jar 与系统资源。Linux 与 Windows Wrapper 均已启动，GitHub Actions 首次运行待验收。[Java 构建与持续集成](java-ci.md)

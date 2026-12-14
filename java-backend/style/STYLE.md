@@ -6,7 +6,7 @@ OCN-CodeStyle（OCN 即 OpenContiNew 缩写）基于 Apache Nacos 社区代码�
 |:--|:--|
 | `ocn-eclipse-formatter.xml` | Eclipse Formatter Profile，供 Spotless 与 Eclipse 使用 |
 | `ocn-idea-code-style.xml` | IntelliJ IDEA Code Style Scheme（与 Eclipse Formatter 同源映射，仅覆盖 Java/XML） |
-| `ocn-checkstyle.xml` | Checkstyle 规则（Maven `validate` 阶段门禁） |
+| `ocn-checkstyle.xml` | Checkstyle 规则（Maven `validate` 阶段报告违规） |
 | `ocn-spotbugs-exclude.xml` | SpotBugs 排除清单（豁免需留痕） |
 | `license-header` | License Header 模板（Spotless 校验与补全） |
 
@@ -46,7 +46,7 @@ Settings/Preferences → Editor → Code Style → 齿轮图标 → Import Schem
 [Checkstyle-IDEA](https://plugins.jetbrains.com/plugin/1065-checkstyle-idea)
 
 1. `Settings → Tools → Checkstyle`
-2. 插件内的 Checkstyle 版本设置为 **11.0.0**（与项目 `checkstyle.version` 一致，Java 17 支持所需）
+2. 插件内的 Checkstyle 版本设置为 **12.3.1**，与项目 `checkstyle.version` 一致，可在 JDK 17 上运行。
 3. 扫描范围勾选 `Include test sources`
 4. 添加规则文件 `style/ocn-checkstyle.xml` 并设为 Active
 
@@ -63,10 +63,10 @@ Settings/Preferences → Editor → Code Style → 齿轮图标 → Import Schem
 
 ## Spotless 自动格式化（最终事实）
 
-Spotless 使用 Eclipse JDT 格式化引擎执行 `ocn-eclipse-formatter.xml`，绑定在 Maven `validate` 阶段作为门禁：
+Spotless 使用 Eclipse JDT 格式化引擎执行 `ocn-eclipse-formatter.xml`，绑定在 Maven `validate` 阶段。Java 文件统一使用 CRLF，以匹配仓库中的源码和测试文件。
 
 ```bash
-./mvnw verify             # 门禁检查：格式不符合将直接构建失败（四道静态门禁 + 单元测试）
+./mvnw verify             # 执行构建检查和单元测试，Spotless 违规会使构建失败
 ./mvnw compile -Pformat   # 自动修复：格式化 + 清理 import + 补 License Header
 ```
 
