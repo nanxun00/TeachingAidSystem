@@ -1,0 +1,245 @@
+{
+  "_说明": "C 模块契约样例。字段名遵循 python-data.md 第 4 节（camelCase）。",
+  "aToC_retrievalEvidence": {
+    "resourceId": "res-2024-ds-003",
+    "resourceVersion": "v3",
+    "chunkId": "chunk-8f21c9a4",
+    "content": "栈（Stack）是一种只允许在一端（栈顶）进行插入和删除操作的线性表，遵循后进先出（LIFO）原则。",
+    "sourceLocator": {
+      "pageStart": 87,
+      "pageEnd": 87,
+      "slideStart": null,
+      "slideEnd": null,
+      "timestampStartMs": null,
+      "timestampEndMs": null,
+      "paragraphIndex": null,
+      "boundingBox": null
+    },
+    "evidenceId": "ev-0001",
+    "retrievalScore": null,
+    "rerankScore": null,
+    "rank": 1,
+    "retrievalTraceId": "trace-20261213-0001"
+  },
+  "cGenerationRequest": {
+    "courseId": "course-ds-2024",
+    "questionType": "SINGLE_CHOICE",
+    "requirement": "出一道考查栈特性的单选题，难度偏易",
+    "knowledgePoints": [
+      {
+        "kpId": "kp-ds-stack-001",
+        "name": "栈（Stack）",
+        "courseId": "course-ds-2024",
+        "chapterPath": [
+          "第3章 线性表",
+          "3.2 栈与队列"
+        ],
+        "weight": 0.15,
+        "confidence": 0.96,
+        "status": "CONFIRMED"
+      }
+    ],
+    "sourceEvidence": [
+      {
+        "resourceId": "res-2024-ds-003",
+        "resourceVersion": "v3",
+        "chunkId": "chunk-8f21c9a4",
+        "content": "栈（Stack）是一种只允许在一端（栈顶）进行插入和删除操作的线性表，遵循后进先出（LIFO）原则。",
+        "sourceLocator": {
+          "pageStart": 87,
+          "pageEnd": 87,
+          "slideStart": null,
+          "slideEnd": null,
+          "timestampStartMs": null,
+          "timestampEndMs": null,
+          "paragraphIndex": null,
+          "boundingBox": null
+        },
+        "evidenceId": "ev-0001",
+        "retrievalScore": null,
+        "rerankScore": null,
+        "rank": 1,
+        "retrievalTraceId": "trace-20261213-0001"
+      }
+    ],
+    "count": 1
+  },
+  "cQuestionDraft": {
+    "draftId": "draft-20261213-sc",
+    "questionType": "SINGLE_CHOICE",
+    "stem": "下列关于栈（Stack）特性的叙述中，正确的是（　）。",
+    "standardAnswer": {
+      "choice": "B"
+    },
+    "explanation": "栈只允许在一端插入和删除，遵循后进先出原则。",
+    "score": 2.0,
+    "difficulty": "EASY",
+    "difficultyCoefficient": 0.35,
+    "options": [
+      {
+        "key": "A",
+        "content": "栈允许在两端同时插入和删除"
+      },
+      {
+        "key": "B",
+        "content": "栈遵循后进先出，插入和删除均在栈顶"
+      },
+      {
+        "key": "C",
+        "content": "栈遵循先进先出"
+      }
+    ],
+    "knowledgePoints": [
+      {
+        "kpId": "kp-ds-stack-001",
+        "name": "栈（Stack）",
+        "courseId": "course-ds-2024",
+        "chapterPath": [
+          "第3章 线性表",
+          "3.2 栈与队列"
+        ],
+        "weight": 0.15,
+        "confidence": 0.96,
+        "status": "CONFIRMED"
+      }
+    ],
+    "sourceEvidence": [
+      {
+        "resourceId": "res-2024-ds-003",
+        "resourceVersion": "v3",
+        "chunkId": "chunk-8f21c9a4",
+        "content": "栈（Stack）是一种只允许在一端（栈顶）进行插入和删除操作的线性表，遵循后进先出（LIFO）原则。",
+        "sourceLocator": {
+          "pageStart": 87,
+          "pageEnd": 87,
+          "slideStart": null,
+          "slideEnd": null,
+          "timestampStartMs": null,
+          "timestampEndMs": null,
+          "paragraphIndex": null,
+          "boundingBox": null
+        },
+        "evidenceId": "ev-0001",
+        "retrievalScore": null,
+        "rerankScore": null,
+        "rank": 1,
+        "retrievalTraceId": "trace-20261213-0001"
+      }
+    ],
+    "status": "PENDING_REVIEW",
+    "duplicateCheck": {
+      "exactDuplicate": false,
+      "exactMatchedQuestionIds": [],
+      "semanticThreshold": 0.85,
+      "semanticCandidates": [],
+      "checkedScope": "JAVA_AUTHORIZED_INDEX",
+      "checkedAt": "2026-12-13T10:00:00Z"
+    },
+    "qualityReport": {
+      "overallPassed": true,
+      "checks": [],
+      "difficultyScore": 0.35,
+      "evaluatedAt": "2026-12-13T10:00:00Z"
+    },
+    "warnings": [],
+    "generatorMeta": {
+      "generator": "MOCK",
+      "modelName": "mock-generator",
+      "promptVersion": "mock-v1",
+      "createdAt": "2026-12-13T10:00:00Z",
+      "latencyMs": null
+    }
+  },
+  "javaToC_gradingRequest": {
+    "submissionId": "sub-20261213-0001",
+    "questionId": "q-20241208-0007",
+    "courseId": "course-ds-2024",
+    "studentAnswer": "栈是后进先出的，插入和删除都只在栈顶进行。",
+    "rubric": [
+      {
+        "itemId": "r1",
+        "description": "说明后进先出",
+        "maxScore": 4.0,
+        "keywords": [
+          "后进先出",
+          "LIFO"
+        ],
+        "matchMode": "ANY"
+      },
+      {
+        "itemId": "r2",
+        "description": "说明只在栈顶操作",
+        "maxScore": 3.0,
+        "keywords": [
+          "栈顶"
+        ],
+        "matchMode": "ALL"
+      },
+      {
+        "itemId": "r3",
+        "description": "举出应用场景",
+        "maxScore": 3.0,
+        "keywords": [
+          "函数调用",
+          "括号匹配"
+        ],
+        "matchMode": "ALL"
+      }
+    ],
+    "maxScore": 10.0,
+    "referenceAnswer": null
+  },
+  "cSubjectiveGradingSuggestion": {
+    "suggestionId": "sg-sub-20261213-0001",
+    "submissionId": "sub-20261213-0001",
+    "questionId": "q-20241208-0007",
+    "suggestedScore": 7.0,
+    "maxScore": 10.0,
+    "confidence": 0.76,
+    "needsHumanReview": false,
+    "reviewReasons": [],
+    "criterionResults": [
+      {
+        "itemId": "r1",
+        "description": "说明后进先出",
+        "hit": "FULL",
+        "score": 4.0,
+        "maxScore": 4.0,
+        "matchedKeywords": [
+          "后进先出"
+        ],
+        "missingKeywords": [
+          "LIFO"
+        ],
+        "reason": "命中评分点的同义表达"
+      },
+      {
+        "itemId": "r2",
+        "description": "说明只在栈顶操作",
+        "hit": "FULL",
+        "score": 3.0,
+        "maxScore": 3.0,
+        "matchedKeywords": [
+          "栈顶"
+        ],
+        "missingKeywords": [],
+        "reason": "评分点要求的关键词全部命中"
+      },
+      {
+        "itemId": "r3",
+        "description": "举出应用场景",
+        "hit": "MISS",
+        "score": 0.0,
+        "maxScore": 3.0,
+        "matchedKeywords": [],
+        "missingKeywords": [
+          "函数调用",
+          "括号匹配"
+        ],
+        "reason": "未命中该评分点的任何关键词"
+      }
+    ],
+    "feedback": "共 3 个评分点，完整达成 2 个，建议得分 7 / 10。未覆盖的评分点：举出应用场景。已达成：说明后进先出；说明只在栈顶操作。以上为系统建议，最终得分以教师评定为准。",
+    "createdAt": "2026-12-13T10:00:00Z"
+  }
+}
