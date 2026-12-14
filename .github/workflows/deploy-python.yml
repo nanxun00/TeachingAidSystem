@@ -57,23 +57,18 @@ jobs:
       IMAGE_NAME: ghcr.io/nanxun00/teaching-aid-python
       IMAGE_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
-      - name: Check the main commit
-        id: version
-        shell: bash
-        run: |
-          [[ $IMAGE_SHA =~ ^[0-9a-f]{40}$ ]] || exit 1
-          main_ref=$(git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" refs/heads/main)
-          if [[ ${main_ref%%$'\t'*} != "$IMAGE_SHA" ]]; then
-            echo "Skipping deployment of $IMAGE_SHA because main has advanced."
-            exit 0
-          fi
-          printf 'current=true\n' >> "$GITHUB_OUTPUT"
-      - name: Check out deployment files from the built commit
-        if: steps.version.outputs.current == 'true'
+      - name: Check out trusted main history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.IMAGE_SHA }}
+          ref: main
+          fetch-depth: 0
           persist-credentials: false
+      - name: Check Python release candidate
+        id: version
+        run: bash .github/scripts/check-version.sh python "$IMAGE_SHA" >> "$GITHUB_OUTPUT"
+      - name: Select deployment files from the built commit
+        if: steps.version.outputs.current == 'true'
+        run: git checkout --detach "$IMAGE_SHA"
       - name: Export the Linux amd64 image from GHCR
         if: steps.version.outputs.current == 'true'
         shell: bash

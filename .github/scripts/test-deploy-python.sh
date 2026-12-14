@@ -40,12 +40,12 @@ upload="gha-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 remote="$cd_dir/incoming/$upload"
 archive="image-$IMAGE_SHA.tar.gz"
 if [[ $0 == */scp ]]; then
-  [[ $# == 6 && $1 == "$archive" && $2 == SHA256SUMS && $3 == SHA256SUMS.sig &&
-     $4 == compose.yaml && $5 == deploy.sh && $6 == "python-deploy:$remote/" ]]
+  [[ $# == 7 && $1 == "$archive" && $2 == SHA256SUMS && $3 == SHA256SUMS.sig &&
+     $4 == compose.yaml && $5 == deploy.sh && $6 == allowed-versions && $7 == "python-deploy:$remote/" ]]
   printf 'scp\n' >> "$DEPLOY_TEST_DIR/calls"
   ssh-keygen -Y verify -f "$DEPLOY_TEST_DIR/allowed_signers" -I python-deploy \
     -n teaching-aid-python-deploy -s SHA256SUMS.sig < SHA256SUMS >/dev/null
-  sha256sum -- "$archive" compose.yaml deploy.sh | cmp -s -- SHA256SUMS -
+  sha256sum -- "$archive" compose.yaml deploy.sh allowed-versions | cmp -s -- SHA256SUMS -
   exit
 fi
 
@@ -65,7 +65,12 @@ MOCK
 ln -s ssh "$fixtures/bin/scp"
 cat > "$fixtures/bin/git" <<'MOCK'
 #!/usr/bin/env bash
-printf '%s\trefs/heads/main\n' "$IMAGE_SHA"
+case $1 in
+  rev-list|rev-parse) echo "$IMAGE_SHA" ;;
+  fetch|merge-base) exit 0 ;;
+  --glob-pathspecs) echo "${SUPERSEDING_SHA:-}" ;;
+  *) exit 1 ;;
+esac
 MOCK
 chmod +x "$fixtures/bin/ssh" "$fixtures/bin/git"
 export PATH="$fixtures/bin:$PATH"
@@ -112,3 +117,7 @@ run_case 'Missing secret' '' 1 '' 'Missing or invalid SSH secrets'
 set_signer "$fixtures/rsa.pub"
 run_case 'RSA PEM' "$(<"$fixtures/rsa")" 0 "$successful_calls"
 run_case 'Wrong authorized signer' "$ed25519" 255 $'mkdir\nscp\ncleanup'
+
+set_signer "$fixtures/ed25519.pub"
+SUPERSEDING_SHA=abcdef run_case 'Superseded during transfer' "$ed25519" 0 $'mkdir\nscp\ncleanup'
+PATH=${PATH#*:} bash .github/scripts/test-version.sh

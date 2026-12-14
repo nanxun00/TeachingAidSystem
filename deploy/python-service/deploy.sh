@@ -179,7 +179,7 @@ fi
 if [[ -n $upload ]]; then
     archive="image-$sha.tar.gz"
     incoming="$cd_dir/incoming/$upload"
-    for file in "$archive" SHA256SUMS SHA256SUMS.sig compose.yaml deploy.sh; do
+    for file in "$archive" SHA256SUMS SHA256SUMS.sig compose.yaml deploy.sh allowed-versions; do
         # In the sudo path, open uploaded files with the caller's permissions.
         if [[ $EUID == 0 && -n ${SUDO_USER:-} ]]; then
             timeout 180s runuser -u "$SUDO_USER" -- cat -- "$incoming/$file" > "$work/$file"
@@ -193,9 +193,12 @@ if [[ -n $upload ]]; then
         cd -- "$work"
         ssh-keygen -Y verify -f "$cd_dir/allowed_signers" -I python-deploy \
             -n teaching-aid-python-deploy -s SHA256SUMS.sig < SHA256SUMS >/dev/null &&
-        sha256sum -- "$archive" compose.yaml deploy.sh | cmp -s -- SHA256SUMS -
+        sha256sum -- "$archive" compose.yaml deploy.sh allowed-versions | cmp -s -- SHA256SUMS -
     ) || fail "The signed upload failed signature or checksum verification."
 
+    # Under flock, reject a signed but stale upload even after a long queue wait.
+    grep -Fxq -- "$previous" "$work/allowed-versions" ||
+        fail "The deployed version is not an ancestor of this candidate."
     if ! cmp -s -- "$work/deploy.sh" "$cd_dir/deploy.sh" ||
         ! cmp -s -- "$work/compose.yaml" "$cd_dir/release-compose.yaml"; then
         fail "The uploaded script or Compose template differs from the operator-approved version."
