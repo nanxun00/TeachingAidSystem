@@ -82,7 +82,7 @@ Server 与 Worker 是同一代码库中的不同运行进程。
   -----------------------------------------------------------------------------------------------------------------------------------------------------------------------
   模块              负责人            职责                                                                   主要输出
   ----------------- ----------------- ---------------------------------------------------------------------- ------------------------------------------------------------
-  Knowledge Engine  A                 文档解析、清洗、结构化、分块、Embedding、混合检索、RRF、Rerank、溯源   ParsedDocument、DocumentChunk、RetrievalEvidence
+  Knowledge Engine  A                 文档解析、清洗、结构化、分块、Embedding、混合检索、RRF、Rerank、溯源   ParsedDocument、DocumentChunkSet、DocumentChunk、RetrievalEvidence
 
   Knowledge Graph   B                 知识点/实体/关系抽取、对齐、图谱存储查询、版本维护                     KnowledgePoint、KnowledgeRelation、GraphEvidence
 
@@ -107,7 +107,10 @@ Knowledge Engine 对外作为一个业务模块，内部拆成两个独立子模
 -   `retrieval`：Embedding、稠密检索、关键词检索、混合检索、RRF、Rerank、证据引用与溯源。
 
 `document` 不负责检索算法；`retrieval` 不负责原始文档解析。两者通过
-DocumentChunk 关联。
+`DocumentChunkSet` 和 `DocumentChunk` 关联。一个文档可保留多个配置版本，
+但检索默认只使用当前 `ACTIVE` Set；清洗报告和原始解析产物独立保留。
+正式持久化使用 SQLAlchemy async + PostgreSQL，tenant 贯穿仓储复合键；
+Chunk Set 的配置唯一性和单 Active 由数据库约束保证。
 
 ### 3.2 Knowledge Graph（B）
 
@@ -260,7 +263,7 @@ Graph 状态。 - 不得持有数据库事务等待 LLM/ASR/长 HTTP。 - taskId
 引用业务数据，不把完整业务对象塞进队列消息。
 
 建议状态：`PENDING -> QUEUED -> RUNNING -> SUCCEEDED/FAILED/CANCELLED`；运行中可转
-`WAITING_APPROVAL`，重试状态表达方式 TBD。
+`WAITING_APPROVAL`。Document 当前用 `QUEUED + attempt` 表达可重试失败，退避间隔和死信策略 TBD。
 
 ## 7. Agent / Skills / Tools / Workflow
 

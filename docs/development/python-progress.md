@@ -1,8 +1,14 @@
 # Python AI 服务进度
 
-> 状态：历史回执与现行交接 ｜ 更新：2026-12-02 ｜ 对象：Python 开发者和审核者
+> 状态：历史回执与现行交接 ｜ 更新：2026-12-08 ｜ 对象：Python 开发者和审核者
 
 各回执保留记录时的实现状态、提交基线和文件路径。现行布局见[文档索引](../README.md)。
+
+现行 Document 状态：多格式解析、保守清洗、公共 bbox、SQLite Repository、
+Task/Outbox、原子 claim/lease、Worker、HTTP 202/状态/SSE、合成 Markdown
+E2E 和资源版本生效/撤权/删除生命周期已有本地验证；真实 PostgreSQL 的
+迁移、并发、重启和租约恢复也已验证。Java/MinIO 联调、真实脱敏 CI 夹具
+和 B 模块消费仍未完成。Retrieval 作为独立模块另行开发。
 
 ## 2026-11-30 · TASK-000 现状核查
 
@@ -118,3 +124,241 @@ PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing
 1. **首次 PR**　核对每个 PR 都产生同名 `Python service tests`，失败可见于 job 日志。工作流无路径过滤。远端必需检查策略由仓库维护者管理。
 2. **真实业务联调前**　确认 Java 委托、资源授权、API 与错误/超时样例，以及真实 Provider、固定模型版本和测试数据。A/B 的资源版本与图谱 ID、C 的题型数据及教师终审、D 的正式组卷与成绩数据等随对应业务对齐。
 3. **后续工程批次**　Ruff/Mypy 先形成局部可复现基线；任务投递、SSE、存储和多模型调度按首个实际依赖安排。
+
+## 2026-12-06 · Document 解析边界修正（未提交）
+
+在 `feature/python-document-rag` 工作树继续修正内部 Document 切片，未修改公共 Schema，未提交或推送。本轮仅处理任务书和公共契约可以直接支持的范围：
+
+- Markdown 按行识别标题，支持标题后无空行、缩进围栏、不同 marker、不同长度关闭线和未关闭围栏；围栏内 `#` 不进入章节结构。
+- DOCX 表格行和 PPTX 文本框多段落使用文档级递增 `paragraphIndex`；表格、形状和框内段落索引写入现有 `Chunk.metadata`。
+- DOCX 合并单元格按底层单元格身份去重；PPTX 递归读取组合形状文本，无备注文本框时安全跳过。
+- 直接字节写入和资源读取入口都必须携带已验证身份并通过资源授权；查询分页非法时抛公共 `ValidationError`。
+- TEXT、DOCX、PPTX 的 `DocumentChunk` JSON 往返继续保留版本、章节和来源字段。
+- 新增保守清洗：移除不可见控制字符、规范普通正文空白和 NBSP，代码围栏空白保持不变，重复段落暂不自动删除。
+- 代码审查补齐围栏内空行、Markdown 列表前导缩进和组合形状完整 `shapePath`，避免代码块拆分及组内文本框来源冲突。
+- 增加可注入的旧格式转换协议和 Service 转换流程；转换器不能替换 Java 资源 ID、版本、课程或章节。当前没有真实转换工具，旧格式仍未支持。
+- 将空文档、编码、格式、旧格式、MIME 冲突和损坏包等内部处理失败统一映射为公共 `ValidationError`。
+- 补充 Document 使用/错误/Mock 边界说明和脱敏样例清单。
+- 锁定 `mineru==4.3.0`，新增受校验的 MinerU Settings、SecretStr Key、`MinerUCloudClient`、`MinerUAdapter` 和只含 MinerU 的 ParserRegistry 装配入口。
+- MinerU 原始 Middle JSON 从解析到 `DocumentProcessingResult` 和内存 Repository 保持不丢失；页码、block 序号和 bbox 写入 Chunk metadata。
+- 合成两页 PDF 已完成真实云端端到端冒烟：2 页、4 个 Chunk、页码和 bbox 正确、原始 JSON 2,446 字符。Word、PPT、图片和扫描 PDF 尚未实测。
+- 修正旧 `.doc/.ppt` 路由：默认原生 Registry 仍返回需要转换，注入 MinerU Registry 时由 MinerU 直接处理。
+- 合成 DOCX、PPTX 和 PNG 已完成 MinerU 云端多格式冒烟：DOCX 保留标题层级和表格，PPTX 保留幻灯片编号和演讲备注，PNG 完成 OCR 并保留页码与 bbox。
+- 7 份本地脱敏样例全部通过：JPG、扫描 PDF、含公式 PDF、DOCX、PPTX、旧 `.doc` 和旧 `.ppt`。真实旧 Office 由 MinerU 直接解析，当前无需 LibreOffice。
+- 真实样例任务记录云端生产者版本 4.1.7；解析文档和 Chunk 现在记录实际生产者版本、MinerU tier 与 parse mode。PPTX 的演讲备注在 MinerU 中表现为 `page_footnote`，Adapter 对演示文稿映射为 `notes`。
+
+Document 仍未完成 PDF、进一步重复内容/页眉页脚清洗、旧格式真实转换、正式持久化与版本失效、公开任务/Worker/HTTP，以及真实样例和 B 模块联调。切分配置的版本语义、checksum 算法和默认大小上限仍待负责人确认。
+
+## 2026-12-07 · Document 清洗与 Chunk Set 多版本（未提交）
+
+在 `feature/python-document-rag` 继续完成用户确认的第一版保守清洗和 Chunk 版本管理。公共 Schema 新增 `DocumentChunkSet`，并为 `DocumentChunk` 增加 `chunkSetId`、`chunkConfigHash`。代码、文档和测试均未提交、未推送、未创建 PR。
+
+- 同页完全重复文本只有在双方源位置重叠时才去重；有 bbox 时使用 IoU ≥ 0.8，无 bbox 时要求同一页面/幻灯片和同一受控来源位置。保留首次，删除项写入内部清洗报告。
+- 跨页完全重复、近似重复、无页面位置的普通文本重复均保留。
+- 页眉页脚按总页数重复比例识别；至少 3 页且重复达到 60% 才自动移除。显式 `page_number` 块从正文排除，报告保留页码、段落序号、block 元数据和原文本。
+- PDF/图片首次解析含 `U+FFFD` 时，以 MinerU `ocr_mode="ocr"` 重试一次；仍异常则保留原文，在标题、章节和段落上标记人工检查。没有编码猜测或 LLM 改写。
+- `clean_parsed_content_with_report` 返回清洗内容与审计报告；原始 MinerU Middle JSON 继续原样保存在 `DocumentProcessingResult.raw_artifact_json`。
+- Chunk Set 支持 `BUILDING/INDEXING/READY/ACTIVE/SUPERSEDED/FAILED`。配置变化生成新的 `chunkSetId`、`chunkConfigHash` 和 Chunk ID，`documentId` 保持稳定。
+- `chunkerVersion` 只表示算法版本；`chunkConfigHash` 表示规范化配置指纹。内存 Repository 保留全部 Set。该历史批次曾让首次 Set 自动 Active；本日后续批次已改为所有 Set 先保持 READY 并显式激活。
+- 激活新 Set 会把旧 Active 标为 `SUPERSEDED`；回滚复用同一原子切换语义。`list_chunks` 默认只返回当前 Active Set，也可在 Repository 内按指定 Set 查询历史 Chunk。
+
+验证结果：排除已知 Windows Uvicorn 关闭断言的完整回归为 `198 passed`；包含 `test_uvicorn.py` 的全量结果为 `199 passed, 2 failed`，两个失败仍是关闭日志未出现 `Application shutdown complete`。真实向量化和索引验证、PostgreSQL 持久化、Java 授权的激活/回滚 HTTP 路由仍未完成。
+
+## 2026-12-07 · 切分语义与公共 bbox 溯源（未提交）
+
+按既定顺序完成 Document 自身不依赖 Java、数据库和索引的前两项：
+
+- `min_chars` 进入实际切分。末尾窗口不足 `min_chars` 时与前窗合并，允许最终 Chunk 超过 `max_chars`；非末尾窗口在边界搜索前保证不短于 `min_chars`。
+- `max_chars` 当前明确为优先上限，只有末段合并才可超过。该业务语义仍需负责人最终复核。
+- 非空白文本的 `overlap_chars` 精确成立；遇到安全标点或空白时实际重叠可以减少，不复制空白。
+- `.` 边界增加保护：小数 `3.14`、单词内点号及 `e.g.` 等缩写不会被普通句点规则从词元内部切开；无空格公式无安全边界时按字符窗口切分，不丢正文。
+- `ParsedParagraph` 新增可选四元 bbox；MinerU Adapter 将合法 bbox 同时保留在原始 metadata 并写入公共 `SourceLocator.boundingBox`。
+- TXT、DOCX、PPTX 等没有可靠几何信息时保持 `boundingBox=null`，不伪造坐标。公开 `SourceLocator` 的坐标约定记录为解析器提供的 `[x1,y1,x2,y2]`。
+
+验证结果：排除已知 Windows Uvicorn 关闭断言的完整回归为 `207 passed`；包含 `test_uvicorn.py` 的全量结果为 `208 passed, 2 failed`。切分、bbox 和契约专项为 `43 passed`。PostgreSQL、索引验证/自动激活、版本失效、Java/MinIO 和正式端到端验收仍未完成。
+
+## 2026-12-07 · Document SQLAlchemy 持久化基础（未提交）
+
+新增 `SqlAlchemyDocumentRepository` 和 Alembic 初始迁移，覆盖 Document、Raw Artifact、清洗报告、Chunk Set 与 Chunk。
+
+- 使用 `sqlalchemy[asyncio]`、`asyncpg` 和 `alembic` 作为运行期依赖；`aiosqlite` 只用于无 PostgreSQL 环境的实库契约测试。
+- tenant 从 `VerifiedUserContext` 传入 Repository，SQL 表使用 `(tenantId, documentId/chunkSetId/chunkId)` 复合主键隔离，避免不同租户相同业务 ID 覆盖。
+- 保存、文档读取、当前 Active Chunk 查询、Chunk Set 列表、激活和回滚均在数据库事务内执行。
+- 资源版本、Chunk Set 配置和 Chunk 顺序使用数据库唯一约束；部分唯一索引保证一个文档最多一个 `ACTIVE` Set。
+- SQLite 文件库已验证重启后读取、Raw Artifact/清洗报告保留、tenant 隔离、同版本冲突、多版本并存和回滚。
+- Alembic 在 SQLite 完成升级/降级往返和 `alembic check`；PostgreSQL 方言离线 DDL 已成功生成 JSONB、复合外键和部分唯一索引。
+- PostgreSQL 集成测试已实现，但当前环境没有 PostgreSQL；“真实 PG 读写”仍通过 `TEST_DATABASE_URL` 门控。
+
+验证结果：排除 Uvicorn 的回归为 `214 passed, 1 skipped`；全量为 `215 passed, 1 skipped, 2 failed`。跳过项为 PostgreSQL 集成，两个失败仍是既有 Windows Uvicorn 关闭日志断言。旧资源版本失效、撤权、索引验证/自动激活、公开 Service/Worker/HTTP 仍未完成。
+
+## 2026-12-07 · Retrieval BM25 最小闭环（未提交）
+
+新增 `app/modules/knowledge_engine/retrieval/`：
+
+- `RetrievalConfig` 管理默认、最小、最大 Top-K 和授权过滤前候选倍数。
+- `InMemoryBM25Index` 使用中文 unigram/bigram 与英文数字词元，支持 build/update/rebuild/delete/validate。
+- 索引描述绑定 `chunkSetId`、`chunkConfigHash`、`indexVersion` 和可空 Embedding 模型版本。
+- `RetrievalApplicationService.search` 先做课程级授权，再按资源权限过滤候选后裁剪 Top-K。
+- 返回公共 `RetrievalResult/RetrievalEvidence`，保留资源版本、Chunk、来源定位、检索分数、排名和 trace。
+- 当前实现使用合成 Chunk 与内存索引，不调用外部模型、向量库或 Milvus。
+
+验证结果：Retrieval 专项 `7 passed`；排除 Uvicorn 的回归为 `221 passed, 1 skipped`；全量为 `222 passed, 1 skipped, 2 failed`。Dense Embedding、混合检索、RRF、Rerank、Milvus 和检索评测集尚未实现。
+
+## 2026-12-07 · Document 任务入口与资源版本失效（未提交）
+
+继续完成 Document 自身缺口，不将 Retrieval 草稿算作完成：
+
+- `DocumentApplicationService` 新增 `submit_ingestion` 和 `execute_ingestion`。
+- 支持同一 owner/tenant 的幂等键复用；同键请求不同资源返回冲突。
+- 任务状态覆盖 `QUEUED → RUNNING → SUCCEEDED/FAILED`，执行前通过注入 resolver 获取当前 principal，并校验 tenant/user 与任务一致。
+- 已完成任务重复执行时直接返回已保存 Document，不再次读取或解析文件。
+- 新增 `InMemoryDocumentTaskStore`；Task/Outbox 持久化、Dispatcher、Worker、HTTP/SSE 仍未接公共运行时。
+- 内存和 SQL Repository 新增资源版本生命周期状态；`SUPERSEDED/REVOKED/DELETED` 版本停止 Document、Chunk Set 和 Chunk 查询。
+- Java 生命周期事件传输、重试、对账和真实权限数据源仍未接入。
+
+验证结果：Document 任务专项 `6 passed`；失效与迁移专项 `3 passed`；排除 Uvicorn 的回归为 `229 passed, 1 skipped`；全量为 `230 passed, 1 skipped, 2 failed`。跳过项仍为 PostgreSQL，两个失败仍为既有 Windows Uvicorn 关闭日志断言。
+
+## 2026-12-07 · Document SQL Task/Outbox（未提交）
+
+- 新增 `document_ingestion_tasks` 持久化表，保存任务状态、owner/tenant、resource、幂等键、进度、结果引用和错误。
+- 新增 `document_task_outbox`，任务创建事件与 Task 在同一事务写入。
+- 新增 `SqlAlchemyDocumentTaskStore`，支持 create/get/update、幂等查找、待发送 Outbox 列表和发布标记。
+- Alembic 增量迁移 `0002_document_tasks` 已覆盖新表、唯一约束和状态索引。
+- Outbox Dispatcher、Worker 消费、HTTP 202、任务状态 HTTP 查询和 SSE 尚未实现。
+
+验证结果：SQL Task/Outbox 专项 `4 passed`；排除 Uvicorn 的回归为 `233 passed, 1 skipped`；全量为 `234 passed, 1 skipped, 2 failed`。
+
+## 2026-12-07 · Document Outbox Dispatcher（未提交）
+
+- Outbox 增加 claim token、claimedAt、leaseExpiresAt 和 lastError。
+- `claim_outbox` 使用带条件的事务内 UPDATE，同一消息在租约有效期内只能被一个 worker 领取。
+- 租约过期后允许新 worker 恢复，尝试次数递增；进程重启后仍可从数据库继续。
+- 新增可注入 `DocumentTaskPublisher` 和 `DocumentOutboxDispatcher`。
+- 投递成功清除 claim 并标记 published；投递失败释放 claim、保存错误，消息保持待发送。
+- Alembic 增量迁移 `0003_document_outbox_leases` 已加入。
+
+验证结果：Outbox Dispatcher 专项 `8 passed`；排除 Uvicorn 的回归为 `237 passed, 1 skipped`；全量为 `238 passed, 1 skipped, 2 failed`。
+
+## 2026-12-07 · Document Worker、任务事件、HTTP/SSE 与 E2E（未提交）
+
+继续完成 Document 的任务运行边界和可查询闭环，Retrieval 仍不视为完成：
+
+- `document_ingestion_tasks` 增加内部 claim token、claimedAt 和 leaseExpiresAt；`claim_task` 使用单条条件 UPDATE 原子领取，租约过期后可恢复，旧 Worker 不能覆盖新领取者。长任务执行期间自动按租约三分之一周期续租。
+- `DocumentApplicationService.execute_ingestion` 不再先读后写任务状态。成功后仅持有当前 claim 的 Worker 可完成任务；可重试依赖故障回到 `QUEUED` 并递增 attempt，永久故障或尝试耗尽进入 `FAILED`。
+- 相同幂等键并发提交会复用同一个 Task；任务完成后重复投递仍重新解析 principal 和资源授权，撤权后不会直接返回缓存结果。
+- 新增 `DocumentTaskWorker.run_once`。SQLite 实库覆盖重复投递、并发消息只解析一次、临时失败重投、永久失败不重试和 Worker 重启恢复。
+- 新增 `document_task_events`，`TASK_CREATED`、重试 `PROGRESS`、`FINAL`/`ERROR` 与任务状态在同一事务持久化，sequence 按任务递增。
+- 新增 opt-in Document HTTP 路由：`POST .../ingestion-tasks` 返回 202，`GET .../tasks/{taskId}` 返回任务状态，`GET .../tasks/{taskId}/events` 支持 `Last-Event-ID` 重放并在终态关闭。
+- HTTP 身份仍通过可注入 `get_document_principal` 提供；默认未装配时返回 401，服务未装配时返回 503。正式 Java 凭据、Header、授权和对账仍待联调。
+- `DocumentApplicationService` 新增公开 `list_chunk_sets`、`activate_chunk_set` 和 `rollback_chunk_set`；读取与管理分别经过 `ensure_can_read` 和 `ensure_can_manage_chunk_sets`。
+- 新增 HTTP→Outbox→Worker→状态查询→SSE→SQLite Repository→Document/Chunk 查询端到端测试，使用可重复的 Markdown 合成夹具。
+
+验证结果：Document Task/Worker/HTTP/SSE 与应用专项 `58 passed`；Chunk Set 管理与查询权限专项 `4 passed`；Document 端到端专项 `1 passed`；临时 SQLite 的 Alembic 升级、`check`、降级和再升级通过；PostgreSQL 方言离线 DDL 成功生成到 `0005_document_task_events`；排除 Uvicorn 的最新回归为 `267 passed, 1 skipped`；包含 `test_uvicorn.py` 的全量为 `268 passed, 1 skipped, 2 failed`。两个失败仍是既有 Windows Uvicorn 关闭日志缺少 `Application shutdown complete`。
+
+仍未完成：真实 PostgreSQL 集成、Java 生命周期同步与撤权联调、MinIO 正式读取、正式认证 Header/路径确认、真实脱敏文件 CI 夹具、B 模块消费 `DocumentChunk` 和最终业务验收。Retrieval 不属于本轮 Document 验收。
+
+## 2026-12-08 · Document 资源版本生命周期（未提交）
+
+- `DocumentApplicationService` 新增公开 `set_resource_version_status`，调用前重新校验资源授权和 tenant。
+- 新版本标记 `ACTIVE` 时，同 tenant、同资源旧 `ACTIVE` 版本原子转为 `SUPERSEDED`。
+- `REVOKED` 或 `DELETED` 后，Document、Chunk Set 和 Chunk 查询立即停止返回该版本。
+- 内存 Repository 与 SQLite 实库均覆盖新版本生效、旧版本失效和授权拒绝。
+- Java 生命周期事件传输、回调重试、定时对账和正式权限数据仍未接入。
+
+验证结果：资源生命周期与新旧版本专项 `6 passed`；排除 Uvicorn 的完整回归为 `273 passed, 1 skipped`；全量为 `274 passed, 1 skipped, 2 failed`。两个失败仍是既有 Windows Uvicorn 关闭日志断言。
+
+同时新增 [Document 验收矩阵](../../python-service/docs/features/document-retrieval/document-acceptance-matrix.md) 和更新后的 [脱敏样例清单](../../python-service/tests/fixtures/documents/README.md)，逐项对应任务书、实现和测试，并明确 Retrieval 不属于 Document 验收范围。
+
+- 新增 [Document 独立运行示例](../../python-service/docs/features/document-retrieval/example_document_ingestion.py)，使用合成 Markdown、内存 Repository 和可注入授权/读取替身，不依赖 Retrieval。
+- 新增进程级示例测试，验证脚本输出 Document、Chunk Set、Chunk 数量、章节和来源定位。
+
+验证结果：独立示例专项 `1 passed`；排除 Uvicorn 的完整回归为 `274 passed, 1 skipped`；全量为 `275 passed, 1 skipped, 2 failed`。两个失败仍是既有 Windows Uvicorn 关闭日志断言。
+
+## 2026-12-08 · 真实 PostgreSQL 集成验收（未提交）
+
+使用本地隔离 PostgreSQL 16 测试库完成实库验收，连接只保存在 Git 忽略的 `.codex-local/test-database-url.txt`：
+
+- Alembic `downgrade base → upgrade head → check` 全部通过，真实 PostgreSQL 模型无漂移。
+- Document、Raw Artifact、Chunk Set、Chunk 完成保存、重启读取和内容一致性验证。
+- 两个事务并发保存完全相同结果时均幂等返回同一 Document/Chunk Set；修复了原实现唯一约束冲突直接返回 `ConflictError` 的问题。
+- 新资源版本 `ACTIVE` 后旧版本停止查询。
+- 同业务 ID 在不同 tenant 下完全隔离，一个 tenant 撤权不影响另一个。
+- Task Store 的并发 claim 只允许一个 Worker 成功；进程重启并等待租约过期后可恢复，attempt 正确递增。
+
+验证结果：真实 PostgreSQL 集成专项 `6 passed`；排除 Uvicorn 的带测试库回归为 `280 passed, 0 skipped`；全量为 `281 passed, 2 failed`，两个失败仍是既有 Windows Uvicorn 关闭日志断言。
+
+## 2026-12-08 · Document 固定合成二进制夹具（未提交）
+
+- 新增固定 Base64 合成载荷：单页 PDF、2×2 PNG 和损坏 PDF。
+- `fixture_manifest.json` 记录文件长度、SHA-256、MIME、来源和用途。
+- 测试验证 Base64 严格解码、哈希、PDF 页数、PNG 尺寸、损坏 PDF 错误路径，以及 MinerU 临时文件扩展和原始字节一致性。
+- 所有载荷均为合成数据，不包含真实课程资料、个人信息或密钥。
+- 同步修复 Document 访问审计缺口：principal 缺少 tenant 时，直接字节和资源读取入口会在授权/读取前返回 `AuthorizationError`。
+
+验证结果：固定夹具专项 `3 passed`；Document access `6 passed`；排除 Uvicorn 的完整回归为 `285 passed`；全量为 `286 passed, 2 failed`，两个失败仍是既有 Windows Uvicorn 关闭日志断言。
+
+## 2026-12-08 · Document Mock Resource Provider（未提交）
+
+- 新增 `MockResourceContentReader`，按资源 ID、版本类型、版本值和课程 ID 返回注册的合成字节。
+- 未知资源返回 `ResourceNotFoundError`；不接受文件系统路径，也不访问 MinIO。
+- 资源授权仍在 Reader 调用前执行；拒绝时 Mock Reader 的读取次数保持为 0。
+- 测试覆盖 Markdown 入库、固定 PDF/PNG 载荷复用、未知资源和授权顺序。
+- Document 独立运行示例已改用共享 Mock Reader，删除示例内重复实现。
+
+验证结果：Mock Reader 专项 `4 passed`；独立示例与 Mock 联合 `5 passed`；排除 Uvicorn 的完整回归为 `289 passed`；全量为 `290 passed, 2 failed`，两个失败仍是既有 Windows Uvicorn 关闭日志断言。
+
+## 2026-12-08 · Document 计划与验收状态同步（未提交）
+
+- 实施计划中已完成且有测试证据的 Task 2、4、8、11 等步骤改为已完成。
+- 保留 checksum、大小限制、真实脱敏二进制夹具、B 实际接入和最终交付等未完成项。
+- 明确标注原 `pypdf` PDF 路线和 LibreOffice 转换路线已被负责人 MinerU 决策替代，不作为待开发功能。
+- 验收矩阵补充真实 PostgreSQL 的版本隔离、幂等和生命周期证据。
+- Document 使用说明改用共享 `MockResourceContentReader`，并更新当前状态和固定合成夹具说明。
+
+本次仅同步文档，没有修改功能代码或测试结果。
+
+## 2026-12-08 · Document Task Store 一致性与 PostgreSQL 冲突补强（未提交）
+
+- 统一内存 Task Store 与 SQL 实现的输入契约：tenant 必填、任务 ID/幂等键唯一、claim token 非空、租约必须为正、result_ref 非空。
+- 内存实现现在与 SQL 实现一致抛出 `ValueError` 或 `ConflictError`，不再静默创建重复任务。
+- 真实 PostgreSQL 新增同一资源版本、不同内容并发保存测试：只能有一个成功，另一个返回 `ConflictError`。
+- 真实 PostgreSQL 新增整数版本 `3` 与字符串版本 `"03"` 的隔离测试，读取后保留各自原类型与值。
+
+验证结果：Task Store 契约与相关任务测试 `19 passed`；真实 PostgreSQL 集成专项由 6 项扩展为 8 项并全部通过；排除 Uvicorn 的完整回归为 `294 passed`；全量为 `295 passed, 2 failed`，两个失败仍是既有 Windows Uvicorn 关闭日志断言。
+
+## 2026-12-08 · SourceReference 公共契约（未提交，待负责人审核）
+
+按任务书要求补齐独立 `SourceReference`，不再仅依赖分散字段组合：
+
+- `SourceReference` 包含 `resourceId`、`resourceVersion`、`courseId`、`chapterId` 和 `sourceLocator`。
+- `DocumentChunk` 与 `RetrievalEvidence` 均输出 `sourceReference`。
+- 现有资源、版本和 sourceLocator 字段保留，兼容已有消费者。
+- `sourceReference` 由现有字段自动派生；手填值不一致时拒绝。
+- `RetrievalEvidence` 补充 `courseId` 和 `chapterId`，满足每条证据可回到课程/章节来源。
+- 公共数据契约、Service 文档和 B/C/D 消费契约已同步。
+
+验证结果：`tests/test_source_reference_contract.py` `3 passed`；公共契约与检索消费专项 `51 passed`；排除 Uvicorn 的完整回归为 `319 passed`；全量为 `320 passed, 2 failed`。新增公共字段仍需负责人最终审核。
+
+## 2026-12-08 · Chunk Set 显式激活与指定版本读取（未提交）
+
+收紧 Document 的版本生效边界，避免新切分结果在任何索引流程执行前自动进入检索范围：
+
+- 新保存的 Chunk Set 统一保持 `READY`，包括文档的首个 Set；保存动作不再自动产生 Active Set。
+- 默认 Chunk 查询仍只读取当前 Active Set；没有 Active 时明确返回不可用。
+- `DocumentApplicationService.list_chunks` 新增可选 `chunk_set_id`，用于按授权读取同文档的指定 `READY` 或历史 Set。
+- 激活和回滚仍要求重新校验资源管理权限；激活时旧 Active 原子转为 `SUPERSEDED`，同一文档最多一个 Active。
+- `max_chars` 的 A 侧语义冻结为优先上限，仅末段不足 `min_chars` 时与前窗合并并允许超限。
+- `SourceReference`、`chunkSetId` 和 `chunkConfigHash` 继续作为待负责人审核的公共契约候选；不修改 B/C/D 或 Java。
+
+验证结果：生命周期、Service、SQLite/PostgreSQL 与 E2E 定向测试通过；接入真实 PostgreSQL 后排除 Uvicorn 的完整回归为 `319 passed`，全量为 `320 passed, 2 failed`，两个失败仍为既有 Windows Uvicorn 关闭日志断言。本轮只处理 A 的 Document；B/C 适配、Java/MinIO、Taskiq/RabbitMQ 和正式联合验收不在修改范围。
+
+## 2026-12-08 · Document A 模块组合入口（未提交）
+
+- 新增 `build_document_runtime`，在不修改全局 FastAPI 装配的前提下统一构造 `DocumentApplicationService`。
+- 调用方可注入内存 Repository、Task Store、ParserRegistry、Reader 和 AccessPolicy，用于测试、示例和 Mock 联调。
+- 注入 SQLAlchemy engine 时自动创建 SQL Document Repository 与 SQL Task Store。
+- 未注入 ParserRegistry 时从 `Settings` 构造 MinerU Registry；缺失所需配置时由现有配置校验明确失败。
+- 组合结果保留 engine 所有权标记，只有由组合入口创建的 engine 会在 `aclose` 中释放。
+- 未修改全局 Router、JWT、Java/MinIO、Taskiq/RabbitMQ、B/C/D 或正式认证。
+
+验证结果：组合入口专项 `2 passed`；排除 Uvicorn 的完整回归为 `321 passed`，全量为 `322 passed, 2 failed`，两个失败仍为既有 Windows Uvicorn 关闭日志断言。

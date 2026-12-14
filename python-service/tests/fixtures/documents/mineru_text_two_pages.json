@@ -1,0 +1,73 @@
+{
+  "metadata": {
+    "file_suffix": "pdf",
+    "producer": {
+      "name": "mineru",
+      "version": "4.1.7"
+    },
+    "document": {
+      "title": "untitled",
+      "page_count": 2,
+      "page_count_kind": "physical"
+    }
+  },
+  "extensions": {
+    "mineru": {
+      "tier": "standard",
+      "parse_mode": "txt"
+    }
+  },
+  "pages": [
+    {
+      "page_idx": 0,
+      "blocks": [
+        {
+          "type": "text",
+          "index": 0,
+          "bbox": [0.117, 0.085, 0.359, 0.102],
+          "content": [
+            {"type": "text", "content": "MinerU smoke test page 1"}
+          ]
+        },
+        {
+          "type": "text",
+          "index": 1,
+          "bbox": [0.116, 0.12, 0.531, 0.138],
+          "content": [
+            {
+              "type": "text",
+              "content": "Data structures: trees have nodes and edges."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page_idx": 1,
+      "blocks": [
+        {
+          "type": "text",
+          "index": 0,
+          "bbox": [0.117, 0.085, 0.361, 0.102],
+          "content": [
+            {"type": "text", "content": "MinerU smoke test page 2"}
+          ]
+        },
+        {
+          "type": "text",
+          "index": 1,
+          "bbox": [0.117, 0.12, 0.531, 0.138],
+          "content": [
+            {
+              "type": "text",
+              "content": "Data structures: trees have nodes and edges."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "is_full_document": true,
+  "schema": "docvortex.middle",
+  "schema_version": "2.0"
+}

@@ -127,7 +127,7 @@ userId/role 当作身份依据。
 
 ## 3. 教学资源与文档契约
 
-`app/contracts/resources.py` 已实现本节七种公共类型。资源版本按字符串或整数保留，`"03"` 不会变为整数。DocumentChunk 与 RetrievalEvidence 共用资源 ID/版本、chunk ID、内容和 SourceLocator。页和幻灯片编号从 1 起，毫秒偏移及块序号可从 0 起。未知位置用空定位对象（各坐标为 null）表示。章节项目前只约束为 JSON 对象，坐标系和外部枚举与 Java 对齐后再冻结。时间输入须带时区，输出归一为 UTC。
+`app/contracts/resources.py` 已实现资源、文档、Chunk Set、Chunk 和检索证据等公共类型。资源版本按字符串或整数保留，`"03"` 不会变为整数。DocumentChunk 与 RetrievalEvidence 共用资源 ID/版本、chunk ID、内容和 SourceLocator。页和幻灯片编号从 1 起，毫秒偏移及块序号可从 0 起。未知位置用空定位对象（各坐标为 null）表示。章节项目前只约束为 JSON 对象，坐标系和外部枚举与 Java 对齐后再冻结。时间输入须带时区，输出归一为 UTC。
 
 ### 3.1 ResourceRef
 
@@ -190,7 +190,51 @@ URL；具体策略 TBD。
   transcriptRef     ObjectRef/null       否 视频转写产物
   createdAt         datetime             是 创建时间
 
-### 3.4 DocumentChunk
+### 3.4 DocumentChunkSet
+
+同一资源版本可以并存多个 Chunk Set，但同一时刻只有一个 `ACTIVE`。切分配置变化会生成新的 `chunkSetId` 和 Chunk ID，不改变 `documentId`；旧 Set 保留并可通过显式操作回滚。
+
+  字段              类型                 必填 说明
+  ---------------- --------------------- ---- ------------------------------------------------
+  chunkSetId       string                是 Python 生成的稳定版本集合 ID
+  documentId       string                是 ParsedDocument ID
+  resourceId       string                是 Java 原始资源 ID
+  resourceVersion  string/integer        是 原始资源版本
+  courseId         string                是 课程 ID
+  chunkerName      string                是 切分算法名称
+  chunkerVersion   string                是 切分算法版本，不包含配置指纹
+  chunkConfigHash  string                是 规范化切分配置的 SHA-256 指纹
+  status           enum                  是 `BUILDING/INDEXING/READY/ACTIVE/SUPERSEDED/FAILED`
+  createdAt        datetime              是 创建时间
+  activatedAt      datetime/null         否 最近一次成为 Active 的时间
+
+状态约束：
+
+- 新切分结果先以 `READY` 保存，不能因重复导入而产生第二份同 ID 结果。
+- 保存新 Set 不会自动激活，包括文档的首个 Set；默认 Chunk 查询在无 Active 时返回不可用。
+- Set 必须显式激活；激活时旧 Active 变为 `SUPERSEDED`，同一文档最多一个 Active。
+- 回滚到旧 `SUPERSEDED` Set 时，当前 Active 同样变为 `SUPERSEDED`。
+- `FAILED` Set 不得激活。
+- `READY` 表示切分结果已完整持久化、可由索引流程读取，但尚不可作为默认检索数据；
+  只有调用方完成所需验证并显式激活后才能成为 `ACTIVE`。
+
+### 3.5 SourceReference
+
+`SourceReference` 是任务书要求的公共来源对象，由 A 提供给 B/C/D：
+
+  字段              类型                 必填 说明
+  ---------------- --------------------- ---- ----------------------------
+  resourceId       string                是 Java 原始资源 ID
+  resourceVersion  string/integer        是 原始资源版本，保留 `"03"` 等原值
+  courseId         string                是 课程 ID
+  chapterId        string/null           否 章节 ID
+  sourceLocator    SourceLocator         是 页码、幻灯片、段落、时间戳或 bbox
+
+公共 `DocumentChunk` 和 `RetrievalEvidence` 输出 `sourceReference`。现有
+resource/version/locator 字段继续保留以兼容已有消费者；Pydantic 会从这些字段
+派生并校验 `sourceReference`，手填不一致时拒绝。新增公共模型待负责人最终审核。
+
+### 3.6 DocumentChunk
 
 这是 Knowledge Engine、Knowledge Graph、Question AI、Learning Analytics
 之间的重要公共契约。
@@ -198,6 +242,8 @@ URL；具体策略 TBD。
   字段              类型               必填 说明
   ----------------- ---------------- ------ -------------------
   chunkId           string               是 Python 生成
+  chunkSetId        string               是 所属 Chunk Set
+  chunkConfigHash   string               是 生成该 Chunk 的规范化配置指纹
   documentId        string               是 ParsedDocument ID
   resourceId        string               是 Java 原始资源 ID
   resourceVersion   string/integer       是 原始资源版本
@@ -208,6 +254,7 @@ URL；具体策略 TBD。
   content           string               是 清洗文本
   contentHash       string               是 内容指纹
   sectionPath       string\[\]           否 标题/章节路径
+  sourceReference   SourceReference      是 标准来源对象，由资源字段和 sourceLocator 派生
   sourceLocator     SourceLocator        是 原文定位
   chunkerName       string               是 切分策略
   chunkerVersion    string               是 切分版本
@@ -227,8 +274,10 @@ URL；具体策略 TBD。
 
   paragraphIndex                    integer/null                         否 段落序号
 
-  boundingBox                       number\[\]/null                      否 OCR/版面坐标，格式
-                                                                            TBD
+  boundingBox                       number\[\]/null                      否 解析器提供的
+                                                                            `[x1,y1,x2,y2]`；
+                                                                            MinerU 使用页面
+                                                                            归一化坐标
   ----------------------------------------------------------------------------------------------
 
 根据资源类型使用适当定位字段。若源文件无法定位，必须明确标记不可定位，不得伪造页码或时间戳。
@@ -238,6 +287,8 @@ URL；具体策略 TBD。
 ``` json
 {
   "chunkId": "33333333-3333-4333-8333-333333333333",
+  "chunkSetId": "55555555-5555-4555-8555-555555555555",
+  "chunkConfigHash": "9f6f86c913d4ba2be5f6452f2a79dd7c3c011c29f2fb2c17fc50c29fdfc34c42",
   "documentId": "44444444-4444-4444-8444-444444444444",
   "resourceId": "resource-1001",
   "resourceVersion": 3,
@@ -248,6 +299,22 @@ URL；具体策略 TBD。
   "content": "红黑树是一种自平衡二叉搜索树……",
   "contentHash": "sha256:example",
   "sectionPath": ["数据结构", "树", "红黑树"],
+  "sourceReference": {
+    "resourceId": "resource-1001",
+    "resourceVersion": 3,
+    "courseId": "course-2001",
+    "chapterId": "chapter-03",
+    "sourceLocator": {
+      "pageStart": 35,
+      "pageEnd": 36,
+      "slideStart": null,
+      "slideEnd": null,
+      "timestampStartMs": null,
+      "timestampEndMs": null,
+      "paragraphIndex": 4,
+      "boundingBox": [0.11, 0.29, 0.88, 0.43]
+    }
+  },
   "sourceLocator": {
     "pageStart": 35,
     "pageEnd": 36,
@@ -256,7 +323,7 @@ URL；具体策略 TBD。
     "timestampStartMs": null,
     "timestampEndMs": null,
     "paragraphIndex": 4,
-    "boundingBox": null
+    "boundingBox": [0.11, 0.29, 0.88, 0.43]
   },
   "chunkerName": "structure_aware",
   "chunkerVersion": "1.0.0",
@@ -265,11 +332,13 @@ URL；具体策略 TBD。
 }
 ```
 
-### 3.5 RetrievalEvidence / RetrievalResult
+### 3.7 RetrievalEvidence / RetrievalResult
 
 `RetrievalEvidence` 字段： - `evidenceId:string` 必填 - `chunkId:string`
 必填 - `resourceId:string` 必填 - `resourceVersion:string|integer`
-必填 - `content:string` 必填 - `sourceLocator:SourceLocator` 必填 -
+必填 - `courseId:string` 必填 - `chapterId:string|null` 可选 -
+`content:string` 必填 - `sourceReference:SourceReference` 必填 -
+`sourceLocator:SourceLocator` 必填 -
 `retrievalScore:number|null` 可选 - `rerankScore:number|null` 可选 -
 `rank:integer` 必填 - `retrievalTraceId:string` 必填
 
