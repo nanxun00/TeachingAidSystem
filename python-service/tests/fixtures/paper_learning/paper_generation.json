@@ -1,0 +1,20 @@
+{
+  "constraints": {
+    "courseId": "course-fixture",
+    "candidateSetVersion": "snapshot-1",
+    "totalScore": 10,
+    "durationMinutes": 30,
+    "questionCountByType": {"single": 1, "short": 1},
+    "requiredKnowledgePointIds": ["kp-stack", "kp-queue"],
+    "targetDifficultyRatio": {"medium": 1.0},
+    "variants": 1
+  },
+  "candidates": [
+    {"questionId": "q-stack", "questionType": "single", "score": 5,
+     "difficulty": "medium", "knowledgePointIds": ["kp-stack"], "courseId": "course-fixture"},
+    {"questionId": "q-queue", "questionType": "short", "score": 5,
+     "difficulty": "medium", "knowledgePointIds": ["kp-queue"], "courseId": "course-fixture"},
+    {"questionId": "q-stack-extra", "questionType": "single", "score": 5,
+     "difficulty": "medium", "knowledgePointIds": ["kp-stack"], "courseId": "course-fixture"}
+  ]
+}
