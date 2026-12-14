@@ -2,6 +2,8 @@
 
 > 状态：本地验证，禁止生产发布 ｜ 更新：2026-12-14 ｜ 基线：b8b2325966006bba06c87379e4b847d6f0b13d84
 
+现行本地镜像与启动流程见[Java 本地容器化](java-docker.md)。下文记录前置治理阶段的环境和后续建议。
+
 ## 已实现及验证边界
 
 [服务 POM](../../java-backend/continew-server/pom.xml) 使用受管 Boot 4.1.1 Actuator。Thin JAR 排除 server 重复的 mapper/，由 continew-system 提供 16 份相同 XML。原打包启动时 UserMapper SQL 片段重复注册。ProductionConfigurationTest 按字节检查映射副本，新增独有映射要同步调整打包规则。未修改业务实现或 Fat JAR。

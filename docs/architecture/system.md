@@ -8,7 +8,7 @@ TeachingAidSystem 面向高校教师、学生、教研审核员和管理员，�
 
 ## 2. 系统整体架构
 
-下图表示团队约定的目标调用方向。当前工作区包含可独立运行的 Python 服务及 Java Maven 多模块工程，前端目录为占位。跨服务凭据、实际 URL、超时降级、网关路由与 SSE 转发方式仍待联调确认。[Java 构建与持续集成](../development/java-ci.md)
+下图表示团队约定的目标调用方向。当前工作区包含可独立运行的 Python 服务及 Java Maven 多模块工程，前端目录为占位。跨服务凭据、实际 URL、超时降级、网关路由与 SSE 转发方式仍待联调确认。[Java 构建与持续集成](../development/java-ci.md) · [Java 本地容器化](../development/java-docker.md)
 
 ```mermaid
 flowchart LR

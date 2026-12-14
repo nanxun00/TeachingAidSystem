@@ -32,5 +32,9 @@ reject env DEBUG=true
 reject env CONTINEW_STARTER_LOG_INCLUDES=REQUEST_BODY
 reject env DB_USER=root
 reject env DB_PORT=65536
+reject env SERVER_PORT=18000
+reject env JAVA_TOOL_OPTIONS=-Xmx8g
+reject env SPRING_CONFIG_LOCATION=file:/tmp/
+reject env SPRING_APPLICATION_JSON={}
 reject env REFRESH_TOKEN_SECRET="$ACCESS_TOKEN_JWT_SECRET"
 echo 'PASS production configuration checks'
