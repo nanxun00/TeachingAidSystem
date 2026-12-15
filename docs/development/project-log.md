@@ -96,10 +96,14 @@ Java 对接说明中的五组请求与首选响应均通过 Python 模型校验�
 
 基于 b8b2325，增加 [Java 探针与生产模板](java-cd-foundation.md)、Thin JAR 映射去重保护及[迁移审计](java-migration-audit.md)。prod 默认关闭 Liquibase。MySQL 8.4.13 空库在 edu-table-017 失败，历史 SQL 保持原样。隔离回环进程分别停 MySQL 和 Redis 7.4.12，存活 200、就绪 503，恢复后均 200。未做 Docker 或生产验证。
 
-Java 完整 verify 通过 9 模块、40 项测试。生产模板检查通过。
+Java 完整 verify 通过 9 模块、40 项测试。生产模板检查通过。本阶段还对 Java 环境校验脚本和 Python 部署相关脚本执行了 ShellCheck 和 Bash 语法检查，均通过。
 
 ## 2026-12-14 — Python 镜像触发隔离与部署候选检查
 
 在 #13 合并后的 c6a3bf5 上拆分 [Python 发布与部署](python-deployment.md) 改动。镜像发布按路径触发，构建前、部署准备前和传输后检查 main 历史。签名包增加 allowed-versions，服务器在锁内拒绝覆盖更新或分叉版本。合入前需协调服务器脚本切换，新旧协议不能混用。
 
 本地 333 项 Python 测试、部署签名与传输测试、候选版本测试和 Bash 语法检查通过。用临时密钥和模拟包验证了新旧校验代码交叉拒绝、清单篡改拒绝与非祖先版本拒绝。actionlint 1.7.12 与基线一样，仅报告两处已有的 queue 字段。未连接生产服务器或执行真实部署。
+
+## 2026-12-14 — Java 本地 Docker 验收
+
+新增[Java 镜像、Compose 和验收记录](java-docker.md)。JDK 17 和 Wrapper 完整构建，40 项测试通过。非 root Thin JAR 容器完成启动、重启、停止、卷持久化及 MySQL、Redis 分别断连与恢复验证。仅使用临时空视图，未迁移或部署。OpenAPI 返回业务错误，真实上传和定时任务副作用需复核。

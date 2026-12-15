@@ -54,6 +54,7 @@
 | --- | --- |
 | [Java 构建与持续集成](development/java-ci.md) | Maven Wrapper、本地验证、工作流触发与产物 |
 | [Java CD 前置治理](development/java-cd-foundation.md) | 探针、配置、隔离验证与容器化约束 |
+| [Java 本地容器化](development/java-docker.md) | Thin JAR 镜像、独立 Compose、启动与验收 |
 | [Java 迁移审计](development/java-migration-audit.md) | MySQL 变更逐项分类、风险与审核流程 |
 | [Python 启动与接入指南](../python-service/README.md) | 本地安装、运行、日志、依赖注入和 Service 示例 |
 | [Python 发布与部署](development/python-deployment.md) | Actions、服务器首次配置、Secrets、健康检查和回滚 |

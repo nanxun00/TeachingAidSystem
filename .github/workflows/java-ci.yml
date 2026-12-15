@@ -1,18 +1,7 @@
 name: Java CI
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'java-backend/**'
-      - '.github/workflows/java-ci.yml'
-      - '.gitattributes'
-  push:
-    branches: [main]
-    paths:
-      - 'java-backend/**'
-      - '.github/workflows/java-ci.yml'
-      - '.gitattributes'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
