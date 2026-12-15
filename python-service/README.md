@@ -5,6 +5,7 @@
 | 设计文档 | 适合查阅的内容 |
 | --- | --- |
 | [总体架构](../docs/architecture/python-runtime.md) | Java 与 Python 的边界、领域依赖、模型接入、任务状态和评测 |
+| [发布与部署](../docs/development/python-deployment.md) | Actions 自动部署、服务器首次配置、手动换版与回滚 |
 | [模块设计](../docs/architecture/python-module-design.md) | 六个规划模块的教学场景、输入输出、技术候选与验收样例 |
 | [API 设计](../docs/contracts/python-system-http.md) | 现有接口的机器契约、错误响应，以及待协商的双向调用样例 |
 | [公共规范索引](../docs/decisions/python-platform-baseline.md) | 已评审的架构方向、当前可导入的类型与待联调清单 |
@@ -34,6 +35,35 @@ uv run --locked pytest -q tests/test_ai_contracts.py
 启动后在另一终端运行上述检查，结束时回到启动终端按 Ctrl-C。Java 对接说明中的 Python 地址为 `http://127.0.0.1:8001`；复现该监听地址时把启动和检查命令中的 8000 一起换成 8001。两个端口均已本机验证。五个业务接口目前提供可导入的请求/响应模型，HTTP 服务仍只注册两个系统 GET。字段、示例及校验方法见[五路契约](../docs/contracts/java-python-five-operations.md)。
 
 Swagger UI：<http://127.0.0.1:8000/docs>。UI 静态资源默认依赖外部 CDN；OpenAPI JSON 由本地服务提供。
+
+## Docker 本地运行
+
+在 `python-service/` 构建镜像并将容器端口发布到本机回环地址。镜像中 `APP_ENV` 默认为 `production`，可通过 `docker run -e` 或 `--env-file` 在启动时提供环境配置。
+
+```bash
+docker build -t teaching-aid-python-service:local .
+docker run --rm -d --name teaching-aid-python-service-local \
+  -p 127.0.0.1:8000:8000 teaching-aid-python-service:local
+docker inspect --format '{{.State.Health.Status}}' teaching-aid-python-service-local
+```
+
+健康状态变为 `healthy` 后，检查 HTTP 响应和日志。`docker stop` 正常关闭服务，`--rm` 随后移除容器。
+
+```bash
+curl --fail http://localhost:8000/health
+curl --fail http://localhost:8000/api/v1/info
+curl --fail http://localhost:8000/openapi.json
+docker logs teaching-aid-python-service-local
+docker stop teaching-aid-python-service-local
+```
+
+## GHCR 镜像
+
+[Python image](../.github/workflows/python-image.yml) 在主仓库更新 `main` 后复用 Python CI，再构建 Linux amd64 镜像。工作流进入默认分支后，可在 GitHub Actions 的 **Python image → Run workflow** 选择 `main` 手动发布并触发部署。
+
+镜像使用 `ghcr.io/nanxun00/teaching-aid-python`，以完整提交 SHA 标识源码版本，`latest` 指向最近一次发布的版本。首次运行后在 GitHub Packages 核对两个标签和镜像摘要。如果同名包已存在且发布作业被拒绝，在包的 **Package settings → Manage Actions access** 为 `TeachingAidSystem` 授予 **Write**。
+
+生产部署按完整 SHA 选择镜像。Actions Runner 从 GHCR 导出归档，经 SSH/SCP 交给服务器导入，Compose 根据容器健康和 `/health` HTTP 200 判定是否完成换版。首次配置和回滚见[部署手册](../docs/development/python-deployment.md)。
 
 ## 配置
 

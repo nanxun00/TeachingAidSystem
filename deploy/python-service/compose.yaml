@@ -1,0 +1,9 @@
+services:
+  python-service:
+    image: ghcr.io/nanxun00/teaching-aid-python:${PYTHON_IMAGE_TAG:?Set PYTHON_IMAGE_TAG to a full Git SHA}
+    pull_policy: never
+    container_name: teaching-aid-python
+    ports:
+      - "127.0.0.1:18000:8000"
+    restart: unless-stopped
+    init: true

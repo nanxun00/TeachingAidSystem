@@ -7,6 +7,7 @@ test_app.py 检查进程内的 ASGI 响应。TestClient 等进程内客户端看
 
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -59,6 +60,10 @@ def test_uvicorn_access_log(tmp_path: Path, documented_launch: bool) -> None:
         process = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", target, "--host", "127.0.0.1", "--port", "0", *flags],
             cwd=SERVICE_ROOT, env=env, stdout=output, stderr=subprocess.STDOUT,
+            # Windows terminate() forcefully calls TerminateProcess, so Uvicorn
+            # cannot run its lifespan shutdown handler. Give it a process group
+            # and send CTRL_BREAK_EVENT for a graceful, cross-platform shutdown.
+            creationflags=(subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0),
         )
         try:
             # 端口 0 由系统分配。从启动日志读取实际端口，避免并行测试争用固定端口。
@@ -106,7 +111,10 @@ def test_uvicorn_access_log(tmp_path: Path, documented_launch: bool) -> None:
                     assert failed.headers["x-request-id"] == "fail.01"
                     assert failed.json()["code"] == "INTERNAL_ERROR"
         finally:
-            process.terminate()
+            if os.name == "nt":
+                process.send_signal(signal.CTRL_BREAK_EVENT)
+            else:
+                process.terminate()
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:

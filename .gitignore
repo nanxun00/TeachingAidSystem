@@ -29,3 +29,14 @@ target/
 .DS_Store
 Thumbs.db
 *.log
+# Java
+java-backend/**/.flattened-pom.xml
+*.class
+*.jar
+*.war
+*.ear
+target/
+build/
+out/
+.gradle/
+*.iml

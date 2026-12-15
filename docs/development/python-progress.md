@@ -1,6 +1,6 @@
 # Python AI 服务进度
 
-> 状态：历史回执与现行交接 ｜ 更新：2026-12-08 ｜ 对象：Python 开发者和审核者
+> 状态：历史回执与现行交接 ｜ 更新：2026-12-09 ｜ 对象：Python 开发者和审核者
 
 各回执保留记录时的实现状态、提交基线和文件路径。现行布局见[文档索引](../README.md)。
 
@@ -362,3 +362,70 @@ Document 仍未完成 PDF、进一步重复内容/页眉页脚清洗、旧格式
 - 未修改全局 Router、JWT、Java/MinIO、Taskiq/RabbitMQ、B/C/D 或正式认证。
 
 验证结果：组合入口专项 `2 passed`；排除 Uvicorn 的完整回归为 `321 passed`，全量为 `322 passed, 2 failed`，两个失败仍为既有 Windows Uvicorn 关闭日志断言。
+
+## 2026-12-06 · C 模块 question_ai 首批交付
+
+分支 `feature/python-question-ai`，基线 `a9f672e`，PR #3。覆盖 FR-QB 的 AI 出题能力，交付可离线验证的草稿闭环。
+
+- 新增 `app/modules/question_ai/`：`schemas.py` 定义 QuestionDraft、KnowledgePointTag、DuplicateCheckResult、QuestionQualityReport 和 GenerationRequest，证据直接复用 `app/contracts/resources.py` 的 RetrievalEvidence；`draft_validation.py` 按题型做确定性校验（题干、选项、答案形状、解析、知识点、证据、分值），ERROR 阻止送审、WARNING 仅提示；`service.py` 提供 QuestionAIService 的生成、评估、状态判定与查重，生成器与相似度函数均为注入点；`mock_generation.py` 为单选、多选、判断、填空四种客观题型提供离线 Mock 草稿。
+- 测试：`tests/test_question_ai_draft.py` 10 项、`tests/test_question_ai_generation.py` 7 项，共 17 项全部通过。全量 `uv run --locked pytest -q` 中另有 `test_app`、`test_uvicorn` 的少量失败，来自本机 Windows 上 pytest 临时目录权限与子进程时序，与本次改动无关。CI 结果见 PR #3。
+- 边界：AI 输出只是草稿，状态为 PENDING_REVIEW 或 REJECTED；不写正式题库，不决定客观题得分；查重 0.85 是可配置的初始阈值，精确查重与语义查重分开报告。
+- 待确认：四种题型的答案结构（choice / choices / value / blanks）需与 Java 正式题型字段对齐；语义查重待接入 A 的向量检索或 Java 授权索引；模型网关可用后替换 MockQuestionGenerator。
+
+## 2026-12-06 · D 模块组卷与学情分析首版
+
+在 `feature/python-paper-learning` 上从 `main` 开始。项目负责人已确认以最新 `main` 为基线，推送自己的 feature 分支，PR base 选 `main`，不直接推送 `main`。按成员矩阵使用 `python-service/` 与 `learning_analytics/`；任务书中的 `python-backend/`、`learning/` 是旧命名。代码尚未提交或推送。
+
+- 新增 `app/modules/paper_generation/schemas.py` 与 `service.py`：确定性、有限搜索组卷；硬约束包含精确总分、题型数量、必考知识点、候选 ID 范围、无重复和显式套卷最大重合率。诊断区分候选不足、知识点缺口、不可行与搜索预算耗尽；软难度偏差单独提示。
+- 新增 `app/modules/learning_analytics/`：对合成/授权快照计算正确率、得分率、难度加权得分率、耗时、趋势、样本与缺失字段；薄弱点保留源作答和题目 ID。图谱关系、资源证据和练习题均由调用方传入；待确认关系不作确定归因，推荐只接受明确知识点映射和同课程有效候选。
+- 新增 `tests/test_paper_generation.py`、`tests/test_learning_analytics.py` 与模块说明 `python-service/docs/features/paper-learning/README.md`。不改公共 DTO、HTTP 路由、其他成员目录或依赖锁文件。
+- Python 3.12.14 / uv 0.12.5 锁定环境下，D 模块测试 17 项通过（0.07 秒）；全量测试 305 项中 303 项通过、2 项在现有 `tests/test_uvicorn.py` Windows 子进程退出时失败，具体见[评测账本](python-evaluation.md)。
+- 待完成：负责人确认分值/难度阈值与 Java DTO；对接真实 Java、B 图谱与 A 检索公开 Service；扩展 500 题约束组合性能测量；完善 AB 卷策略、联调说明和 PR。没有使用真实学生数据或密钥。
+
+## 2026-12-07 · D 模块学习计划补充
+
+在昨天的未提交变更上继续，保持 `feature/python-paper-learning`。`LearningAnalysisReport` 新增模块内部 `LearningPlan`，复用薄弱知识点、已确认先修关系、检索证据 ID、练习题 ID 与来源作答记录生成稳定顺序步骤；先修环路不作为因果关系。补充关系环路、无解重复率和相同输入可复现性测试，并增加固定组卷/学情合成夹具及 Java/前端内部 Service 接入说明。专项测试 22 项通过；500 候选场景在本机 pytest 计时低于 0.005 秒；全量测试 308 项通过，2 项既有 Uvicorn 子进程关闭日志断言失败。本批未修改公共契约、路由或依赖。
+
+## 2026-12-07 · D 模块独立工作补充及 Windows 测试修复
+
+- 扩展组卷测试：500 道混合候选覆盖题型、知识点与难度目标，并验证双套卷不超过 20% 重合；搜索中提前剪除违反重合约束的分支，避免先前多套卷场景搜索预算耗尽。D 专项测试 24 项通过。
+- 修复 `tests/test_uvicorn.py` 的 Windows 关闭日志失败：Windows `Popen.terminate()` 是强制终止，不能触发 Uvicorn 正常 lifespan shutdown。改为创建独立进程组并发送 `CTRL_BREAK_EVENT`，实际观察到关闭日志；非 Windows 流程不变。Uvicorn 测试 3 项通过，全量 Python 测试 312 项通过。
+- 变更仍在 `feature/python-paper-learning`，未提交、未推送。没有改生产 HTTP 路由、公共契约或其他方向目录。需要等待队友的 Java 正式 DTO、B 图谱与 A 检索接口，才能做真实联调；阈值及教研规则也待负责人确认。
+## 2026-12-08 · CI/CD 第一阶段任务 02 Python 本地镜像
+
+在 `dev/python-request-tracing` 的 `9af6e73` 工作树新增 [Dockerfile](../../python-service/Dockerfile) 与 [.dockerignore](../../python-service/.dockerignore)。镜像从锁文件安装生产依赖，以 `10001:10001` 启动现有 `app.main:app`，复用系统 HTTP 契约。容器监听 8000，`APP_ENV` 默认为 `production`。
+
+本地 Linux 引擎已验收镜像构建、容器探活、四个系统检查地址、日志和停机清理。宿主 pytest 84 项通过。运行方式、环境限制及实际命令见[本地运行指南](../../python-service/README.md#docker-本地运行)和[评测账本](python-evaluation.md)。
+
+## 2026-12-08 · CI/CD 第一阶段任务 03 Python 镜像发布
+
+[Python image](../../.github/workflows/python-image.yml) 在主仓库 `main` 的构建输入变化时运行，也可在 `main` 手动运行。使用 Buildx、GitHub Actions 缓存和作业的 `GITHUB_TOKEN` 发布完整 SHA 与 `latest` 标签。普通 PR 继续使用独立的 `Python service tests`。
+
+本地 YAML、镜像构建与容器探活已验收，pytest 288 项通过。GHCR 实际发布、缓存读写和包级权限待合并至 `main` 后核验。[评测账本](python-evaluation.md)
+
+## 2026-12-08 · C 模块 grading_ai 首批交付
+
+分支 `feature/python-grading-ai`，基线 `4bb23fb`。覆盖 FR-GD-02 的主观题评分建议，交付可离线验证的建议闭环。
+
+- 新增 `app/modules/grading_ai/`：`schemas.py` 定义 RubricItem（用 `match_mode` 区分同义表达 ANY 与并列要点 ALL）、GradingRequest（校验评分点总分不超过题目满分）、CriterionResult 和 SubjectiveGradingSuggestion；`rubric.py` 按关键词做确定性判定，按命中比例给分并取 0.5 精度；`service.py` 汇总建议分与置信度、标注是否需人工复核，评语由可注入的 feedback_writer 生成，未注入时使用确定性模板，保证离线可运行。
+- 测试：`tests/test_grading_ai.py` 11 项全部通过。全量 `uv run --locked pytest -q` 为 296 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
+- 边界：建议分不作为成绩；评分点为空、评分点未配置关键词、学生答案为空、作答过短、置信度偏低均标注需人工复核；日志与异常不输出作答原文。
+- 待确认：评分点关键词与 Java 评分标准的字段映射；评语生成接入模型网关后替换默认模板。
+
+## 2026-12-09 · Python 服务自动部署
+
+在 `dev/python-request-tracing` 的 `a55d3f0` 工作树实现 Python CD。开始时工作区位于已发布的 `main` 基线 `cd063ac`，开发分支为其祖先。实际验证在开发分支执行。
+
+- 主仓库 `main` 在镜像发布前复用 Python pytest，Deploy Python 的触发条件限定为同仓库 `main` 上成功发布的 Python image 作业。Runner 按 SHA 导出并签名，服务器离线加载。
+- 部署脚本登记现有 Compose 项目和服务，只更新 Python 镜像，使用原子版本记录和容器健康、HTTP 200 双检查。失败时恢复上一经验证的本地镜像并保留失败状态。系统 HTTP 契约沿用现行实现。
+- 生产 SSH、`hit` 的 Docker 权限和真实上线仍待管理员验收。服务器安装、Secrets 清单和手动操作见[部署手册](python-deployment.md)，验证记录见[评测账本](python-evaluation.md)。
+
+## 2026-12-13 · C 模块接口契约对齐
+
+分支 `docs/python-question-grading-contracts`，基线 `44e0e4b`（PR #5 合并点）。响应团队"接口契约对齐"，交付 C 模块的契约文档、Mock 样例与跨模块契约测试。
+
+- 新增 `python-service/docs/features/question-grading-ai/CONTRACTS.md`：列出 C 消费的上游契约（A 的 `RetrievalEvidence`、B 的 `KnowledgePoint`/`KnowledgeRelation`）、两个 Service 的入参与返回字段表、ID 来源与空值规则、异常语义，以及 10 项待确认事项。
+- 新增 `python-service/docs/fixtures/question-grading.json`：由真实代码生成（非手写），含 `aToC_retrievalEvidence`、`cGenerationRequest`、`cQuestionDraft`、`javaToC_gradingRequest`、`cSubjectiveGradingSuggestion` 五段样例。
+- 新增 `python-service/tests/contract/test_question_grading_contracts.py`：10 项契约测试，覆盖 A 的证据被原样消费、B 的字段与状态映射、C 输出 camelCase 序列化、样例文件可回读。
+- 测试：全量 `uv run --locked pytest -q` 为 306 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
+- 对齐中发现的两处差异（详见 CONTRACTS.md §2.2 与 §8，均未擅自修改公共契约）：① B 用 `knowledgePointId`/`sectionPath`，C 用 `kpId`/`chapterPath`；② B 的状态枚举为 `PENDING_CONFIRMATION`/`CONFIRMED`/`MERGED`/`DISABLED`，C 为 `CANDIDATE`/`PENDING_CONFIRM`/`CONFIRMED`/`DEPRECATED`。C 侧先在契约测试里固定映射规则，等负责人拍板后再决定是否统一字段名。

@@ -1,6 +1,6 @@
 # 教学辅助系统 · 系统整体架构与目录导览
 
-> 面向新成员、跨团队协作者及 Codex。最近一次按工作区核对：2026-12-02。
+> 面向新成员、跨团队协作者及 Codex。Java 构建入口更新于 2026-12-14。
 
 ## 1. 从哪里开始
 
@@ -8,7 +8,7 @@ TeachingAidSystem 面向高校教师、学生、教研审核员和管理员，�
 
 ## 2. 系统整体架构
 
-下图表示团队约定的目标调用方向。当前工作区可独立运行 Python 服务，Java 与前端目录均为占位。跨服务凭据、实际 URL、超时降级、网关路由与 SSE 转发方式仍待联调确认。
+下图表示团队约定的目标调用方向。当前工作区包含可独立运行的 Python 服务及 Java Maven 多模块工程，前端目录为占位。跨服务凭据、实际 URL、超时降级、网关路由与 SSE 转发方式仍待联调确认。[Java 构建与持续集成](../development/java-ci.md) · [Java 本地容器化](../development/java-docker.md)
 
 ```mermaid
 flowchart LR
@@ -31,13 +31,13 @@ TeachingAidSystem/
 ├── AGENTS.md                 仓库级开发与协作规则
 ├── docs/                     跨团队文档、契约与任务回执
 ├── frontend/                 前端团队目录，目前仅 .gitkeep
-├── java-backend/             Java 团队目录，目前仅 .gitkeep
+├── java-backend/             Java Maven 多模块工程，入口为 pom.xml
 ├── python-service/           可运行的 Python AI 服务
-├── .github/workflows/        Python 服务的 PR 测试工作流
+├── .github/workflows/        按服务维护的 CI 及 Python 发布部署工作流
 └── .gitignore                本地配置、环境及私人资料的忽略规则
 ```
 
-前端负责教学页面、考试作答、图谱交互与结果展示。Java 负责身份权限、课程资源、正式题库与试卷、考试、客观题规则判分及正式成绩。两端工程建立后，可在此补上各自的启动入口与首个可用功能。[团队职责与目录](../team/responsibilities.md)
+前端负责教学页面、考试作答、图谱交互与结果展示。Java 负责身份权限、课程资源、正式题库与试卷、考试、客观题规则判分及正式成绩。Java 打包模块与本地构建命令见开发指南。[团队职责与目录](../team/responsibilities.md) · [Java 构建与持续集成](../development/java-ci.md)
 
 ## 4. docs/ 文档目录
 
@@ -85,7 +85,7 @@ python-service/
 | 模型调用、读取授权资源 | [模型网关](../../python-service/app/platform/model_gateway.py) · [Java 读取协议](../../python-service/app/integrations/java_client.py) | 用合成输入和替身验证调用、超时和错误映射 |
 | 资源解析、检索与图谱 | [模块设计](python-module-design.md) · [目录分工](../team/responsibilities.md#python-成员与目录) | A 负责文档与检索，B 负责图谱。公共资源与出处类型已可用，业务 Service 待实现 |
 | 智能出题、主观题评分建议、学情诊断 | [Service 设计](../contracts/python-services.md) · [团队分工](../team/responsibilities.md) | C 负责题库与评阅，D 负责学情与组卷。相应业务 Service 待实现 |
-| 正式题库、考试、审核发布与成绩展示 | [Java 与前端职责](../team/responsibilities.md#服务分工) | 业务状态和正式结果归 Java，交互与展示归前端，两端待建工程 |
+| 正式题库、考试、审核发布与成绩展示 | [Java 与前端职责](../team/responsibilities.md#服务分工) | 业务状态和正式结果归 Java，交互与展示归前端，完整功能待按业务验收 |
 
 ## 7. 阅读顺序与后续更新
 

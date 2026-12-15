@@ -1,0 +1,470 @@
+/*
+ * Copyright (c) 2022-present Charles7c Authors. All Rights Reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package top.continew.admin.edu.service;
+
+import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.toolkit.Db;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import top.continew.admin.edu.model.entity.EduChapterDO;
+import top.continew.admin.edu.model.entity.EduCourseDO;
+import top.continew.admin.edu.model.entity.EduMaterialDO;
+import top.continew.admin.edu.model.entity.EduPointDO;
+import top.continew.admin.edu.model.entity.EduQuestionDO;
+import top.continew.admin.edu.model.entity.EduRecordDO;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * AI 与图谱服务。
+ *
+ * <p>职责边界：Java 查询数据库并打包纯业务数据，Python 只调用大模型生成内容；
+ * 发给 Python 的报文不包含 role/studentId/classId 等身份或查询参数。</p>
+ *
+ * @author continew
+ * @since 1.0.0
+ */
+@Service
+@RequiredArgsConstructor
+public class EduAiService {
+
+    private final EduAiPythonClient pythonClient;
+
+    // ==================== AI 大模型接口 ====================
+
+    /**
+     * AI 学情分析（仅学生端）：把测试答题数据发给 Python，Python 返回一段分析文字。
+     *
+     * @param studentId  当前学生 ID，仅用于 Java 端查库，不发给 Python
+     * @param paperIds   指定试卷 ID，为空表示全部试卷
+     * @param reportType 报告类型，仅作为业务参数发给 Python
+     * @param paperScope 试卷范围：all=全部试卷，papers=指定试卷
+     */
+    public Map<String, Object> analysis(String studentId, List<String> paperIds,
+        String reportType, String paperScope) {
+        List<String> selectedPaperIds = paperIds == null ? List.of() : paperIds.stream()
+            .filter(StrUtil::isNotBlank).distinct().collect(Collectors.toList());
+        LambdaQueryWrapper<EduRecordDO> query = Wrappers.lambdaQuery(EduRecordDO.class)
+            .eq(EduRecordDO::getStudentId, studentId);
+        if (!selectedPaperIds.isEmpty()) {
+            query.in(EduRecordDO::getPaperId, selectedPaperIds);
+        }
+        List<EduRecordDO> records = Db.list(query);
+        records.sort(Comparator.comparing(r -> r.getTs() == null ? 0L : r.getTs()));
+
+        List<Map<String, Object>> testRecords = new ArrayList<>();
+        Map<String, EduQuestionDO> questionCache = new HashMap<>();
+        for (EduRecordDO record : records) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("paperId", str(record.getPaperId()));
+            item.put("paperName", str(record.getPaperName()));
+            item.put("score", record.getScore());
+            item.put("total", record.getTotal());
+            item.put("accuracy", record.getAccuracy());
+            item.put("durationMinutes", record.getDuration());
+            item.put("ts", record.getTs());
+            List<Map<String, Object>> answers = new ArrayList<>();
+            for (Map<String, Object> raw : parseItems(record.getItems())) {
+                String qid = str(raw.get("qid"));
+                EduQuestionDO question = questionCache.computeIfAbsent(qid,
+                    id -> StrUtil.isBlank(id) ? null : Db.getById(id, EduQuestionDO.class));
+                Map<String, Object> answer = new LinkedHashMap<>();
+                answer.put("qid", qid);
+                answer.put("type", firstText(raw.get("type"), question == null ? null
+                    : question.getType()));
+                answer.put("point", firstText(raw.get("point"), question == null ? null
+                    : question.getPoint()));
+                answer.put("stem", question == null ? "" : str(question.getStem()));
+                answer.put("options", question == null ? List.of()
+                    : parseArray(question.getOptions()));
+                answer.put("correctAnswer", question == null ? "" : str(question.getAnswer()));
+                answer.put("studentAnswer", firstText(raw.get("studentAnswer"), raw.get("answer"),
+                    raw.get("response")));
+                answer.put("correct", raw.get("correct"));
+                answer.put("score", raw.get("score"));
+                answer.put("timeSeconds", raw.get("time"));
+                answers.add(answer);
+            }
+            item.put("answers", answers);
+            testRecords.add(item);
+        }
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("reportType", StrUtil.isBlank(reportType) ? "analysis" : reportType);
+        payload.put("paperScope", StrUtil.isBlank(paperScope)
+            ? (selectedPaperIds.isEmpty() ? "all" : "papers") : paperScope);
+        payload.put("paperIds", selectedPaperIds);
+        payload.put("paperCount", records.stream().map(EduRecordDO::getPaperId)
+            .filter(StrUtil::isNotBlank).distinct().count());
+        payload.put("testRecords", testRecords);
+
+        Map<String, Object> response = pythonClient.analyze(payload);
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("full", extractReportText(response));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("report", report);
+        return result;
+    }
+
+    /**
+     * AI 智能组卷：只读取学生个人题库，Python 只从中挑选，不凭空生成题目。
+     */
+    public Map<String, Object> generatePaper(String requirement, Map<String, Integer> counts,
+        String difficulty, List<String> points, Integer total, String name, String studentId) {
+        List<EduQuestionDO> candidates = StrUtil.isBlank(studentId) ? List.of()
+            : Db.lambdaQuery(EduQuestionDO.class).eq(EduQuestionDO::getClassId, studentId).list();
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("requirement", StrUtil.isBlank(requirement) ? "" : requirement);
+        payload.put("counts", counts == null ? Map.of() : counts);
+        payload.put("difficulty", StrUtil.isBlank(difficulty) ? "" : difficulty);
+        payload.put("points", points == null ? List.of() : points);
+        payload.put("total", total);
+        payload.put("questionBank", candidates.stream().map(this::questionSnapshot)
+            .collect(Collectors.toList()));
+
+        Map<String, Object> response = candidates.isEmpty() ? null
+            : pythonClient.generatePaper(payload);
+        Set<String> candidateIds = candidates.stream().map(EduQuestionDO::getId)
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+        List<String> selectedIds = extractIds(response, candidateIds);
+        Map<String, EduQuestionDO> byId = candidates.stream()
+            .collect(Collectors.toMap(EduQuestionDO::getId, q -> q, (a, b) -> a,
+                LinkedHashMap::new));
+        List<Map<String, Object>> questions = new ArrayList<>();
+        for (String id : selectedIds) {
+            EduQuestionDO q = byId.get(id);
+            if (q != null) {
+                questions.add(questionSnapshot(q));
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("questions", questions);
+        result.put("name", StrUtil.isNotBlank(name) ? name : "智能组卷");
+        result.put("msg", questions.isEmpty() ? "AI 组卷服务暂未返回可用题目，请到检索组卷手工选题"
+            : "");
+        return result;
+    }
+
+    /**
+     * AI 解析题目文本：只把文本和解析选项发给 Python。
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> parseQuestions(String text, String defaultPoint,
+        Boolean inferMeta) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("text", StrUtil.isBlank(text) ? "" : text);
+        payload.put("defaultPoint", StrUtil.isBlank(defaultPoint) ? "" : defaultPoint);
+        payload.put("inferMeta", !Boolean.FALSE.equals(inferMeta));
+
+        Map<String, Object> response = pythonClient.parseQuestions(payload);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("questions", response == null ? List.of()
+            : asList(response.get("questions")).stream().filter(Map.class::isInstance)
+                .collect(Collectors.toList()));
+        result.put("confidences",
+            response == null ? List.of() : asList(response.get("confidences")));
+        result.put("warnings", response == null ? List.of("AI 解析服务暂不可用")
+            : asList(response.get("warnings")));
+        result.put("rawText", response == null || StrUtil.isBlank(str(response.get("rawText")))
+            ? (text == null ? "" : text) : str(response.get("rawText")));
+        return result;
+    }
+
+    /**
+     * 资料 AI 上传：把待上传内容发给 Python 整理，Java 用整理结果更新资料并回显前端。
+     */
+    public Map<String, Object> parseMaterial(String content) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("content", StrUtil.isBlank(content) ? "" : content);
+
+        Map<String, Object> response = pythonClient.parseMaterial(payload);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("title", response == null ? "" : firstText(response.get("title"),
+            response.get("name")));
+        result.put("category", response == null ? "" : firstText(response.get("category"),
+            response.get("point")));
+        result.put("summary", response == null ? "" : firstText(response.get("summary"),
+            response.get("content"), response.get("desc")));
+        result.put("keyPoints",
+            response == null ? List.of() : toStringList(response.get("keyPoints")));
+        result.put("warnings", response == null ? List.of("AI 整理服务暂不可用，已保留原始内容")
+            : asList(response.get("warnings")));
+        result.put("rawText", StrUtil.isBlank(content) ? "" : content);
+        return result;
+    }
+
+    // ==================== 知识图谱（Java 构建架构 + Python 生成内容） ====================
+
+    /**
+     * 知识图谱：课程为中心、章节围绕课程、知识点围绕章节。
+     *
+     * <p>架构（nodes/edges）由 Java 从数据库构建；节点内容总结由 Python 大模型生成。
+     * Python 服务不可用时降级为只返回架构，contents 为空。</p>
+     */
+    public Map<String, Object> graph(List<String> scopes, String courseId) {
+        return graph(scopes, courseId, true);
+    }
+
+    /**
+     * generate=false 只返回 Java 构建的图谱架构；generate=true 才请求 Python 生成节点内容。
+     */
+    public Map<String, Object> graph(List<String> scopes, String courseId, boolean generate) {
+        List<EduCourseDO> courses = Db.list(EduCourseDO.class);
+        List<EduChapterDO> chapters = Db.list(EduChapterDO.class);
+        List<EduPointDO> points = Db.list(EduPointDO.class);
+        List<EduMaterialDO> mats = Db.list(EduMaterialDO.class);
+        List<EduQuestionDO> questions = Db.list(EduQuestionDO.class);
+        if (scopes != null && !scopes.isEmpty()) {
+            courses.removeIf(c -> !scopes.contains(c.getClassId()));
+            chapters.removeIf(c -> !scopes.contains(c.getClassId()));
+            points.removeIf(p -> !scopes.contains(p.getClassId()));
+            mats.removeIf(m -> !scopes.contains(m.getClassId()));
+            questions.removeIf(q -> !scopes.contains(q.getClassId()));
+        }
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        List<Map<String, Object>> edges = new ArrayList<>();
+        for (EduCourseDO c : courses) {
+            if (StrUtil.isNotBlank(courseId) && !courseId.equals(c.getId())) {
+                continue;
+            }
+            nodes.add(node(c.getId(), c.getName(), "course", null, 0));
+            for (EduChapterDO ch : chapters) {
+                if (!c.getId().equals(ch.getCourse()) && !c.getName().equals(ch.getCourse())) {
+                    continue;
+                }
+                nodes.add(node(ch.getId(), ch.getName(), "chapter", c.getId(), 0));
+                edge(edges, c.getId(), ch.getId());
+                for (EduPointDO p : points) {
+                    if (!ch.getId().equals(p.getChapter())
+                        && !ch.getName().equals(p.getChapter())) {
+                        continue;
+                    }
+                    long count = mats.stream().filter(m -> p.getId().equals(m.getCat())).count();
+                    nodes.add(node(p.getId(), p.getName(), "point", ch.getId(), (int) count));
+                    edge(edges, ch.getId(), p.getId());
+                }
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("nodes", nodes);
+        result.put("edges", edges);
+        result.put("contents", generate ? summarizeGraphContents(nodes, mats, questions)
+            : Map.of("summaries", Map.of()));
+        return result;
+    }
+
+    /**
+     * 打包纯业务数据发给 Python 做内容总结。
+     */
+    private Map<String, Object> summarizeGraphContents(List<Map<String, Object>> nodes,
+        List<EduMaterialDO> mats, List<EduQuestionDO> questions) {
+        List<Map<String, Object>> enrichedNodes = new ArrayList<>();
+        for (Map<String, Object> node : nodes) {
+            Map<String, Object> item = new LinkedHashMap<>(node);
+            String nodeId = str(node.get("id"));
+            String nodeName = str(node.get("name"));
+            item.put("materialNames", mats.stream()
+                .filter(m -> nodeId.equals(m.getCat()) || nodeName.equals(m.getCat()))
+                .map(EduMaterialDO::getName).collect(Collectors.toList()));
+            item.put("relatedQuestions", questions.stream()
+                .filter(q -> nodeId.equals(q.getPoint()) || nodeName.equals(q.getPoint()))
+                .map(q -> Map.of("stem", q.getStem() == null ? "" : q.getStem(),
+                    "answer", q.getAnswer() == null ? "" : q.getAnswer()))
+                .collect(Collectors.toList()));
+            enrichedNodes.add(item);
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("nodes", enrichedNodes);
+        Map<String, Object> response = pythonClient.summarizeGraph(payload);
+        if (response == null || response.isEmpty()) {
+            return Map.of("summaries", Map.of());
+        }
+        Object summaries = response.get("summaries");
+        Map<String, Object> contents = new LinkedHashMap<>();
+        contents.put("summaries", summaries == null ? Map.of() : summaries);
+        if (response.containsKey("overview")) {
+            contents.put("overview", response.get("overview"));
+        }
+        return contents;
+    }
+
+    private Map<String, Object> node(String id, String name, String type, String chapter,
+        int materials) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", id);
+        m.put("name", name);
+        m.put("type", type);
+        if (chapter != null) {
+            m.put("chapter", chapter);
+        }
+        m.put("materials", materials);
+        return m;
+    }
+
+    private void edge(List<Map<String, Object>> edges, String from, String to) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("from", from);
+        m.put("to", to);
+        m.put("type", "solid");
+        edges.add(m);
+    }
+
+    // ==================== 通用工具 ====================
+
+    private Map<String, Object> questionSnapshot(EduQuestionDO q) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", q.getId());
+        item.put("type", q.getType());
+        item.put("point", q.getPoint());
+        item.put("difficulty", q.getDifficulty());
+        item.put("score", q.getScore());
+        item.put("stem", q.getStem());
+        item.put("options", parseArray(q.getOptions()));
+        item.put("answer", q.getAnswer());
+        item.put("analysis", q.getAnalysis());
+        return item;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> parseItems(String items) {
+        if (StrUtil.isBlank(items)) {
+            return List.of();
+        }
+        try {
+            return (List<Map<String, Object>>) (List<?>) JSONUtil.parseArray(items)
+                .toList(Map.class);
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private List<Object> parseArray(String json) {
+        if (StrUtil.isBlank(json)) {
+            return List.of();
+        }
+        try {
+            return new ArrayList<>(JSONUtil.parseArray(json));
+        } catch (Exception e) {
+            return List.of(json);
+        }
+    }
+
+    private List<Object> asList(Object value) {
+        if (value == null) {
+            return List.of();
+        }
+        if (value instanceof List<?> list) {
+            return new ArrayList<>(list);
+        }
+        return List.of(value);
+    }
+
+    private List<String> toStringList(Object value) {
+        return asList(value).stream().map(this::str).filter(StrUtil::isNotBlank)
+            .collect(Collectors.toList());
+    }
+
+    private List<String> extractIds(Object response, Set<String> candidateIds) {
+        List<String> ids = new ArrayList<>();
+        if (response == null) {
+            return ids;
+        }
+        collectIds(response, ids);
+        List<String> valid = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (Object id : ids) {
+            String value = str(id);
+            if (candidateIds.contains(value) && seen.add(value)) {
+                valid.add(value);
+            }
+        }
+        return valid;
+    }
+
+    private void collectIds(Object value, List<String> ids) {
+        if (value instanceof Map<?, ?> map) {
+            Object id = map.get("id");
+            if (id == null) {
+                id = map.get("qid");
+            }
+            if (id != null) {
+                ids.add(str(id));
+            }
+            for (String key : List.of("questionIds", "ids", "selectedIds", "questions")) {
+                if (map.get(key) != null) {
+                    collectIds(map.get(key), ids);
+                }
+            }
+            return;
+        }
+        if (value instanceof Iterable<?> iterable) {
+            for (Object item : iterable) {
+                collectIds(item, ids);
+            }
+            return;
+        }
+        if (value != null) {
+            ids.add(str(value));
+        }
+    }
+
+    private String extractReportText(Object response) {
+        if (response == null) {
+            return "";
+        }
+        if (response instanceof Map<?, ?> map) {
+            Object report = map.get("report");
+            if (report instanceof Map<?, ?> reportMap) {
+                String text = firstText(reportMap.get("full"), reportMap.get("text"),
+                    reportMap.get("content"), reportMap.get("analysis"));
+                if (StrUtil.isNotBlank(text)) {
+                    return text;
+                }
+            }
+            return firstText(map.get("full"), map.get("text"), map.get("content"),
+                map.get("analysis"), report);
+        }
+        return str(response);
+    }
+
+    private String firstText(Object... values) {
+        for (Object value : values) {
+            String text = str(value);
+            if (StrUtil.isNotBlank(text)) {
+                return text;
+            }
+        }
+        return "";
+    }
+
+    private String str(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+}

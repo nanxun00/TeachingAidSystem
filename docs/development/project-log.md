@@ -1,6 +1,6 @@
 # 开发日志
 
-> 状态：持续维护 ｜ 更新：2026-12-02 ｜ 对象：各团队开发者与项目维护者
+> 状态：持续维护 ｜ 更新：2026-12-14 ｜ 对象：各团队开发者与项目维护者
 
 本日志按日期记录各轮工程变更、实际执行的验证和当时待解决的问题，供团队交接时追溯。当前启动方法见 [Python README](../../python-service/README.md)，后续阶段安排见 [Python 服务路线图](../architecture/python-delivery-roadmap.md)。
 
@@ -73,3 +73,37 @@ Java 对接说明中的五组请求与首选响应均通过 Python 模型校验�
 ## 2026-12-02 — Markdown 文档治理
 
 建立[项目文档索引](../README.md)，将共享 Markdown 按工程类别迁到根 `docs/`，保留根目录与 Python 服务两层指令。系统 HTTP、五路离线契约和待确认提案沿用各自适用范围，历史草案单独归档。锁定环境全量测试 84 项通过，迁移映射、冲突和待确认项见[文档盘点](documentation-audit.md)。
+
+## 2026-12-08 — Python 服务本地镜像
+
+新增 Python 多阶段镜像和构建上下文过滤。锁定安装、非 root 启动、Docker 健康检查、系统 HTTP 及容器停机清理均已在本地验证。宿主回归 84 项通过。[运行方式](../../python-service/README.md#docker-本地运行) · [实测记录](python-evaluation.md)
+
+## 2026-12-08 — Python 镜像发布工作流
+
+为 Python 镜像添加独立的 GitHub Actions 构建与 GHCR 发布流程。YAML、Buildx 构建和容器 HTTP 检查通过，Python 回归 288 项通过。GHCR 发布待 `main` 实际运行验证。[发布方式](../../python-service/README.md#ghcr-镜像) · [实测记录](python-evaluation.md)
+
+## 2026-12-09 — Python 服务自动部署
+
+把 `main` 的 pytest、GHCR 镜像发布、Runner 归档传输和服务器 Compose 更新串联起来。服务器沿用现有 Python Compose 服务，并保留上一验证版本供自动回滚。生产启用前由管理员核对 SSH 主机公钥、`hit` 的非交互授权及现有 Compose 配置。[部署手册](python-deployment.md) · [本地验证](python-evaluation.md)
+
+## 2026-12-14 — Java Maven 构建与 CI
+
+补齐 Maven 3.9.16 Wrapper，接入系统模块源码、资源和测试目录，固定 JDK 17 兼容的 Checkstyle 版本及 Java 文件的 CRLF 换行检查。新增 Java CI 工作流，执行 Maven `clean verify` 并收集测试、覆盖率和打包文件。
+
+本地 `clean test` 与 `clean verify` 的九个模块全部成功，37 项测试通过。系统模块覆盖率达标，已检查默认 thin-jar 与系统资源。Linux 与 Windows Wrapper 均已启动，GitHub Actions 首次运行待验收。[Java 构建与持续集成](java-ci.md)
+
+## 2026-12-14 — Java CD 前置治理
+
+基于 b8b2325，增加 [Java 探针与生产模板](java-cd-foundation.md)、Thin JAR 映射去重保护及[迁移审计](java-migration-audit.md)。prod 默认关闭 Liquibase。MySQL 8.4.13 空库在 edu-table-017 失败，历史 SQL 保持原样。隔离回环进程分别停 MySQL 和 Redis 7.4.12，存活 200、就绪 503，恢复后均 200。未做 Docker 或生产验证。
+
+Java 完整 verify 通过 9 模块、40 项测试。生产模板检查通过。本阶段还对 Java 环境校验脚本和 Python 部署相关脚本执行了 ShellCheck 和 Bash 语法检查，均通过。
+
+## 2026-12-14 — Python 镜像触发隔离与部署候选检查
+
+在 #13 合并后的 c6a3bf5 上拆分 [Python 发布与部署](python-deployment.md) 改动。镜像发布按路径触发，构建前、部署准备前和传输后检查 main 历史。签名包增加 allowed-versions，服务器在锁内拒绝覆盖更新或分叉版本。合入前需协调服务器脚本切换，新旧协议不能混用。
+
+本地 333 项 Python 测试、部署签名与传输测试、候选版本测试和 Bash 语法检查通过。用临时密钥和模拟包验证了新旧校验代码交叉拒绝、清单篡改拒绝与非祖先版本拒绝。actionlint 1.7.12 与基线一样，仅报告两处已有的 queue 字段。未连接生产服务器或执行真实部署。
+
+## 2026-12-14 — Java 本地 Docker 验收
+
+新增[Java 镜像、Compose 和验收记录](java-docker.md)。JDK 17 和 Wrapper 完整构建，40 项测试通过。非 root Thin JAR 容器完成启动、重启、停止、卷持久化及 MySQL、Redis 分别断连与恢复验证。仅使用临时空视图，未迁移或部署。OpenAPI 返回业务错误，真实上传和定时任务副作用需复核。
