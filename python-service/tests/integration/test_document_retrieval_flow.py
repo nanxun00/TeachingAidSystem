@@ -8,11 +8,11 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.contracts.identity import VerifiedUserContext
 from app.contracts.resources import (
-    DocumentChunk,
     ObjectRef,
     ParsedDocument,
     ResourceRef,
 )
+from app.modules.knowledge_engine.schemas import DocumentChunk
 from app.modules.knowledge_engine.document.access import DocumentAccessPolicy
 from app.modules.knowledge_engine.document.parser import ParserRegistry
 from app.modules.knowledge_engine.document.service import (

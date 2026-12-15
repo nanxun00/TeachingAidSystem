@@ -10,11 +10,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from app.contracts.resources import (
-    DocumentChunk,
-    DocumentChunkSet,
     ParsedDocument,
     ResourceRef,
     SourceLocator,
+)
+from app.modules.knowledge_engine.schemas import (
+    DocumentChunk,
+    DocumentChunkSet,
 )
 from app.modules.knowledge_engine.document.errors import (
     DocumentProcessingError,

@@ -9,16 +9,19 @@ import time
 from uuid import uuid4
 
 from app.contracts.identity import VerifiedUserContext
-from app.contracts.resources import (
-    RetrievalEvidence,
-    RetrievalResult,
-)
+from app.contracts.resources import RetrievalResult as PublicRetrievalResult
 from app.core.exceptions import (
     AuthorizationError,
     ConflictError,
     DependencyUnavailableError,
     ModelUnavailableError,
     ValidationError,
+)
+from app.modules.knowledge_engine.schemas import (
+    DetailedRetrievalResult,
+    RetrievalChannelHit,
+    RetrievalEvidence,
+    RetrievalFilters,
 )
 from app.modules.knowledge_engine.retrieval.access import (
     RetrievalAccessPolicy,
@@ -90,13 +93,36 @@ class RetrievalApplicationService:
         top_k: int | None = None,
         resource_ids: list[str] | None = None,
         filters: dict[str, object] | None = None,
-    ) -> RetrievalResult:
+    ) -> PublicRetrievalResult:
+        """Return the unchanged public RetrievalResult DTO."""
+
+        if filters:
+            raise ValidationError("retrieval does not support these filters")
+        detailed = await self.search_detailed(
+            query,
+            course_id=course_id,
+            principal=principal,
+            top_k=top_k,
+            resource_ids=resource_ids,
+        )
+        return detailed.to_public_result()
+
+    async def search_detailed(
+        self,
+        query: str,
+        *,
+        course_id: str,
+        principal: VerifiedUserContext,
+        top_k: int | None = None,
+        resource_ids: list[str] | None = None,
+        filters: RetrievalFilters | None = None,
+    ) -> DetailedRetrievalResult:
+        """Return A-owned evidence with channel, version and source details."""
+
         if not query.strip():
             raise ValidationError("query must be non-empty")
         if not course_id.strip():
             raise ValidationError("course_id must be non-empty")
-        if filters:
-            raise ValidationError("retrieval does not support these filters")
         try:
             resolved_top_k = self._config.resolve_top_k(top_k)
         except ValueError as exc:
@@ -182,6 +208,10 @@ class RetrievalApplicationService:
                     for candidate in all_candidates
                 ),
             )
+            if filters is not None:
+                authorized = tuple(
+                    chunk for chunk in authorized if filters.allows(chunk)
+                )
             authorized_ids = {
                 chunk.chunk_id
                 for chunk in authorized
@@ -317,11 +347,25 @@ class RetrievalApplicationService:
                 rerank_score=rerank_scores.get(item.chunk.chunk_id),
                 rank=rank,
                 retrieval_trace_id=trace_id,
+                chunk_set_id=item.chunk.chunk_set_id,
+                section_path=item.chunk.section_path,
+                channel_hits=[
+                    RetrievalChannelHit(
+                        channel=channel,
+                        score=item.channel_scores.get(channel),
+                        rank=channel_rank,
+                    )
+                    for channel, channel_rank in (
+                        ("bm25", item.channel_ranks.get("bm25")),
+                        ("dense", item.channel_ranks.get("dense")),
+                    )
+                    if channel_rank is not None
+                ],
             )
             for rank, item in enumerate(ranked, start=1)
         ]
         elapsed_ms = max(0.0, (self._clock() - started) * 1000)
-        result = RetrievalResult(
+        result = DetailedRetrievalResult(
             query=query,
             course_id=course_id,
             evidences=evidences,

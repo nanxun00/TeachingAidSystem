@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from math import sqrt
 
-from app.contracts.resources import DocumentChunk
 from app.core.exceptions import ConflictError, ModelUnavailableError
+from app.modules.knowledge_engine.schemas import DocumentChunk
 from app.modules.knowledge_engine.retrieval.embeddings import EmbeddingGateway
 from app.modules.knowledge_engine.retrieval.index import (
     RetrievalIndexDescriptor,

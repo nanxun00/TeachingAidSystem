@@ -29,9 +29,10 @@
 | 激活后课程发布 | 验证、激活、目录提交串联；目录提交失败时回滚旧 Active | `tests/test_retrieval_activation.py` | 通过 |
 | 索引目录恢复接口 | 仅保存索引元数据，通过公共 Chunk Set Loader 重建；不保存 Chunk 正文 | `tests/test_retrieval_catalog_store.py` | 通过 |
 | 真实集成链路 | Document Service + SQLite 完成解析→切分→索引→激活→检索；新版本隔离旧证据 | `tests/integration/test_document_retrieval_flow.py` | 通过 |
-| 证据来源基础字段 | 资源、版本、Chunk、课程、章节、SourceReference、来源定位、最终排名和分数 | `tests/test_retrieval_service.py`、契约测试 | 通过 |
-| 逐通道命中 | 内部保留 BM25/Dense 排名和分数；公共字段待负责人审核 | `tests/test_retrieval_hybrid.py`、契约提案 | 待确认 |
-| Chunk Set/章节路径额外字段 | 当前无独立 Evidence 字段，需确定是否由 SourceReference 满足 | 契约提案 | 待确认 |
+| 公共证据契约 | `search` 返回与 `main` 一致的 `RetrievalResult/RetrievalEvidence`，不增加字段 | `tests/test_retrieval_service.py`、`tests/contract/test_platform_contracts.py` | 通过 |
+| A 明细证据与来源 | `search_detailed` 返回课程、章节、Chunk Set、来源引用、章节路径、排名与分数 | `tests/test_retrieval_service.py`、`tests/test_source_reference_contract.py` | 通过 |
+| 逐通道命中 | `search_detailed` 返回 BM25/Dense 原始排名和分数 | `tests/test_retrieval_hybrid.py` | 通过 |
+| 类型化过滤 | `search_detailed` 支持类型化 `RetrievalFilters`，在授权过滤后应用 | `tests/test_retrieval_service.py` | 通过 |
 | 固定评测集 | 50 条课程问题及 Chunk 标注 | `tests/fixtures/retrieval/evaluation_questions.json` | 通过 |
 | 质量与延迟报告 | Recall、MRR、来源正确率、p50/p95 | `tests/evaluation/test_retrieval_evaluation.py` | 通过 |
 | BM25/Hybrid/Rerank 对照 | 同一 50 条数据集比较三种策略 | [评测报告](retrieval-evaluation-report.md) | 通过；合成数据 |
@@ -61,7 +62,7 @@ p50_ms=1.1871 p95_ms=1.3984 failures=0
 
 ## 未完成
 
-- `RetrievalEvidence` 的 `channelHits`、`chunkSetId`、`sectionPath` 均未获准修改公共 Schema，待负责人审核。
+- 公共 `RetrievalEvidence` 保持不变；`channelHits`、`chunkSetId`、`sectionPath` 属于 A 模块扩展 Evidence，通过 `search_detailed` 返回。
 - 正式 Embedding、Reranker Provider 和维度由 Python 技术负责人确认。
 - Milvus 版本、部署参数、集合命名和资源规格待确认。
 - 课程级文档发现和生命周期事件同步仍需 Document 公共接口授权。

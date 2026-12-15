@@ -29,8 +29,6 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.contracts.common import Page
 from app.contracts.resources import (
-    DocumentChunk,
-    DocumentChunkSet,
     ObjectRef,
     ParsedDocument,
     ResourceVersion,
@@ -46,6 +44,10 @@ from app.modules.knowledge_engine.document.processor import (
 )
 from app.modules.knowledge_engine.document.repository import (
     ResourceLifecycleStatus,
+)
+from app.modules.knowledge_engine.schemas import (
+    DocumentChunk,
+    DocumentChunkSet,
 )
 
 

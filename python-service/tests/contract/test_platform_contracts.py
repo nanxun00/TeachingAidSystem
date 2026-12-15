@@ -59,27 +59,13 @@ def test_resource_document_and_evidence_preserve_version_and_locator() -> None:
     assert ParsedDocument.model_validate_json(doc.model_dump_json()) == doc
     assert ResourceRef.model_validate_json(ref.model_dump_json()) == ref
     chunk = DocumentChunk(
-        chunk_id="ch", content="test",
-        source_locator=SourceLocator(
-            slide_start=2,
-            slide_end=3,
-            bounding_box=[0.1, 0.2, 0.3, 0.4],
-        ),
+        chunk_id="ch", content="test", source_locator=SourceLocator(slide_start=2, slide_end=3),
         resource_id=doc.resource_id, resource_version=doc.resource_version, document_id=doc.document_id,
         course_id=doc.course_id, chunk_index=0, content_hash="digest", created_at=doc.created_at,
-        chunk_set_id="chunkset", chunk_config_hash="config", chunker_name="split",
-        chunker_version="1",
+        chunker_name="split", chunker_version="1",
     )
     # 模拟检索从解析块生成证据，逐项比对内容、资源版本与位置，防止引用指向另一版原文。
-    shared = {
-        "chunk_id",
-        "content",
-        "resource_id",
-        "resource_version",
-        "course_id",
-        "chapter_id",
-        "source_locator",
-    }
+    shared = {"chunk_id", "content", "resource_id", "resource_version", "source_locator"}
     evidence = RetrievalEvidence(
         **chunk.model_dump(include=shared), evidence_id="ev", retrieval_trace_id="trace", rank=1,
     )
@@ -91,7 +77,6 @@ def test_resource_document_and_evidence_preserve_version_and_locator() -> None:
     )
     assert RetrievalResult.model_validate_json(result.model_dump_json()) == result
     assert DocumentChunk.model_validate_json(chunk.model_dump_json()) == chunk
-    assert chunk.source_locator.bounding_box == [0.1, 0.2, 0.3, 0.4]
     with pytest.raises(ValidationError):
         SourceLocator.model_validate({"pageStart": 5, "pageEnd": 1})
     with pytest.raises(ValidationError):

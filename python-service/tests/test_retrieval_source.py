@@ -8,10 +8,12 @@ import pytest
 from app.contracts.common import Page
 from app.contracts.identity import VerifiedUserContext
 from app.contracts.resources import (
-    DocumentChunk,
-    DocumentChunkSet,
     ParsedDocument,
     SourceLocator,
+)
+from app.modules.knowledge_engine.schemas import (
+    DocumentChunk,
+    DocumentChunkSet,
 )
 from app.core.exceptions import ConflictError, ResourceNotFoundError
 from app.modules.knowledge_engine.retrieval.source import (
@@ -144,7 +146,7 @@ class FakeDocumentService:
         self.chunk_set_reads += 1
         return list(self.chunk_sets)
 
-    async def list_chunks(
+    async def list_chunk_details(
         self,
         document_id: str,
         *,

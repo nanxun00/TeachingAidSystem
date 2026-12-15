@@ -45,7 +45,7 @@ reader = MockResourceContentReader.from_resources(
 - 解析 UTF-8 TXT/Markdown；PDF、Word、PPT 和图片通过 MinerU 云端 API。
 - 保留 Markdown/DOCX 标题层级，DOCX/PPTX 表格，PPTX 演讲备注和组合形状文本。
 - 生成带资源、版本、课程、章节、页码或幻灯片和 source locator 的 `DocumentChunk`。
-- `DocumentChunk` 与 `RetrievalEvidence` 输出标准 `SourceReference`，包含资源、版本、课程/章节和原文位置；新增公共模型待负责人审核。
+- 公共 `DocumentChunk` 保持 `main` 既有结构不变；A 内部的 `knowledge_engine.schemas.DocumentChunk` 额外携带 Chunk Set 版本和 `SourceReference`。
 - 多版本 Chunk Set 并存；切分配置变化只生成新的 Set/Chunk ID，不改变文档 ID。所有新 Set 先保持 `READY`，首个 Set 也不自动 Active。
 - 区分算法版本 `chunkerVersion` 与配置指纹 `chunkConfigHash`；内存仓储支持单 Active、显式激活和回滚。
 - SQLAlchemy async Repository 持久化 Document、Raw Artifact、清洗报告、Chunk Set 和 Chunk；Alembic 已在 SQLite 和真实 PostgreSQL 完成升级/降级与漂移检查。
@@ -75,7 +75,7 @@ reader = MockResourceContentReader.from_resources(
 
 ## Retrieval 最小闭环
 
-- `DocumentServiceChunkSource` 只通过 Document 公共 Service 的 `get_document`、`list_chunk_sets` 和 `list_chunks` 读取当前 Active Chunk Set 或指定待激活 Chunk Set；分页前后校验版本未切换，并拒绝混合或重复 Chunk。
+- `DocumentServiceChunkSource` 只通过 A 模块 Service 的 `get_document`、`list_chunk_sets` 和 `list_chunk_details` 读取当前 Active Chunk Set 或指定待激活 Chunk Set；分页前后校验版本未切换，并拒绝混合或重复 Chunk。
 - BM25 保持独立召回通道，中文使用字符 unigram/bigram，英文和数字按连续词元处理。
 - `ModelGatewayEmbeddingGateway` 适配平台模型网关；`FakeEmbeddingGateway` 使用确定性 feature hashing，仅用于本地测试和固定评测。
 - `InMemoryVectorIndex` 提供稠密 build/update/rebuild/delete/validate/search。索引描述绑定 `chunkSetId`、`chunkConfigHash`、索引版本、Embedding 模型版本、向量维度和 Chunk 数量。
@@ -83,7 +83,7 @@ reader = MockResourceContentReader.from_resources(
 - `RetrievalConfig` 还配置最大候选倍数和扩展倍数；授权过滤后候选不足时逐级扩大召回，并记录扩展或耗尽告警。
 - `RetrievalProfileRegistry` 支持调用方注入命名业务配置；不预设未经确认的生产 Top-K 默认值，见 [Top-K 配置档案](retrieval-profiles.md)。
 - `RetrievalDiagnostics` 通过可选回调记录候选数、扩展次数、通道候选数、Rerank 状态和耗时，不修改公共结果，见 [内部诊断](retrieval-diagnostics.md)。
-- `RetrievalApplicationService.search` 分别执行 BM25 与稠密召回，在授权和资源过滤后使用 RRF 融合。RRF 只融合通道排名，不承担 Rerank 语义。
+- `RetrievalApplicationService.search` 保持公共 `RetrievalResult` 不变；`search_detailed` 额外返回 `channelHits`、Chunk Set 版本、章节路径和 `SourceReference`，并支持类型化 `RetrievalFilters`。两条路径都分别执行 BM25 与稠密召回，在授权和资源过滤后使用 RRF 融合。RRF 只融合通道排名，不承担 Rerank 语义。
 - `CourseIndexCatalog` 为同一课程中的多个 Chunk Set 分别维护 BM25/向量索引；课程搜索先在各 Set 内融合本地排名，再进入 BM25/Dense 外层 RRF。
 - 同一 `chunkSetId` 只允许相同内容幂等重建；不同内容必须使用新 Chunk Set，避免并发覆盖和版本串用。
 - Rerank 是独立可选阶段；启用但 Reranker 缺失或不可用时返回 `RERANK_UNAVAILABLE` 警告并回退 RRF 结果。
@@ -97,7 +97,7 @@ reader = MockResourceContentReader.from_resources(
 - 同一固定数据集已支持 BM25、Hybrid、Hybrid+Rerank 对照，详见 [Retrieval 评测报告](retrieval-evaluation-report.md)。
 - 评测集字段、相关性判定、双人标注流程、指标定义和失败案例格式见 [评测集与人工标注规范](retrieval-evaluation-annotation-guide.md)。
 - `RerankCostTracker` 记录调用次数、候选数量、输入字符和可注入的估算成本；正式 Provider 接入后替换成本单价。
-- 公共 `RetrievalEvidence` 已包含课程、章节和 SourceReference；`channelHits`、`chunkSetId`、`sectionPath` 是否额外公开仍待负责人审核，见 [Retrieval 公共契约变更提案](retrieval-contract-change-proposal.md)。
+- 公共 `RetrievalEvidence` 不新增字段；A 模块自己的 `knowledge_engine.schemas.RetrievalEvidence` 在公共模型之上携带课程、章节、`SourceReference`、`channelHits`、`chunkSetId` 和 `sectionPath`。实现说明见 [Retrieval 模块契约说明](retrieval-contract-change-proposal.md)。
 - 检索能力与缺口汇总见 [Retrieval 验收矩阵](retrieval-acceptance-matrix.md)，Fake Client 契约与正式适配边界见 [Milvus 适配器设计](milvus-adapter-design.md)。
 - 多 Chunk Set 课程索引的边界、更新和删除语义见 [课程级索引目录](retrieval-course-catalog.md)。
 - 资源失效处理和回滚恢复边界见 [Retrieval 索引生命周期](retrieval-lifecycle.md)。
@@ -110,9 +110,10 @@ reader = MockResourceContentReader.from_resources(
 uv run --locked python docs/features/document-retrieval/example_retrieval.py
 ```
 
-示例使用合成课程数据、Document 公共读取替身、Fake Embedding 和内存索引，
-完成课程索引构建与混合检索，并输出标准 `DocumentChunk`、`SourceReference`、
-`RetrievalEvidence` 中的资源、版本、章节、页码和检索策略信息。示例不调用外部模型、
+示例使用合成课程数据、Document 读取替身、Fake Embedding 和内存索引，
+通过 A 的 `list_chunk_details` 与 `search_detailed` 完成课程索引构建与混合检索，
+并输出 A 模块扩展 `DocumentChunk`、`SourceReference` 和 `RetrievalEvidence` 中的
+资源、版本、章节、页码、通道命中和检索策略信息。示例不调用外部模型、
 Java、MinIO 或 Milvus。
 
 当前合成评测环境使用内存 BM25、确定性 Fake Embedding 和 128 维向量，只证明实现闭环与可重复性，不代表生产模型或 Milvus 的质量承诺：
@@ -189,11 +190,11 @@ PDF 和图片使用可配置解析档位；Word、PowerPoint 等 Office 文件�
 - 真实脱敏样例的固定回归夹具尚未加入 Git；当前验收依赖本地文件。
 - 已加入完全合成的固定 PDF、PNG、损坏 PDF 和 MinerU JSON 夹具；它们不替代真实脱敏文件验收。
 - 云端 `page_range` 在测试中返回 `page_range_invalid`，暂不依赖该能力。
-- Document 不负责 Embedding、索引构建或索引验证。Retrieval 已有内存 BM25、稠密召回、RRF、可选 Rerank、验证后激活闭环及 Milvus Fake Client 契约；正式 Embedding/Reranker、真实 Milvus 和公共证据契约仍待联调或确认。
-- 公共 `RetrievalEvidence` 已返回资源、版本、Chunk、课程、章节、来源定位、最终分数、最终排名、trace 以及 `bm25`/`dense` 通道命中；`chunkSetId` 和 `sectionPath` 尚未作为额外 Evidence 字段公开，需按任务书解释和负责人确认。
+- Document 不负责 Embedding、索引构建或索引验证。Retrieval 已有内存 BM25、稠密召回、RRF、可选 Rerank、验证后激活闭环及 Milvus Fake Client 契约；正式 Embedding/Reranker 和真实 Milvus 仍待联调。
+- 公共 `RetrievalEvidence` 保持 `main` 原结构；A 模块扩展 Evidence 已返回资源、版本、Chunk、课程、章节、来源定位、最终分数、最终排名、trace、`bm25`/`dense` 通道命中、`chunkSetId` 和 `sectionPath`。
 - Document 公共 Service 可按指定 Chunk Set 分页读取 Chunk，但尚无按课程发现文档的方法；调用方仍需先通过已批准入口定位文档和 Chunk Set。
 - 课程级目录已支持接收多个版本一致的 Chunk Set 快照并聚合召回，但自动发现课程下文档及生命周期事件同步仍未实现。
-- Chunk Set 公开 Service 已支持查询、激活和回滚，但 HTTP 管理接口仍等待 Java 权限和路由契约确认。
+- A 模块 Chunk Set Service 已支持查询、激活和回滚，但 HTTP 管理接口仍等待 Java 权限和路由契约确认。
 - Document 状态/SSE 路由是 opt-in 本地适配；正式 Java 认证、Taskiq/RabbitMQ 投递和回调仍未接通。
 - SQL 仓储已通过 SQLite 文件库和迁移往返测试；2026-12-08 已临时加载本地 `TEST_DATABASE_URL` 完成真实 PostgreSQL 8 项集成测试，其他环境仍需显式提供该变量。
 - 资源版本生命周期状态已持久化，但 Java 生命周期通知、撤权同步和对账仍未实现。

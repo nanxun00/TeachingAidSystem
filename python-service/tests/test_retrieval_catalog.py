@@ -7,10 +7,12 @@ import pytest
 
 from app.contracts.identity import VerifiedUserContext
 from app.contracts.resources import (
-    DocumentChunk,
-    DocumentChunkSet,
     ParsedDocument,
     SourceLocator,
+)
+from app.modules.knowledge_engine.schemas import (
+    DocumentChunk,
+    DocumentChunkSet,
 )
 from app.core.exceptions import ConflictError, ModelUnavailableError
 from app.modules.knowledge_engine.retrieval.catalog import (

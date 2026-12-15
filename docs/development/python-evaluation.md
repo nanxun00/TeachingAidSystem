@@ -383,3 +383,15 @@ GitHub Actions 发布尚未执行。包级写权限、GitHub Actions 缓存与�
 | 回环集成 | 隔离容器中通过真实 SSH、SCP/SFTP、现有服务器脚本的验签与哈希校验以及 `sudo -n` 参数规则。错误验签公钥和不匹配的 SSH 主机密钥均被拒绝。镜像导入、Compose 和 HTTP 探活使用替身 |
 | Python 测试 | `uv run --locked pytest -q` 通过，299 项 |
 | 静态检查 | `bash -n` 和 ShellCheck 通过。actionlint 1.7.12 仅定向忽略已有的 `concurrency.queue` 解析差异，其余检查通过 |
+
+## 2026-12-15 · A 模块契约内部化回归
+
+公共模型恢复为 `main` 原样，A 扩展字段迁入
+`app/modules/knowledge_engine/schemas.py`，通过 A 模块的
+`list_chunk_details` 和 `search_detailed` 提供。
+
+| 验证 | 结果 |
+|---|---|
+| `uv run --locked pytest -q` | 611 passed，8 skipped，16.31 秒 |
+| A 模块定向测试 | 覆盖公共查询不泄露扩展字段、明细接口、通道命中、类型化过滤及 JSON 往返 |
+| B/C/D 测试 | 未修改 B/C/D 代码与测试，原契约测试全部通过 |

@@ -429,3 +429,22 @@ Document 仍未完成 PDF、进一步重复内容/页眉页脚清洗、旧格式
 - 新增 `python-service/tests/contract/test_question_grading_contracts.py`：10 项契约测试，覆盖 A 的证据被原样消费、B 的字段与状态映射、C 输出 camelCase 序列化、样例文件可回读。
 - 测试：全量 `uv run --locked pytest -q` 为 306 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
 - 对齐中发现的两处差异（详见 CONTRACTS.md §2.2 与 §8，均未擅自修改公共契约）：① B 用 `knowledgePointId`/`sectionPath`，C 用 `kpId`/`chapterPath`；② B 的状态枚举为 `PENDING_CONFIRMATION`/`CONFIRMED`/`MERGED`/`DISABLED`，C 为 `CANDIDATE`/`PENDING_CONFIRM`/`CONFIRMED`/`DEPRECATED`。C 侧先在契约测试里固定映射规则，等负责人拍板后再决定是否统一字段名。
+
+## 2026-12-15 · A 模块契约内部化
+
+按负责人要求保持公共契约不变，将 A 的扩展数据迁入
+`app/modules/knowledge_engine/schemas.py`：
+
+- `app/contracts/resources.py`、`docs/contracts/python-data.md`、
+  `docs/contracts/python-services.md` 和公共契约测试恢复为 `main` 原样。
+- A 模块拥有 `SourceReference`、`DocumentChunkSet`、扩展
+  `DocumentChunk`、扩展 `RetrievalEvidence`、`DetailedRetrievalResult`、
+  `RetrievalChannelHit` 和 `RetrievalFilters`。
+- `DocumentApplicationService.list_chunks` 继续返回公共 `DocumentChunk`；
+  新增 `list_chunk_details` 返回 A 扩展 Chunk。
+- `RetrievalApplicationService.search` 继续返回公共 `RetrievalResult`；
+  新增 `search_detailed` 返回通道命中、Chunk 版本和来源扩展，并支持类型化过滤。
+- B/C/D 原代码、测试和 fixture 未修改。
+
+全量验证为 `611 passed, 8 skipped`；跳过项为未提供 PostgreSQL
+`TEST_DATABASE_URL` 的集成测试。

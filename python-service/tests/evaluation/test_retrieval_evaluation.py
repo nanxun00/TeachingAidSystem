@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 
 from app.contracts.identity import VerifiedUserContext
-from app.contracts.resources import DocumentChunk, SourceLocator
+from app.contracts.resources import SourceLocator
+from app.modules.knowledge_engine.schemas import DocumentChunk
 from app.modules.knowledge_engine.retrieval.config import RetrievalConfig
 from app.modules.knowledge_engine.retrieval.embeddings import (
     FakeEmbeddingGateway,

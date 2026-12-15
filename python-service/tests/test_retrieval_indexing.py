@@ -6,7 +6,8 @@ from math import isclose, sqrt
 
 import pytest
 
-from app.contracts.resources import DocumentChunk, SourceLocator
+from app.contracts.resources import SourceLocator
+from app.modules.knowledge_engine.schemas import DocumentChunk
 from app.core.exceptions import ConflictError
 from app.modules.knowledge_engine.retrieval.embeddings import (
     FakeEmbeddingGateway,

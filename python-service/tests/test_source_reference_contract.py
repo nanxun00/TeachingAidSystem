@@ -6,15 +6,17 @@ import pytest
 from pydantic import ValidationError
 
 from app.contracts.resources import (
-    DocumentChunk,
     ObjectRef,
     ResourceRef,
-    RetrievalEvidence,
     SourceLocator,
-    SourceReference,
 )
 from app.modules.knowledge_engine.document.processor import (
     process_text_resource,
+)
+from app.modules.knowledge_engine.schemas import (
+    DocumentChunk,
+    RetrievalEvidence,
+    SourceReference,
 )
 
 
@@ -82,6 +84,7 @@ def test_retrieval_evidence_exposes_source_reference() -> None:
         rerank_score=None,
         rank=1,
         retrieval_trace_id="trace-1",
+        chunk_set_id="chunkset-source",
     )
 
     assert evidence.source_reference.resource_id == "resource-source"
@@ -90,6 +93,10 @@ def test_retrieval_evidence_exposes_source_reference() -> None:
     assert retrieval_payload(evidence)["sourceReference"][
         "resourceVersion"
     ] == "03"
+    validated = RetrievalEvidence.model_validate(
+        retrieval_payload(evidence)
+    )
+    assert validated == evidence
 
 
 def test_inconsistent_source_reference_is_rejected() -> None:

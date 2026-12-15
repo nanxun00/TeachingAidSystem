@@ -11,8 +11,7 @@ from uuid import uuid4
 from app.contracts.common import ErrorCode, Page, PublicError
 from app.contracts.identity import VerifiedUserContext
 from app.contracts.resources import (
-    DocumentChunk,
-    DocumentChunkSet,
+    DocumentChunk as PublicDocumentChunk,
     ParsedDocument,
     ResourceRef,
 )
@@ -48,6 +47,10 @@ from app.modules.knowledge_engine.document.source import ResourceContentReader
 from app.modules.knowledge_engine.document.task import (
     DocumentTaskPrincipalResolver,
     DocumentTaskStore,
+)
+from app.modules.knowledge_engine.schemas import (
+    DocumentChunk,
+    DocumentChunkSet,
 )
 
 type Clock = Callable[[], datetime]
@@ -466,7 +469,35 @@ class DocumentApplicationService:
         page_size: int,
         chunk_set_id: str | None = None,
         principal: VerifiedUserContext,
+    ) -> Page[PublicDocumentChunk]:
+        """Return the unchanged cross-module DocumentChunk DTO."""
+
+        detailed = await self.list_chunk_details(
+            document_id,
+            page=page,
+            page_size=page_size,
+            chunk_set_id=chunk_set_id,
+            principal=principal,
+        )
+        return Page[PublicDocumentChunk](
+            items=[chunk.to_public() for chunk in detailed.items],
+            page=detailed.page,
+            page_size=detailed.page_size,
+            total=detailed.total,
+            has_next=detailed.has_next,
+        )
+
+    async def list_chunk_details(
+        self,
+        document_id: str,
+        *,
+        page: int,
+        page_size: int,
+        chunk_set_id: str | None = None,
+        principal: VerifiedUserContext,
     ) -> Page[DocumentChunk]:
+        """Return A-owned chunks with Chunk Set version and source data."""
+
         if page < 1 or page_size < 1:
             raise ValidationError("page and page_size must be positive")
         policy = self._access_policy

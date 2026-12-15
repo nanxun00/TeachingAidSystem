@@ -7,12 +7,12 @@ from typing import Protocol
 
 from app.contracts.common import Page
 from app.contracts.identity import VerifiedUserContext
-from app.contracts.resources import (
+from app.contracts.resources import ParsedDocument
+from app.core.exceptions import ConflictError, ResourceNotFoundError
+from app.modules.knowledge_engine.schemas import (
     DocumentChunk,
     DocumentChunkSet,
-    ParsedDocument,
 )
-from app.core.exceptions import ConflictError, ResourceNotFoundError
 
 
 DEFAULT_CHUNK_PAGE_SIZE = 200
@@ -35,7 +35,7 @@ class DocumentChunkSetService(Protocol):
         principal: VerifiedUserContext,
     ) -> list[DocumentChunkSet]: ...
 
-    async def list_chunks(
+    async def list_chunk_details(
         self,
         document_id: str,
         *,
@@ -148,7 +148,7 @@ class DocumentServiceChunkSource:
         seen_chunk_ids: set[str] = set()
         page_number = 1
         while True:
-            page = await self._document_service.list_chunks(
+            page = await self._document_service.list_chunk_details(
                 document.document_id,
                 page=page_number,
                 page_size=self._page_size,

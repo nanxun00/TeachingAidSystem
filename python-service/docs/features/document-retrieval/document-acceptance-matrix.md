@@ -23,7 +23,7 @@
 | 文件读取授权边界 | 先授权再读取，拒绝客户端本机路径 | `test_document_access.py`、`test_document_source.py` | Python 接口通过；Java 权限数据待接 |
 | 异步解析任务 | Task/Outbox、原子 claim/lease、Worker、重试和事件 | Task/Worker/HTTP 测试、Document E2E | 本地通过；Taskiq/RabbitMQ 未接 |
 | 状态查询和 SSE | 202、状态查询、终态事件、`Last-Event-ID` 重放 | `test_document_http.py`、E2E | opt-in 通过；正式 Java 路径待确认 |
-| B 消费 `DocumentChunk` | 公共 schema JSON 往返、`SourceReference` 和消费测试 | `test_document_contract.py`、`test_source_reference_contract.py` | 通过；新增字段待负责人审核 |
+| B 消费公共 `DocumentChunk` | 公共 schema JSON 往返；A 扩展字段只通过模块明细接口返回 | `test_document_contract.py`、`test_platform_contracts.py` | 通过；公共契约未修改 |
 | 独立 Mock 替换 | `MockResourceContentReader`、AccessPolicy、任务依赖均可注入 | `test_document_mock_source.py`、Source/Access/Task 测试 | 通过；不进入生产默认装配 |
 | A 模块组合入口 | `build_document_runtime` 统一装配 Service、SQL Repository/Task Store 和可注入依赖 | `test_document_composition.py` | 通过；全局应用挂载仍由负责人批准 |
 | 视频 ASR 和时间轴 | 预留时间轴字段 | — | 第二阶段，不在首版 Document 验收 |
@@ -33,7 +33,7 @@
 | 项目 | 当前状态 | 仍需完成 |
 | --- | --- | --- |
 | 单元测试 | Document 格式、清洗、切分、版本和错误均有覆盖 | 持续补边界 |
-| 契约测试 | `DocumentChunk` 可由 B 消费 | B 实际业务接入与负责人字段审核 |
+| 契约测试 | 公共 `DocumentChunk` 可由 B 消费；A 扩展字段通过 `list_chunk_details` 提供 | B 需要扩展字段时接入 A 明细接口 |
 | SQLite 集成 | Repository、Task、Event、E2E 通过 | — |
 | PostgreSQL 集成 | 真实 PostgreSQL 8 项通过；迁移降级/升级、漂移检查通过 | — |
 | 真实脱敏文件 | 7 份本地验证通过 | 来源/脱敏确认后进入 CI 夹具 |

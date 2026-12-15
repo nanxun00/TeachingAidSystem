@@ -11,8 +11,6 @@ import json
 from app.contracts.common import Page
 from app.contracts.identity import VerifiedUserContext
 from app.contracts.resources import (
-    DocumentChunk,
-    DocumentChunkSet,
     ParsedDocument,
     SourceLocator,
 )
@@ -29,6 +27,10 @@ from app.modules.knowledge_engine.retrieval.source import (
 )
 from app.modules.knowledge_engine.retrieval.vector_index import (
     InMemoryVectorIndex,
+)
+from app.modules.knowledge_engine.schemas import (
+    DocumentChunk,
+    DocumentChunkSet,
 )
 
 
@@ -168,7 +170,7 @@ class MockDocumentService:
     ) -> list[DocumentChunkSet]:
         return [self.chunk_set]
 
-    async def list_chunks(
+    async def list_chunk_details(
         self,
         document_id: str,
         *,
@@ -235,7 +237,7 @@ async def run_example() -> dict[str, object]:
         access_policy=ExampleAccessPolicy(),
         trace_id_factory=lambda: "retrieval-example-trace",
     )
-    result = await service.search(
+    result = await service.search_detailed(
         "二叉树 子节点",
         course_id=document.course_id,
         principal=principal,

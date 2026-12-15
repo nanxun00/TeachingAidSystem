@@ -6,7 +6,16 @@ from datetime import UTC, datetime
 import pytest
 
 from app.contracts.identity import VerifiedUserContext
-from app.contracts.resources import DocumentChunk, SourceLocator
+from app.contracts.resources import (
+    RetrievalEvidence as PublicRetrievalEvidence,
+    RetrievalResult as PublicRetrievalResult,
+    SourceLocator,
+)
+from app.modules.knowledge_engine.schemas import (
+    DetailedRetrievalResult,
+    DocumentChunk,
+    RetrievalFilters,
+)
 from app.core.exceptions import (
     AuthorizationError,
     ConflictError,
@@ -436,3 +445,85 @@ def test_index_validates_and_requires_rebuild_after_delete() -> None:
         assert rebuilt.chunk_count == 1
 
     asyncio.run(scenario())
+
+
+def test_public_search_keeps_the_stable_public_dto_shape() -> None:
+    service = make_service(
+        (
+            make_chunk(
+                chunk_id="chunk-tree",
+                content="二叉树包含子节点",
+                chunk_index=0,
+                page=1,
+            ),
+        )
+    )
+
+    result = asyncio.run(
+        service.search(
+            "二叉树",
+            course_id="course-2026",
+            principal=make_principal(),
+        )
+    )
+
+    assert type(result) is PublicRetrievalResult
+    assert result.evidences
+    evidence = result.evidences[0]
+    assert type(evidence) is PublicRetrievalEvidence
+    payload = result.model_dump(mode="json", by_alias=True)
+    assert "channelHits" not in payload["evidences"][0]
+    assert "courseId" not in payload["evidences"][0]
+    assert "chunkSetId" not in payload["evidences"][0]
+
+
+def test_detailed_search_adds_a_owned_provenance_and_filters() -> None:
+    service = make_service(
+        (
+            make_chunk(
+                chunk_id="chunk-tree",
+                content="二叉树包含子节点",
+                chunk_index=0,
+                page=1,
+            ),
+        )
+    )
+
+    result = asyncio.run(
+        service.search_detailed(
+            "二叉树",
+            course_id="course-2026",
+            principal=make_principal(),
+            filters=RetrievalFilters(
+                chapter_ids=["chapter-trees"],
+                chunk_set_ids=["chunkset-search"],
+            ),
+        )
+    )
+
+    assert isinstance(result, DetailedRetrievalResult)
+    assert result.evidences
+    validated = DetailedRetrievalResult.model_validate(
+        result.model_dump(mode="json", by_alias=True)
+    )
+    assert validated == result
+    evidence = result.evidences[0]
+    assert evidence.course_id == "course-2026"
+    assert evidence.chapter_id == "chapter-trees"
+    assert evidence.chunk_set_id == "chunkset-search"
+    assert evidence.section_path == ["数据结构"]
+    assert evidence.source_reference.resource_id == "resource-trees"
+    assert evidence.channel_hits
+    assert evidence.channel_hits[0].channel == "bm25"
+    assert evidence.channel_hits[0].rank == 1
+    assert evidence.channel_hits[0].score is not None
+
+    filtered = asyncio.run(
+        service.search_detailed(
+            "二叉树",
+            course_id="course-2026",
+            principal=make_principal(),
+            filters=RetrievalFilters(resource_ids=[]),
+        )
+    )
+    assert filtered.evidences == []

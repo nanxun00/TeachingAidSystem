@@ -38,12 +38,7 @@ class ResourceRef(VersionedResource):
 
 
 class SourceLocator(Contract):
-    """空定位对象表示来源位置不可确定。
-
-    ``bounding_box`` carries parser-provided ``[x1, y1, x2, y2]`` coordinates.
-    MinerU currently supplies page-normalized values; formats without reliable
-    geometry keep it null.
-    """
+    """空定位对象表示来源位置不可确定。bounding_box 坐标格式待确认。"""
 
     page_start: PositiveInt | None = None
     page_end: PositiveInt | None = None
@@ -65,16 +60,6 @@ class SourceLocator(Contract):
         return self
 
 
-class SourceReference(Contract):
-    """A standard trace from a Chunk back to its resource and location."""
-
-    resource_id: Identifier
-    resource_version: ResourceVersion
-    course_id: Identifier
-    chapter_id: Identifier | None = None
-    source_locator: SourceLocator
-
-
 class ParsedDocument(VersionedResource):
     document_id: Identifier
     course_id: Identifier
@@ -94,52 +79,9 @@ class LocatedChunk(VersionedResource):
     chunk_id: Identifier
     content: str
     source_locator: SourceLocator
-    source_reference: SourceReference | None = None
-
-    @model_validator(mode="after")
-    def derive_source_reference(self) -> Self:
-        course_id = getattr(self, "course_id", None)
-        if course_id is None:
-            return self
-        expected = SourceReference(
-            resource_id=self.resource_id,
-            resource_version=self.resource_version,
-            course_id=course_id,
-            chapter_id=getattr(self, "chapter_id", None),
-            source_locator=self.source_locator,
-        )
-        if self.source_reference is None:
-            self.source_reference = expected
-            return self
-        if self.source_reference != expected:
-            raise ValueError(
-                "source reference does not match chunk identity"
-            )
-        return self
-
-
-class DocumentChunkSet(VersionedResource):
-    chunk_set_id: Identifier
-    document_id: Identifier
-    course_id: Identifier
-    chunker_name: str
-    chunker_version: str
-    chunk_config_hash: Identifier
-    status: Literal[
-        "BUILDING",
-        "INDEXING",
-        "READY",
-        "ACTIVE",
-        "SUPERSEDED",
-        "FAILED",
-    ]
-    created_at: UTCTimestamp
-    activated_at: UTCTimestamp | None = None
 
 
 class DocumentChunk(LocatedChunk):
-    chunk_set_id: Identifier
-    chunk_config_hash: Identifier
     document_id: Identifier
     course_id: Identifier
     chapter_id: Identifier | None = None
@@ -155,8 +97,6 @@ class DocumentChunk(LocatedChunk):
 
 class RetrievalEvidence(LocatedChunk):
     evidence_id: Identifier
-    course_id: Identifier
-    chapter_id: Identifier | None = None
     retrieval_score: float | None = None
     rerank_score: float | None = None
     rank: PositiveInt

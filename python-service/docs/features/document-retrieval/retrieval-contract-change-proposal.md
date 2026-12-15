@@ -1,105 +1,87 @@
-# Retrieval 公共契约变更提案
+# Retrieval 模块内部契约说明
 
-> 状态：待负责人审核 ｜ 更新：2026-12-11 ｜ 代码状态：未修改公共 Schema
+> 状态：已实现 ｜ 更新：2026-12-15 ｜ 公共契约：未修改
 
-## 1. 当前状态
+## 1. 结论
 
-公共 `RetrievalEvidence` 目前已经包含：
+公共 `app.contracts.resources.RetrievalEvidence` 和 `RetrievalResult` 保持
+`main` 原结构，不增加 `courseId`、`chapterId`、`sourceReference`、
+`channelHits`、`chunkSetId` 或 `sectionPath`。
 
-- `resourceId`
-- `resourceVersion`
-- `chunkId`
-- `content`
-- `sourceLocator`
-- `courseId`
-- `chapterId`
-- `sourceReference`
-- `retrievalScore`
-- `rerankScore`
-- 最终 `rank`
-- `retrievalTraceId`
+A 模块在自己的 `app.modules.knowledge_engine.schemas` 中定义扩展模型：
 
-其中 `courseId`、`chapterId` 和 `sourceReference` 已由当前本地公共 Schema
-提供，但仍需负责人最终审核。
+- `SourceReference`
+- `DocumentChunkSet`
+- `DocumentChunk`
+- `RetrievalChannelHit`
+- `RetrievalEvidence`
+- `DetailedRetrievalResult`
+- `RetrievalFilters`
 
-任务书要求 Evidence 至少覆盖检索策略/通道和排序信息，因此建议评估以下候选：
+这些模型只由 A 模块的明细接口返回或接收，不改变公共 DTO 和其他模块现有测试。
 
-- `channelHits` 是否用于逐证据记录 `bm25`、`dense` 原始排名和分数。
-- RRF 是否作为融合结果保留在 `retrievalScore`，不重复作为通道。
-- Rerank 是否继续使用独立 `rerankScore`。
+## 2. 公共与明细接口
 
-仍待确认的是：
+### `RetrievalApplicationService.search`
 
-- 是否增加 `channelHits`。
-- 是否额外公开 `chunkSetId`。
-- 是否额外公开 `sectionPath`。
-- 现有 `SourceReference + chapterId + sourceLocator` 是否已满足来源完整性。
+- 保持 `main` 的公共方法签名和返回模型。
+- 返回公共 `RetrievalResult` 和公共 `RetrievalEvidence`。
+- 非空 `filters` 仍被拒绝，不改变既有行为。
 
-## 2. 建议的通道结构
+### `RetrievalApplicationService.search_detailed`
 
-```text
-class RetrievalChannelHit(Contract):
-    channel: "bm25" | "dense"
-    rank: positive integer
-    score: finite number | null
+- 返回 A 模块 `DetailedRetrievalResult`。
+- Evidence 额外包含课程、章节、Chunk Set、章节路径和 `SourceReference`。
+- Evidence 的 `channelHits` 记录 BM25/Dense 各自原始排名和分数。
+- 接受类型化 `RetrievalFilters`。
+
+## 3. RetrievalFilters 语义
+
+```python
+class RetrievalFilters(Contract):
+    resource_ids: list[Identifier] | None = None
+    chapter_ids: list[Identifier] | None = None
+    document_ids: list[Identifier] | None = None
+    chunk_set_ids: list[Identifier] | None = None
 ```
 
-建议 `RetrievalEvidence.channelHits` 是 `RetrievalChannelHit` 列表，默认空数组。
-同一 Chunk 被两个通道召回时，一条证据中保存两个通道命中，不重复返回证据。
+- 字段为 `None`：不增加该维度过滤。
+- 同一字段多个值使用 OR。
+- 不同字段之间使用 AND。
+- 空列表表示没有符合条件的结果，不退化为不过滤。
+- 过滤在课程授权和资源授权之后执行，不能扩大可见范围。
 
-约束：
-
-- `channelHits` 中同一 `channel` 最多出现一次。
-- `rank` 必须是正整数。
-- `score` 有值时必须是有限数。
-- RRF 不进入 `channelHits`。
-- `rerankScore` 不混入 `channelHits`。
-- 最终 `rank` 表示 RRF 或 Rerank 后的展示顺序。
-
-示例：
+## 4. channelHits 语义
 
 ```json
 {
   "channelHits": [
-    {"channel": "bm25", "rank": 3, "score": 8.2},
-    {"channel": "dense", "rank": 1, "score": 0.91}
+    {"channel": "bm25", "rank": 1, "score": 5.4},
+    {"channel": "dense", "rank": 2, "score": 0.91}
   ]
 }
 ```
 
-## 3. 消费方
+- 同一 Chunk 被两个通道召回时，在一条 Evidence 中保存两条通道命中。
+- `channel` 只允许 `bm25` 和 `dense`。
+- `rank` 是通道内 1 起始排名。
+- `score` 是该通道原始分数；不存在时为 null。
+- RRF 融合分数保存在 `retrievalScore`，Rerank 分数保存在 `rerankScore`，
+  均不混入 `channelHits`。
+- 最终 `rank` 表示 RRF 或 Rerank 后的展示顺序。
 
-| 消费方 | 用途 | 兼容工作 |
-| --- | --- | --- |
-| Question AI（成员 C） | 题目生成、查重和证据引用 | 验证新增字段和旧 JSON |
-| Learning Analytics（成员 D） | 资源推荐、证据回溯 | 验证新增字段和旧 JSON |
-| Agent Tool | 检索结果解释和工具输出 | 更新 Tool 输出 Schema |
-| 后续 HTTP API | 返回可审计的检索证据 | 更新 OpenAPI 和响应测试 |
+## 5. 兼容性
 
-Knowledge Graph（成员 B）主要通过 `DocumentChunk` 消费文档内容，不以 `RetrievalEvidence` 为主入口。
+- B/C/D 继续使用公共 `DocumentChunk`、`RetrievalEvidence` 和 `RetrievalResult` 时，
+  行为与 `main` 一致，不需要增加必填字段。
+- B/C/D 或后续 Agent 需要 A 的扩展字段时，调用 A 模块的
+  `list_chunk_details` 或 `search_detailed`。
+- `search` 与 `search_detailed` 的内部检索、授权、RRF 和 Rerank 逻辑一致；
+  区别只在扩展字段暴露和类型化过滤。
 
-## 4. 兼容影响
+## 6. 验证
 
-- 如果批准，建议 `channelHits` 默认空数组，旧 JSON 不提供该字段时仍可反序列化。
-- 严格执行旧 Pydantic `extra="forbid"` 的消费方仍需要更新消费模型。
-- 现有 `retrievalScore`、`rerankScore`、`rank` 和 `retrievalTraceId` 不重命名。
-- `strategy` 保持字符串类型，不改为枚举。
-- `chunkSetId`、`sectionPath` 如确认新增，建议第一阶段仍设为可选。
-
-## 5. 实施清单
-
-1. [ ] 负责人审核字段和兼容策略。
-2. [ ] 经批准后新增 `RetrievalChannelHit`。
-3. [ ] 增加 `RetrievalEvidence.channelHits`，默认空数组。
-4. [ ] 补序列化、反序列化和旧 JSON 兼容测试。
-5. [ ] 将内部通道分数映射到公共证据。
-6. [ ] 补 C/D/Agent 消费方兼容测试。
-7. [ ] 更新数据契约和 OpenAPI。
-
-## 6. 待确认
-
-- `chunkSetId` 和 `sectionPath` 是否必须作为独立 Evidence 字段。
-- 如果新增，第一期的可选期何时结束。
-- 是否需要升级 Schema/API 版本。
-
-负责人确认前不修改公共 Schema；Retrieval 内部可保留通道分数用于后续映射。
+- `tests/test_retrieval_service.py`：公共查询形状、明细来源、类型化过滤。
+- `tests/test_retrieval_hybrid.py`：BM25/Dense 双通道命中。
+- `tests/test_source_reference_contract.py`：A 模块 `SourceReference` 派生与一致性。
+- `tests/test_document_contract.py`：A 扩展 Chunk 到公共 Chunk 的转换与兼容。

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from app.contracts.resources import DocumentChunk
+from app.modules.knowledge_engine.schemas import DocumentChunk
 
 
 class RerankUnavailableError(Exception):

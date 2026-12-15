@@ -70,35 +70,18 @@ Router 调用公开 Service 并将结果交给 `success(result)`。HTTP、新平
 
 -   用途：Worker 执行解析、清洗、结构化和切分。
 -   返回：ParsedDocument；Chunks 通过分页 Service 获取。
--   来源：DocumentChunk 与 RetrievalEvidence 输出任务书要求的 `SourceReference`。
 -   异常：ResourceNotFoundError、DependencyUnavailableError、TransientServiceError、PermanentServiceError。
 -   约束：重复执行需按 resource version/content hash/task 状态实现幂等。
-
-当前实现状态：`DocumentApplicationService` 已实现提交、执行、幂等键冲突检查、执行前重新解析 principal、失败状态和完成后结果复用。Task 与创建事件可原子写入 Task/Outbox 表；任务支持原子 claim/lease、长任务续租、临时失败重排、永久失败、旧 claim 拒绝和 Worker 重启恢复。`DocumentTaskWorker` 消费 taskId；持久化 TaskEvent 支持状态查询与 SSE `Last-Event-ID` 重放。HTTP 适配当前显式 opt-in，正式 Java 认证、消息代理和回调仍待联调。
-
-资源版本生命周期：`DocumentApplicationService.set_resource_version_status` 在重新校验 principal 后更新指定 `resourceId + resourceVersion`。新版本 `ACTIVE` 会原子将同资源旧 Active 版本转为 `SUPERSEDED`；`REVOKED/DELETED` 后 Document、Chunk Set 和 Chunk 查询停止返回。Java 事件传输、重试和对账尚未接入。
 
 #### `get_document(document_id: str, principal: VerifiedUserContext) -> ParsedDocument`
 
 -   用途：查询解析产物元数据。
 -   异常：ResourceNotFoundError、PermissionDeniedError。
 
-#### `list_chunks(document_id: str, page: int, page_size: int, principal: VerifiedUserContext, chunk_set_id: str | None = None) -> Page[DocumentChunk]`
+#### `list_chunks(document_id: str, page: int, page_size: int, principal: VerifiedUserContext) -> Page[DocumentChunk]`
 
--   用途：默认分页查询文档当前 `ACTIVE` Chunk Set；显式传入 `chunk_set_id`
-    时可读取同文档的指定 `READY` 或历史 Set，供索引构建和受控审计使用。
+-   用途：分页查询文档块。
 -   异常：ResourceNotFoundError、PermissionDeniedError。
-
-Chunk Set 管理要求：
-
-- 同一 `documentId` 可保留多套切分结果，但只允许一套处于 `ACTIVE`。
-- `DocumentApplicationService` 和 `DocumentRepository` 均提供 `list_chunk_sets`、`activate_chunk_set` 和 `rollback_chunk_set`，并允许按指定 Set 查询历史 Chunk。
-- 新 Set 保存后保持 `READY`，首个 Set 也不自动激活；默认查询在没有 Active Set 时失败，必须显式激活。
-- `READY` 表示切分产物完整且可由索引流程读取，不表示已通过索引验证；Document 不检查 Retrieval 内部索引。
-- Repository 方法接受从已验证 principal 取得的 tenant；SQL 实现使用 tenant 复合主键隔离数据，不把 tenant 自报值写入公共 DTO。
-- Document 只负责 Chunk Set 的切分配置、标识、版本、来源和持久化，不负责 Embedding、BM25、索引构建或索引验证。
-- 新版本完成索引验证后再切换 Active 是 Document 与 Retrieval 的跨模块流程；具体索引实现、验证和检索默认 Active 过滤属于 Retrieval。
-- 对外管理接口的权限与 HTTP 契约尚未与 Java 确认，因此暂不新增公开激活/回滚 HTTP 路由。
 
 ### 3.2 RetrievalService
 
@@ -307,10 +290,6 @@ ToolRegistry
 
 以下是建议路径，不代表 Java 侧已经实现。正式路径以双方确认的 OpenAPI
 为准。
-
-Document 的创建、状态和事件路由已有本地适配测试，但默认应用不注册这些
-`internal` 路由；只有显式 `include_document_routes=True` 且注入已验证 principal
-与 Document Service 时才装配。正式 Header、JWKS、资源授权和 Java 路径仍待确认。
 
 ### 10.1 Java → Python
 

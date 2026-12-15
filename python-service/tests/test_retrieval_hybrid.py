@@ -6,7 +6,8 @@ from datetime import UTC, datetime
 import pytest
 
 from app.contracts.identity import VerifiedUserContext
-from app.contracts.resources import DocumentChunk, SourceLocator
+from app.contracts.resources import SourceLocator
+from app.modules.knowledge_engine.schemas import DocumentChunk
 from app.core.exceptions import AuthorizationError
 from app.modules.knowledge_engine.retrieval.config import RetrievalConfig
 from app.modules.knowledge_engine.retrieval.embeddings import (
@@ -334,3 +335,29 @@ def test_empty_candidate_set_does_not_claim_that_rerank_ran() -> None:
     assert result.strategy == "hybrid-rrf"
     assert "RERANK_UNAVAILABLE" not in result.warnings
     assert reranker.calls == 0
+
+
+def test_detailed_hybrid_result_reports_both_channel_hits() -> None:
+    service = make_hybrid_service(
+        (
+            make_chunk("chunk-tree", "二叉树子节点", 0),
+            make_chunk("chunk-balanced", "平衡二叉树子节点", 1),
+        )
+    )
+
+    result = asyncio.run(
+        service.search_detailed(
+            "二叉树",
+            course_id="course-2026",
+            principal=make_principal(),
+            top_k=2,
+        )
+    )
+
+    assert result.evidences
+    evidence = result.evidences[0]
+    hits = {hit.channel: hit for hit in evidence.channel_hits}
+    assert set(hits) == {"bm25", "dense"}
+    assert all(hit.rank >= 1 for hit in hits.values())
+    assert evidence.source_reference.resource_id == "resource-hybrid"
+    assert evidence.chunk_set_id == "chunkset-hybrid"

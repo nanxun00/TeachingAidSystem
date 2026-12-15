@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.contracts.identity import VerifiedUserContext
-from app.contracts.resources import DocumentChunkSet
+from app.modules.knowledge_engine.schemas import DocumentChunkSet
 from app.core.exceptions import ConflictError
 from app.modules.knowledge_engine.retrieval.catalog import (
     CourseIndexCatalog,

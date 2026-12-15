@@ -3,7 +3,7 @@
 from typing import Protocol
 
 from app.contracts.identity import VerifiedUserContext
-from app.contracts.resources import DocumentChunk
+from app.modules.knowledge_engine.schemas import DocumentChunk
 
 
 class RetrievalAccessPolicy(Protocol):

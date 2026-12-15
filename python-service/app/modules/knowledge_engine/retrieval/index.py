@@ -8,8 +8,8 @@ from math import log
 import re
 from typing import Protocol
 
-from app.contracts.resources import DocumentChunk
 from app.core.exceptions import ConflictError
+from app.modules.knowledge_engine.schemas import DocumentChunk
 
 BM25_ALGORITHM_VERSION = "1.0.0"
 _ASCII_WORD = re.compile(r"[A-Za-z0-9_]+")

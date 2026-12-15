@@ -7,9 +7,11 @@ from typing import Literal, Protocol
 
 from app.contracts.common import Page
 from app.contracts.resources import (
+    ParsedDocument,
+)
+from app.modules.knowledge_engine.schemas import (
     DocumentChunk,
     DocumentChunkSet,
-    ParsedDocument,
 )
 from app.core.exceptions import ConflictError, ResourceNotFoundError
 from app.modules.knowledge_engine.document.processor import (

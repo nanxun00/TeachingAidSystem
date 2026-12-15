@@ -6,7 +6,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.contracts.identity import VerifiedUserContext
-from app.contracts.resources import ObjectRef, ParsedDocument, ResourceRef
+from app.contracts.resources import (
+    DocumentChunk as PublicDocumentChunk,
+    ObjectRef,
+    ParsedDocument,
+    ResourceRef,
+)
 from app.core.exceptions import AuthorizationError, ResourceNotFoundError
 from app.modules.knowledge_engine.document.processor import (
     ChunkingConfig,
@@ -18,6 +23,7 @@ from app.modules.knowledge_engine.document.repository import (
 from app.modules.knowledge_engine.document.service import (
     DocumentApplicationService,
 )
+from app.modules.knowledge_engine.schemas import DocumentChunk
 
 
 CREATED_AT = datetime(2026, 12, 7, 15, 30, tzinfo=UTC)
@@ -140,7 +146,7 @@ def test_chunk_set_management_is_authorized_and_versioned() -> None:
                 principal=principal,
             )
 
-        ready_chunks = await service.list_chunks(
+        ready_chunks = await service.list_chunk_details(
             document_id,
             page=1,
             page_size=10,
@@ -191,3 +197,52 @@ def test_chunk_set_management_is_authorized_and_versioned() -> None:
             )
 
     asyncio.run(scenario())
+
+
+def test_public_list_chunks_hides_a_owned_extensions() -> None:
+    repository = InMemoryDocumentRepository()
+    first, second = seed_two_chunk_sets(repository)
+    service = make_service(repository, ManagePolicy())
+    principal = make_principal()
+    document_id = first.document.document_id
+
+    asyncio.run(
+        service.activate_chunk_set(
+            document_id,
+            second.chunk_set.chunk_set_id,
+            principal=principal,
+        )
+    )
+    public_page = asyncio.run(
+        service.list_chunks(
+            document_id,
+            page=1,
+            page_size=10,
+            principal=principal,
+        )
+    )
+    assert public_page.items
+    assert type(public_page.items[0]) is PublicDocumentChunk
+    public_payload = public_page.items[0].model_dump(mode="json", by_alias=True)
+    assert "chunkSetId" not in public_payload
+    assert "chunkConfigHash" not in public_payload
+    assert "sourceReference" not in public_payload
+
+    detailed_page = asyncio.run(
+        service.list_chunk_details(
+            document_id,
+            page=1,
+            page_size=10,
+            principal=principal,
+        )
+    )
+    assert detailed_page.items
+    assert isinstance(detailed_page.items[0], DocumentChunk)
+    assert (
+        detailed_page.items[0].chunk_set_id
+        == second.chunk_set.chunk_set_id
+    )
+    assert (
+        detailed_page.items[0].source_reference.resource_id
+        == second.chunk_set.resource_id
+    )

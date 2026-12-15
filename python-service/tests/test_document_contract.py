@@ -7,12 +7,15 @@ from docx import Document
 from pptx import Presentation
 
 from app.contracts.resources import (
-    DocumentChunk,
-    DocumentChunkSet,
+    DocumentChunk as PublicDocumentChunk,
     ObjectRef,
     ResourceRef,
 )
 from app.modules.knowledge_engine.document.processor import process_resource
+from app.modules.knowledge_engine.schemas import (
+    DocumentChunk,
+    DocumentChunkSet,
+)
 
 
 CREATED_AT = datetime(2026, 12, 6, 9, 0, tzinfo=UTC)
@@ -52,16 +55,23 @@ def make_pptx() -> bytes:
     return buffer.getvalue()
 
 
-def consume_document_chunk(payload: dict[str, object]) -> DocumentChunk:
+def consume_document_chunk(payload: dict[str, object]) -> PublicDocumentChunk:
     """Stands in for another module consuming the public contract."""
 
-    return DocumentChunk.model_validate(payload)
+    return PublicDocumentChunk.model_validate(payload)
 
 
 def assert_round_trip(chunk: DocumentChunk) -> DocumentChunk:
-    consumed = consume_document_chunk(chunk.model_dump(mode="json"))
-    assert consumed == chunk
-    return consumed
+    detailed = DocumentChunk.model_validate_json(chunk.model_dump_json())
+    assert detailed == chunk
+
+    public = chunk.to_public()
+    public_payload = public.model_dump(mode="json", by_alias=True)
+    assert "chunkSetId" not in public_payload
+    assert "chunkConfigHash" not in public_payload
+    assert "sourceReference" not in public_payload
+    assert consume_document_chunk(public_payload) == public
+    return detailed
 
 
 def test_document_chunk_round_trip_keeps_required_source_fields() -> None:
@@ -71,19 +81,18 @@ def test_document_chunk_round_trip_keeps_required_source_fields() -> None:
         created_at=CREATED_AT,
     )
     chunk = result.chunks[0]
-    payload = chunk.model_dump(mode="json")
 
-    assert payload["resourceVersion"] == "03"
-    assert payload["content"] == "树是一种非线性数据结构。"
-    consumed = consume_document_chunk(payload)
+    consumed = assert_round_trip(chunk)
 
-    assert consumed == chunk
+    assert consumed.model_dump(mode="json", by_alias=True)["resourceVersion"] == "03"
+    assert consumed.content == "树是一种非线性数据结构。"
     assert consumed.content_hash.startswith("sha256:")
     assert consumed.source_locator.slide_start == 1
     assert consumed.source_locator.slide_end == 1
     assert consumed.source_locator.page_start is None
     assert consumed.chunk_set_id == result.chunk_set.chunk_set_id
     assert consumed.chunk_config_hash == result.chunk_set.chunk_config_hash
+    assert consumed.source_reference.resource_id == "resource-dsa"
 
     chunk_set = DocumentChunkSet.model_validate_json(
         result.chunk_set.model_dump_json()
