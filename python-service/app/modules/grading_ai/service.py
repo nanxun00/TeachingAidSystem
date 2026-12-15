@@ -106,18 +106,22 @@ class GradingAIService:
         """优先用注入的模型写手；没有则用确定性模板，保证离线可运行。"""
         if self._feedback_writer is not None:
             return self._feedback_writer(request, results)
+        return default_feedback(request, results)
 
-        full = [item for item in results if item.hit is HitLevel.FULL]
-        missed = [item for item in results if item.hit is HitLevel.MISS]
-        total_score = round(sum(item.score for item in results), 2)
 
-        parts = [
-            f"共 {len(results)} 个评分点，完整达成 {len(full)} 个，"
-            f"建议得分 {total_score:g} / {request.max_score:g}。"
-        ]
-        if missed:
-            parts.append("未覆盖的评分点：" + "；".join(item.description for item in missed) + "。")
-        if full:
-            parts.append("已达成：" + "；".join(item.description for item in full) + "。")
-        parts.append("以上为系统建议，最终得分以教师评定为准。")
-        return "".join(parts)
+def default_feedback(request: GradingRequest, results: list[CriterionResult]) -> str:
+    """确定性评语模板。模型写手失败时也回退到它，保证离线可用。"""
+    full = [item for item in results if item.hit is HitLevel.FULL]
+    missed = [item for item in results if item.hit is HitLevel.MISS]
+    total_score = round(sum(item.score for item in results), 2)
+
+    parts = [
+        f"共 {len(results)} 个评分点，完整达成 {len(full)} 个，"
+        f"建议得分 {total_score:g} / {request.max_score:g}。"
+    ]
+    if missed:
+        parts.append("未覆盖的评分点：" + "；".join(item.description for item in missed) + "。")
+    if full:
+        parts.append("已达成：" + "；".join(item.description for item in full) + "。")
+    parts.append("以上为系统建议，最终得分以教师评定为准。")
+    return "".join(parts)

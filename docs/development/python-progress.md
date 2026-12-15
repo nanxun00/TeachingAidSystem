@@ -448,3 +448,15 @@ Document 仍未完成 PDF、进一步重复内容/页眉页脚清洗、旧格式
 
 全量验证为 `611 passed, 8 skipped`；跳过项为未提供 PostgreSQL
 `TEST_DATABASE_URL` 的集成测试。
+
+## 2026-12-15 · C 模块接入平台模型网关
+
+分支 `feature/python-model-gateway`，基线 `ca68bd8`。把出题与评语的注入点接到平台 `ModelGateway`，替换 Mock，Service 契约不变。
+
+- 新增 `app/modules/question_ai/llm_generation.py`：`LLMQuestionGenerator` 与 `MockQuestionGenerator` 同一可调用协议；提示词只带本次请求的知识点与证据（证据截断 600 字）；输出必须是 JSON，只接受 7 个字段，`draftId`、知识点、证据、生成元数据由 C 赋值，模型无法伪造。
+- 新增 `app/modules/grading_ai/llm_feedback.py`：`LLMFeedbackWriter` 生成评语；提示词只带评分点判定结果，**不含学生作答原文**；失败回退到 `default_feedback` 确定性模板（从 `GradingAIService` 抽成模块级函数）。
+- 超时由平台网关控制；重试次数默认 2，仅针对可重试错误与输出不合格；出题重试耗尽抛 `ModelUnavailableError`，不悄悄回退 Mock。
+- 异步适配：两个适配器同时提供 `agenerate()` / `awrite()`（事件循环内 await）与同步 `__call__`（事件循环内调用会显式报错），由调用方按上下文选择。
+- 测试：新增 `tests/test_question_ai_llm.py` 9 项、`tests/test_grading_ai_llm.py` 6 项，全部用替身，不访问网络。全量 `uv run --locked pytest -q` 为 345 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
+- 文档：`CONTRACTS.md` 新增 §10 模型接入（超时、重试、输出校验、失败处理、数据最小化、同步/异步）。
+- 待确认：出题失败是否允许降级到 Mock（当前选择报错）；评语提示词是否需要带作答原文以提升质量（当前按最小化处理，不带）。
