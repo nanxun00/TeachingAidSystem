@@ -229,3 +229,30 @@ C 不使用 HTTP 状态码（路由归技术负责人），只在 Service 层约
 - 若负责人决定统一字段名或枚举，需要同步：`schemas.py`、契约测试、`docs/fixtures/question-grading.json`
   与本文档，并给出迁移说明；
 - 契约测试：`tests/contract/test_question_grading_contracts.py`。
+
+## 10. 模型接入（实现说明）
+
+两个模型能力都通过平台 `ModelGateway` 调用，替换的是原有的注入点，Service 契约不变：
+
+| 事件 | 入口 | 说明 |
+| --- | --- | --- |
+| 出题 | `question_ai.llm_generation.LLMQuestionGenerator` | 与 `MockQuestionGenerator` 同一可调用协议，可整块替换 |
+| 写评语 | `grading_ai.llm_feedback.LLMFeedbackWriter` | 与 `feedback_writer` 注入点同一签名 |
+
+- **超时**：由平台网关按 `Settings.model_timeout_seconds` 控制，C 不重复实现；
+- **重试**：仅在可重试错误（`ModelUnavailableError` / `RateLimitError`）和输出不合格时重试，
+  默认 `max_attempts=2`，次数有上限，不无限重试；
+- **输出校验**：模型输出必须是 JSON；生题只接受
+  `stem / standardAnswer / explanation / score / difficulty / difficultyCoefficient / options`，
+  缺必填字段或类型不对一律视为不合格。`draftId`、知识点、证据、生成元数据由 C 赋值，
+  模型无法伪造；
+- **失败处理**：出题在重试耗尽后抛 `ModelUnavailableError`（不悄悄换回 Mock 题）；
+  评语失败则回退到 `default_feedback` 确定性模板，建议分与评分点结果不受影响；
+- **数据最小化**：出题提示词只带本次请求的知识点与证据（证据按 600 字截断）；
+  评语提示词只带评分点判定结果，**不含学生作答原文**；
+- **测试**：`tests/test_question_ai_llm.py`、`tests/test_grading_ai_llm.py`，
+  用 `FakeModelProvider` 与脚本化替身，不访问网络。
+
+**同步/异步**：`ModelGateway` 是异步接口，C 的 Service 是同步的。两个适配器同时提供
+`agenerate()` / `awrite()`（事件循环内 await）和同步 `__call__`（事件循环内调用会显式报错），
+由调用方按所处上下文选择。
