@@ -169,6 +169,8 @@ C 不使用 HTTP 状态码（路由归技术负责人），只在 Service 层约
 | 评分点未配置关键词 | 该点置 `UNJUDGED`，`needsHumanReview=true` |
 | 学生答案为空 / 过短 / 置信度低 | 不拒评，但 `needsHumanReview=true` 并给出 `reviewReasons` |
 | 未支持题型（Mock 生成器） | 抛 `ValueError` |
+| 出题模型调用失败（重试耗尽） | 抛 `ModelUnavailableError`；调用方提示教师「本次出题失败，请重试或手动出题」；**不回退 Mock** |
+| 评语模型调用失败（重试耗尽） | 回退 `default_feedback` 模板；建议分与评分点结果不变 |
 
 **数据保护**：`studentAnswer` 属于个人信息，日志与异常信息中不输出作答原文；
 进度台账只记录计数与结果，不记录正文。
@@ -246,8 +248,10 @@ C 不使用 HTTP 状态码（路由归技术负责人），只在 Service 层约
   `stem / standardAnswer / explanation / score / difficulty / difficultyCoefficient / options`，
   缺必填字段或类型不对一律视为不合格。`draftId`、知识点、证据、生成元数据由 C 赋值，
   模型无法伪造；
-- **失败处理**：出题在重试耗尽后抛 `ModelUnavailableError`（不悄悄换回 Mock 题）；
-  评语失败则回退到 `default_feedback` 确定性模板，建议分与评分点结果不受影响；
+- **失败处理（2026-12-15 负责人确认）**：出题在重试耗尽后抛 `ModelUnavailableError`，
+  调用方提示教师「本次出题失败，请重试或手动出题」（常量 `GENERATION_FAILED_MESSAGE`）；
+  **正式出题不回退 Mock**，Mock 只用于测试与明确标注的演示。评语失败则回退到
+  `default_feedback` 确定性模板；分数本来就由规则算出，不受影响；
 - **数据最小化**：出题提示词只带本次请求的知识点与证据（证据按 600 字截断）；
   评语提示词只带评分点判定结果，**不含学生作答原文**；
 - **测试**：`tests/test_question_ai_llm.py`、`tests/test_grading_ai_llm.py`，

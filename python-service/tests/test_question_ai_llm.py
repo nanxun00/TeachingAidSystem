@@ -14,6 +14,7 @@ from app.contracts.resources import RetrievalEvidence, SourceLocator
 from app.core.config import Settings
 from app.core.exceptions import ModelUnavailableError
 from app.modules.question_ai.llm_generation import (
+    GENERATION_FAILED_MESSAGE,
     LLMQuestionGenerator,
     build_messages,
 )
@@ -206,3 +207,8 @@ def test_service_generates_with_model_generator() -> None:
     assert draft.status is DraftStatus.PENDING_REVIEW
     assert draft.quality_report is not None
     assert draft.quality_report.overall_passed
+
+
+def test_failure_message_matches_confirmed_wording() -> None:
+    # 负责人确认的提示语，锁定以免被无意改动（2026-12-15）
+    assert GENERATION_FAILED_MESSAGE == "本次出题失败，请重试或手动出题"
