@@ -8,6 +8,7 @@ on:
       - 'deploy/java-backend/**'
       - '!**/*.md'
       - '.github/workflows/java-*.yml'
+      - '.github/workflows/deploy-java.yml'
       - '.github/scripts/*java*.sh'
       - '.github/scripts/check-version.sh'
       - '.github/scripts/test-version.sh'
@@ -40,6 +41,8 @@ jobs:
           persist-credentials: false
       - name: Test publication safeguards offline
         run: python3 -B deploy/java-backend/ci/test_publish.py
+      - name: Verify Java CD protocol offline
+        run: python3 -B -m unittest discover -s deploy/java-backend/tests
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
       - name: Build the local Linux image
         run: |
@@ -73,6 +76,9 @@ jobs:
           fi
 
   publish:
+    outputs:
+      sha: ${{ steps.published.outputs.sha }}
+      digest: ${{ steps.published.outputs.digest }}
     needs: smoke
     if: github.event_name == 'push' && github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -105,7 +111,36 @@ jobs:
         id: version
         run: bash .github/scripts/check-version.sh java "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - name: Publish tested image and verify registry metadata
+        id: published
         if: steps.version.outputs.current == 'true'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 deploy/java-backend/ci/publish.py
+
+  check-java-scope:
+    needs: publish
+    if: >-
+      vars.JAVA_CD_ENABLED == 'true' && github.repository == 'nanxun00/TeachingAidSystem' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.publish.outputs.sha == github.sha && needs.publish.outputs.digest != ''
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Reject Java deployment secrets outside java-production
+        env:
+          EXPOSED: >-
+            ${{ secrets.JAVA_DEPLOY_HOST != '' || secrets.JAVA_DEPLOY_PORT != '' ||
+            secrets.JAVA_DEPLOY_USER != '' || secrets.JAVA_DEPLOY_KNOWN_HOSTS != '' ||
+            secrets.JAVA_DEPLOY_SSH_PRIVATE_KEY != '' || secrets.JAVA_DEPLOY_SIGNING_PRIVATE_KEY != '' }}
+        run: test "$EXPOSED" = false
+
+  deploy:
+    needs: [publish, check-java-scope]
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy-java.yml
+    with:
+      sha: ${{ needs.publish.outputs.sha }}
+      digest: ${{ needs.publish.outputs.digest }}

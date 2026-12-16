@@ -107,3 +107,11 @@ Java 完整 verify 通过 9 模块、40 项测试。生产模板检查通过。�
 ## 2026-12-14 — Java 本地 Docker 验收
 
 新增[Java 镜像、Compose 和验收记录](java-docker.md)。JDK 17 和 Wrapper 完整构建，40 项测试通过。非 root Thin JAR 容器完成启动、重启、停止、卷持久化及 MySQL、Redis 分别断连与恢复验证。仅使用临时空视图，未迁移或部署。OpenAPI 返回业务错误，真实上传和定时任务副作用需复核。
+
+## 2026-12-15 — Java CD 身份与服务器初始化设计
+
+核对 GitHub main 的 ca68bd8，记录 Python 登录与签名共用密钥的现状，提出[Java 专用账号、独立登录和签名密钥及初始化清单](java-server-bootstrap.md)。候选 sudoers 仅在本地检查语法，最终接口待 Java 生产脚本定稿。未操作服务器、密钥或 GitHub 环境。
+
+## 2026-12-16 — Java CD 第二阶段本地验收
+
+[独立发布链路](java-cd-architecture.md)接入已发布的 SHA 与 Digest，新增受限 SSH、签名校验、部署锁和应用回滚。Java 改为 127.0.0.1:18001 映射容器 8080。[本地测试与日志](java-cd-operations.md)记录 86 项测试通过，SSH 边界与 Docker 事务分开验收。生产开关默认关闭，仍需 GitHub 审批、Xshell 初始化、Python 网络变更授权及[数据库和后台任务签核](java-database-deployment-risk.md)。

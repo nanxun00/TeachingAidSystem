@@ -42,14 +42,14 @@ Buildx 在仓库根上下文构建 linux/amd64 [Java 镜像](java-docker.md)。[
 
 仅主仓库 main 推送可进入独立发布作业，该作业拥有 contents: read 和 packages: write。使用临时 Docker 配置与 GITHUB_TOKEN，不使用部署凭据。复用[版本检查](../../.github/scripts/check-version.sh)确认提交在 main 历史内且未被后续 Java 变更取代。共享检查对 Java 目录内的文档也保守判为新变更，可能跳过并发中的旧发布。修改 Java 后只改普通 docs 目录不会影响判断。
 
-[发布程序](../../deploy/java-backend/ci/publish.py)验证平台、源仓库和提交，向 ghcr.io/nanxun00/teaching-aid-java 发布完整 SHA。只在注册表明确报告标签或包不存在时创建 SHA 标签。已存在且配置相同可复用，不一致则失败。权限错误和未识别的响应直接失败。记录清单摘要、SHA 和平台到 Actions 摘要与步骤输出。更新 latest 前再次检查版本，更新后核对两个标签摘要。工作流串行发布，外部写入者不受该锁控制，应限制其他写入来源。仓库管理员需确认 Actions 对该包的写入权限。没有服务器部署步骤。
+[发布程序](../../deploy/java-backend/ci/publish.py)验证平台、源仓库和提交，向 ghcr.io/nanxun00/teaching-aid-java 发布完整 SHA。只在注册表明确报告标签或包不存在时创建 SHA 标签。已存在且配置相同可复用，不一致则失败。权限错误和未识别的响应直接失败。记录清单摘要、SHA 和平台到 Actions 摘要与步骤输出。更新 latest 前再次检查版本，更新后核对两个标签摘要。工作流串行发布，外部写入者不受该锁控制，应限制其他写入来源。仓库管理员需确认 Actions 对该包的写入权限。后续通过可复用工作流接入[独立 Java CD](java-cd-architecture.md)，生产开关默认关闭。
 
 本地复验可从根目录运行以下命令。路径测试使用本地 PyYAML 读取真实 YAML，仅模拟现有路径模式。发布策略单测使用 Python 3.11+ 标准库和模拟响应，无需登录 GHCR。
 
 ```bash
 python3 -B deploy/java-backend/ci/test_paths.py
 python3 -B deploy/java-backend/ci/test_publish.py
-actionlint .github/workflows/java-*.yml
+actionlint .github/workflows/java-*.yml .github/workflows/deploy-java.yml
 docker buildx build --platform linux/amd64 --load --provenance=false \
   -f deploy/java-backend/Dockerfile -t teaching-aid-java-ci:smoke .
 bash .github/scripts/smoke-java.sh teaching-aid-java-ci:smoke

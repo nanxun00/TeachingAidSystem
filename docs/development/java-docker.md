@@ -10,6 +10,8 @@
 
 ## 构建与启停
 
+生产模板已独立，见[Java CD](java-cd-architecture.md)。以下命令只在隔离开发主机执行。
+
 使用 Docker Engine、BuildKit、支持 raw env_file 的 Compose v2.30+、Bash、curl 和 Python 3。首次在线构建需要基础镜像、Maven Central 和项目依赖仓库。以下命令从仓库根执行。
 
 ```bash
@@ -18,20 +20,20 @@ cd deploy/java-backend
 (umask 077 && cp -n java.env.example java.env)
 # 用编辑器填好 java.env 后继续
 bash test-env.sh
-docker compose config -q
-docker compose build backend
+docker compose -f compose.local.yaml config -q
+docker compose -f compose.local.yaml build backend
 bash start.sh
 python3 test-health.py
-docker compose ps
-docker compose restart backend
+docker compose -f compose.local.yaml ps
+docker compose -f compose.local.yaml restart backend
 bash start.sh
 python3 test-health.py
-docker compose stop backend
+docker compose -f compose.local.yaml stop backend
 # 如果需要移除本项目容器和默认网络并保留命名卷
-docker compose down
+docker compose -f compose.local.yaml down
 ```
 
-[启动脚本](../../deploy/java-backend/start.sh)使用已构建的本地镜像，先等 Docker 存活，再给就绪探针约 90 秒。失败返回非零，保留现场。排障可在受控终端查看 `docker compose logs --tail 100 backend`。配置变更后再次执行脚本以重建容器。不可使用 `down -v`。不要打印完整 Compose 配置、容器环境或直接共享业务日志。
+[启动脚本](../../deploy/java-backend/start.sh)使用已构建的本地镜像，先等 Docker 存活，再给就绪探针约 90 秒。失败返回非零，保留现场。排障可在受控终端查看 `docker compose -f compose.local.yaml logs --tail 100 backend`。配置变更后再次执行脚本以重建容器。不可使用 `down -v`。不要打印完整 Compose 配置、容器环境或直接共享业务日志。
 
 ## 配置与隔离
 
@@ -47,7 +49,7 @@ docker compose down
 |SCHEDULE_PASSWORD、SCHEDULE_TOKEN|仅为占位符解析注入独立无效随机值，调度地址保留回环|
 |双 profile、端口、日志和开关|沿用模板，prod 配置配合隔离测试连接，日志不采集请求和响应正文|
 
-[Compose](../../deploy/java-backend/compose.yaml) 项目 teaching-aid-java、容器 teaching-aid-java-backend、独立默认网络。只发布 127.0.0.1:18001。未定义数据库或 Python 服务。容器内 localhost 指向自身。已有隔离依赖容器可在 `docker compose create --no-build` 后接入 teaching-aid-java_default，使用容器 DNS，结束后先断开再 down。未来另行批准共享网络。禁止将 /actuator 转发到公网。
+[Compose](../../deploy/java-backend/compose.local.yaml) 项目 teaching-aid-java、容器 teaching-aid-java-backend、独立默认网络。只发布 127.0.0.1:18001 到容器 8080。未定义数据库或 Python 服务。容器内 localhost 指向自身。已有隔离依赖容器可在 `docker compose -f compose.local.yaml create --no-build` 后接入 teaching-aid-java_default，使用容器 DNS，结束后先断开再 down。未来另行批准共享网络。禁止将 /actuator 转发到公网。
 
 文件卷挂到 /app/data/file，日志卷挂到 /app/logs，运行 UID/GID 10001。需核实 sys_storage 选择的 Linux 路径，工作目录 /app/bin 下的 ../data/file/ 指向文件卷。历史默认 local_dev 为 Windows 路径，local_prod 未启用。挂卷不会修改库中配置或搬移旧文件。头像子路径 user/avatar/，单文件 10 MB、每次请求 20 MB。另行验收实际上传、下载和库内二进制备份。
 

@@ -15,7 +15,7 @@ CI_DB_PASSWORD=$(openssl rand -hex 24)
 CI_REDIS_PASSWORD=$(openssl rand -hex 24)
 CI_ROOT_PASSWORD=$(openssl rand -hex 24)
 compose_ci() {
-  docker compose --env-file /dev/null -p "$project" -f compose.yaml -f ci/compose.yaml "$@"
+  docker compose --env-file /dev/null -p "$project" -f compose.local.yaml -f ci/compose.yaml "$@"
 }
 cleanup() {
   local rc=$?

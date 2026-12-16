@@ -56,6 +56,9 @@
 | [Java CD 前置治理](development/java-cd-foundation.md) | 探针、配置、隔离验证与容器化约束 |
 | [Java 本地容器化](development/java-docker.md) | Thin JAR 镜像、独立 Compose、启动与验收 |
 | [Java 迁移审计](development/java-migration-audit.md) | MySQL 变更逐项分类、风险与审核流程 |
+| [Java CD 服务器初始化与独立身份](development/java-server-bootstrap.md) | Python 密钥审计、Java 双密钥、GitHub 环境和 Xshell 权限清单，待评审 |
+| [Java CD 架构](development/java-cd-architecture.md) · [签名协议](development/java-cd-protocol.md) · [运行手册](development/java-cd-operations.md) | 离线摘要部署、健康检查、回滚与本地复验 |
+| [Java CD 安全](development/java-cd-security.md) · [数据库部署风险](development/java-database-deployment-risk.md) | 权限边界、历史迁移与后台任务上线条件 |
 | [Python 启动与接入指南](../python-service/README.md) | 本地安装、运行、日志、依赖注入和 Service 示例 |
 | [Python 发布与部署](development/python-deployment.md) | Actions、服务器首次配置、Secrets、健康检查和回滚 |
 | [Python 工程规范](development/python-standards.md) | 专项开发规范、测试方法、PR 审核与交付 |

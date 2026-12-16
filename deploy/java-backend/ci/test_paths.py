@@ -36,6 +36,7 @@ class TriggerTests(unittest.TestCase):
             ("deploy/java-backend/Dockerfile", (True, False)),
             (".github/workflows/java-image.yml", (True, False)),
             (".github/workflows/java-ci.yml", (True, False)),
+            (".github/workflows/deploy-java.yml", (True, False)),
             (".github/scripts/smoke-java.sh", (True, False)),
             ("python-service/app/main.py", (False, True)),
             ("deploy/python-service/compose.yaml", (False, True)),
@@ -47,6 +48,26 @@ class TriggerTests(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertEqual(tuple(matches(t["push"]["paths"], path) for t in (java, python)), expected)
+
+    def test_java_release_chain(self):
+        jobs = workflow("java-image")["jobs"]
+        gate = jobs["check-java-scope"]
+        self.assertEqual(gate["needs"], "publish")
+        for required in ("vars.JAVA_CD_ENABLED == 'true'", "github.event_name == 'push'",
+                         "needs.publish.outputs.sha == github.sha", "needs.publish.outputs.digest != ''"):
+            self.assertIn(required, gate["if"])
+        job = jobs["deploy"]
+        self.assertEqual(job["needs"], ["publish", "check-java-scope"])
+        self.assertNotIn("secrets", job)
+        self.assertEqual(job["uses"], "./.github/workflows/deploy-java.yml")
+        cd = workflow("deploy-java")
+        self.assertEqual(list(cd["on"]), ["workflow_call"])
+        release = cd["jobs"]["release"]
+        self.assertEqual(release["needs"], "authorize")
+        self.assertEqual(release["environment"], "java-production")
+        self.assertEqual(release["permissions"], {"contents": "read", "packages": "read"})
+        self.assertEqual(release["concurrency"]["cancel-in-progress"], "false")
+        self.assertNotIn("environment", cd["jobs"]["authorize"])
 
     def test_deploy_and_publish(self):
         deploy = workflow("deploy-python")

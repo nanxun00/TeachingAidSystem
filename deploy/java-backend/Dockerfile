@@ -43,7 +43,7 @@ COPY --from=build /src/continew-server/target/app/config/templates/import/user.x
 COPY --from=build /src/continew-server/target/app/config/templates/mail/captcha.ftl /app/config/templates/mail/
 COPY deploy/java-backend/check-env.sh deploy/java-backend/entrypoint.sh /app/
 USER 10001:10001
-EXPOSE 18001
+EXPOSE 8080
 HEALTHCHECK --start-period=90s --interval=15s --timeout=5s --retries=3 \
-    CMD curl -fsS --max-time 4 http://127.0.0.1:18001/actuator/health/liveness | grep -Fxq '{"status":"UP"}'
+    CMD curl -fsS --max-time 4 http://127.0.0.1:8080/actuator/health/liveness | grep -Fxq '{"status":"UP"}'
 ENTRYPOINT ["/bin/bash", "/app/entrypoint.sh"]
