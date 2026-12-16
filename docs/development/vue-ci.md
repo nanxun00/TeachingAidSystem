@@ -4,7 +4,7 @@
 
 ## 触发和验收
 
-[Vue CI](../../.github/workflows/vue-ci.yml) 在目标为 main 的 PR 和 main 推送中匹配 `frontend/**`、`docs/development/eslint-baseline.json` 或工作流自身。默认分支收录后可手动运行。同事件同 PR 或分支取消旧运行，限时 20 分钟。沿用 Java CI 的 Ubuntu 24.04、完整 Action SHA、只读仓库权限与七天产物保留期。按锁文件缓存 pnpm store，每次冻结安装。
+[Vue CI](../../.github/workflows/vue-ci.yml) 提供 `workflow_call` 和手动触发。main 相关 PR 或推送由 [Vue image](vue-image.md) 按路径触发源码检查并继续镜像冒烟。默认分支收录后可单独手动运行 Vue CI。同事件同 PR 或分支取消旧运行，限时 20 分钟。沿用 Java CI 的 Ubuntu 24.04、完整 Action SHA、只读仓库权限与七天产物保留期。按锁文件缓存 pnpm store，每次冻结安装。
 
 2026-12-15 查询 main 分支 API，保护关闭，必需检查列表为空。GitHub [路径过滤规则](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)可能让未触发的必需检查一直 Pending。保持路径隔离时不要把 Vue verify 单独设为必需。若需强制门禁，可改为所有 PR 启动轻量工作流，在作业内判断变更，仅相关改动运行 Vue，并要求统一汇总作业通过。变更检测失败也应阻止合并。
 

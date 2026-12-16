@@ -1,22 +1,14 @@
 name: Vue CI
 
 on:
-  pull_request:
-    branches: [main]
-    paths: &vue_paths
-      - 'frontend/**'
-      - 'docs/development/eslint-baseline.json'
-      - '.github/workflows/vue-ci.yml'
-  push:
-    branches: [main]
-    paths: *vue_paths
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: vue-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: vue-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
