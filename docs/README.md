@@ -1,6 +1,6 @@
 # 教学辅助系统文档索引
 
-> 状态：现行入口 ｜ 更新：2026-12-14 ｜ 对象：新成员、各团队维护者、验收人员和 Codex
+> 状态：现行入口 ｜ 更新：2026-12-15 ｜ 对象：新成员、各团队维护者、验收人员和 Codex
 
 从[根 README](../README.md)了解项目，在[根 AGENTS.md](../AGENTS.md)核对工程约束，再阅读[团队职责](team/responsibilities.md)、[系统架构](architecture/system.md)和任务对应的专业文档。
 
@@ -52,6 +52,8 @@
 
 | 文档 | 用途 |
 | --- | --- |
+| [Vue 构建与持续集成](development/vue-ci.md) | 前端检查、构建产物、基线问题与分支保护 |
+| [Vue ESLint 审计](development/vue-eslint-audit.md) · [基线与评审](development/eslint-baseline.md) | 存量诊断、增量检查、安全登记与基线更新 |
 | [Java 构建与持续集成](development/java-ci.md) | Maven Wrapper、本地验证、工作流触发与产物 |
 | [Java CD 前置治理](development/java-cd-foundation.md) | 探针、配置、隔离验证与容器化约束 |
 | [Java 本地容器化](development/java-docker.md) | Thin JAR 镜像、独立 Compose、启动与验收 |
