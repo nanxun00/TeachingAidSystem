@@ -53,6 +53,7 @@
 | 文档 | 用途 |
 | --- | --- |
 | [Vue 构建与持续集成](development/vue-ci.md) | 前端检查、构建产物、基线问题与分支保护 |
+| [Vue ESLint 审计](development/vue-eslint-audit.md) · [基线与评审](development/eslint-baseline.md) | 存量诊断、增量检查、安全登记与基线更新 |
 | [Java 构建与持续集成](development/java-ci.md) | Maven Wrapper、本地验证、工作流触发与产物 |
 | [Java CD 前置治理](development/java-cd-foundation.md) | 探针、配置、隔离验证与容器化约束 |
 | [Java 本地容器化](development/java-docker.md) | Thin JAR 镜像、独立 Compose、启动与验收 |
