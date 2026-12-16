@@ -1,0 +1,120 @@
+name: Vue image
+
+on:
+  pull_request:
+    branches: [main]
+    paths: &vue_image_paths
+      - 'frontend/**'
+      - 'deploy/frontend/**'
+      - 'docs/development/eslint-baseline.json'
+      - '.github/workflows/vue-ci.yml'
+      - '.github/workflows/vue-image.yml'
+      - '.gitattributes'
+  push:
+    branches: [main]
+    paths: *vue_image_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vue-image-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VUE_CANDIDATE_IMAGE: teaching-aid-vue-ci:${{ github.sha }}
+
+jobs:
+  verify:
+    name: Verify Vue source
+    uses: ./.github/workflows/vue-ci.yml
+
+  smoke:
+    name: Build and smoke-test Vue image
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      checksum: ${{ steps.save.outputs.checksum }}
+      configuration: ${{ steps.build.outputs.configuration }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Test publication safeguards
+        run: python3 -B -m unittest discover -s deploy/frontend/ci
+
+      - name: Build candidate once
+        id: build
+        env:
+          VUE_PUBLISH_REQUESTED: ${{ github.event_name == 'push' && github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main' && vars.VUE_IMAGE_PUBLISH_ENABLED == 'true' }}
+          VUE_RELEASE_CLIENT_ID: ${{ vars.VUE_RELEASE_CLIENT_ID }}
+          VUE_RELEASE_API_DOC_BASE_URL: ${{ vars.VUE_RELEASE_API_DOC_BASE_URL }}
+        run: bash deploy/frontend/ci/build-image.sh
+
+      - name: Run the disposable gateway and backend smoke tests
+        run: python3 -B deploy/frontend/smoke/run.py --image "$VUE_CANDIDATE_IMAGE"
+
+      - name: Archive the tested release candidate
+        id: save
+        if: github.event_name == 'push' && github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main' && vars.VUE_IMAGE_PUBLISH_ENABLED == 'true'
+        run: |
+          docker save --output "$RUNNER_TEMP/vue-image.tar" "$VUE_CANDIDATE_IMAGE"
+          checksum=$(sha256sum "$RUNNER_TEMP/vue-image.tar")
+          echo "checksum=${checksum%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the tested image archive
+        id: upload
+        if: steps.save.outcome == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: vue-tested-image-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vue-image.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish the tested Vue image
+    needs: smoke
+    if: github.event_name == 'push' && github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main' && vars.VUE_IMAGE_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: vue-image-ghcr-main
+      cancel-in-progress: false
+    outputs:
+      sha: ${{ steps.publish.outputs.sha }}
+      digest: ${{ steps.publish.outputs.digest }}
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ needs.smoke.outputs.artifact }}
+          path: ${{ runner.temp }}/vue-tested
+          merge-multiple: true
+
+      - name: Verify and load the tested archive
+        env:
+          VUE_TESTED_CHECKSUM: ${{ needs.smoke.outputs.checksum }}
+        run: |
+          cd "$RUNNER_TEMP/vue-tested"
+          [[ $VUE_TESTED_CHECKSUM =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  vue-image.tar\n' "$VUE_TESTED_CHECKSUM" | sha256sum --check --strict -
+          docker load --input vue-image.tar
+
+      - name: Publish the SHA tag and verify its manifest
+        id: publish
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VUE_TESTED_CONFIGURATION: ${{ needs.smoke.outputs.configuration }}
+        run: python3 -B deploy/frontend/ci/publish.py

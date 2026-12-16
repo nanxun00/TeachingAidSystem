@@ -1,0 +1,19 @@
+name: teaching-aid-vue-local
+services:
+  frontend:
+    image: teaching-aid-vue:local
+    build:
+      context: ../..
+      dockerfile: deploy/frontend/Dockerfile
+      args:
+        VITE_CLIENT_ID: ${VUE_LOCAL_CLIENT_ID:-local-container-demo}
+        VITE_API_BASE_URL: ${VUE_LOCAL_API_DOC_BASE_URL:-}
+    ports:
+      - "127.0.0.1:${VUE_LOCAL_PORT:-18002}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
