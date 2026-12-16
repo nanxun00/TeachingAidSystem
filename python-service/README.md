@@ -76,8 +76,24 @@ docker stop teaching-aid-python-service-local
 | CHAT_MODEL | local-chat | 传给文本 Provider 的模型标识 |
 | EMBEDDING_MODEL | local-embedding | 传给向量 Provider 的模型标识；测试可指定 fixture 版本 |
 | MODEL_TIMEOUT_SECONDS | 15 | 单次模型调用的正有限秒数，超时取消调用并映射到 503 |
+| MINERU_API_URL | https://mineru.net/api | MinerU 官方云端 API 基地址 |
+| MINERU_API_KEY | 无 | 本地 MinerU API Key；只放环境变量或未提交的 `.env` |
+| MINERU_TIER | standard | PDF/图片云端解析档位；Office 由 MinerU 固定使用 flash 原生路径 |
+| MINERU_OCR_MODE | auto | auto / txt / ocr |
+| MINERU_INCLUDE_IMAGES | false | 是否下载解析后的图片素材 |
+| MINERU_POLL_TIMEOUT_SECONDS | 600 | MinerU 云端任务轮询超时的正有限秒数 |
+| DATABASE_URL | 无 | 正式 Document Repository 的 PostgreSQL async URL；使用 SecretStr，只放本地 `.env`/环境变量 |
 
-配置优先级：显式 Settings 参数 > 环境变量 > 服务目录 .env > 默认值。配置不合法会阻止启动。真实 .env 被 Git 忽略；.env.example 只含安全示例。无论命令工作目录如何，.env 都从服务根目录读取。
+配置优先级：显式 Settings 参数 > 环境变量 > 服务目录 .env > 默认值。配置不合法会阻止启动。真实 .env 被 Git 忽略；.env.example 只含安全示例。MinerU Key 使用 `SecretStr` 并在序列化中隐藏。无论命令工作目录如何，.env 都从服务根目录读取。
+
+Document 已完成 SQLAlchemy async Repository 和 Alembic 初始迁移。配置 `DATABASE_URL` 后执行：
+
+```bash
+uv run --locked alembic upgrade head
+uv run --locked alembic check
+```
+
+PostgreSQL 集成测试需显式提供 `TEST_DATABASE_URL`，避免误用开发库。当前已使用本地隔离 PostgreSQL 16 验证迁移往返、并发保存、重启读取、tenant 隔离和任务租约恢复。
 
 ## 请求追踪与日志
 
@@ -123,7 +139,7 @@ pytest 在收集用例前屏蔽宿主服务配置和本地 `.env`。配置优先
 2. 业务 Service 通过构造参数接收 `ModelGateway` 或 `JavaClient`。模型网关支持 `chat(messages)`、`embed(texts)`，模型由 Settings 选择。每次调用有总超时，默认一次尝试。文本须非空，向量按输入顺序返回，并校验数量、同批维度和有限数值。保存索引时由模块记录实际模型版本及维度。供应商实现与真实质量评测待接入。
 3. JavaClient 当前支持 `await client.get_resource(resource_id, principal)`，返回公共 ResourceRef。受保护的业务应先调用 `require_authorized_user`，从已验证委托取得 principal。合成权限示例见 [授权契约测试](tests/contract/test_platform_security.py)。其他模块可直接使用 [五路报文样本](docs/fixtures/contracts.json) 测试输入快照。
 4. [适配器替身](tests/fakes/integrations.py) 提供 `FakeModelProvider(reply=..., vectors=...)` 和 `FakeJavaClient(principal=..., resources=...)`。单元测试直接传入实例；HTTP 测试通过每个 app 的 `dependency_overrides[get_model_provider]` 或 `dependency_overrides[get_java_client]` 返回替身。默认装配报告依赖不可用。业务模块只导入公开类型，测试代码负责选择替身。[完整测试](tests/test_service_integration.py)
-5. TaskAccepted、AITask、TaskEvent 可用于本地序列化和事件校验。任务投递、持久化、SSE 传输、重放及对象存储随需要这些能力的集成用例实施。首批 Service 可以直接异步调用。
+5. TaskAccepted、AITask、TaskEvent 可用于本地序列化和事件校验。Document 已提供 Task/Outbox、原子 claim/lease、Worker、opt-in HTTP 202/状态/SSE 和 SQLite 实库 E2E；Embedding、BM25、索引验证和检索属于独立 Retrieval 模块，正式 Java 认证、Taskiq/RabbitMQ 与 MinIO 仍待联调。
 
 ```bash
 uv run --locked pytest -q tests/test_service_integration.py

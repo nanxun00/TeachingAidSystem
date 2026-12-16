@@ -1,0 +1,32 @@
+{
+  "metadata": {
+    "file_suffix": "pdf",
+    "producer": {"name": "mineru", "version": "4.1.7"},
+    "document": {}
+  },
+  "extensions": {"mineru": {"tier": "standard", "parse_mode": "ocr"}},
+  "pages": [
+    {
+      "page_idx": 0,
+      "blocks": [
+        {
+          "type": "text",
+          "index": 0,
+          "bbox": [0.037, 0.163, 0.163, 0.205],
+          "content": [{"type": "text", "content": "MinerU image OCRsmoke"}]
+        },
+        {
+          "type": "text",
+          "index": 1,
+          "bbox": [0.036, 0.357, 0.177, 0.399],
+          "content": [
+            {"type": "text", "content": "Queue follows first in first out."}
+          ]
+        }
+      ]
+    }
+  ],
+  "is_full_document": true,
+  "schema": "docvortex.middle",
+  "schema_version": "2.0"
+}

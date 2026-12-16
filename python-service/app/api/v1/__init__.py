@@ -1,0 +1,1 @@
+"""Versioned platform HTTP adapters."""

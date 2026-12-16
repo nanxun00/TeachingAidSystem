@@ -1,0 +1,23 @@
+{
+  "synthetic_single_page.pdf.b64": {
+    "size": 431,
+    "sha256": "3de2b3788e3232e4fcc07525e218a18d7d81a158d452654317a044163dfb710b",
+    "mimeType": "application/pdf",
+    "source": "synthetic pypdf blank page",
+    "description": "Single-page PDF transport and MinerU boundary fixture"
+  },
+  "synthetic_two_pixel.png.b64": {
+    "size": 71,
+    "sha256": "ce8c14da7c7aefbaf890d5ca69fa2016588c186661fb599c4838bb93e6066441",
+    "mimeType": "image/png",
+    "source": "synthetic zlib-encoded PNG",
+    "description": "Two-by-two PNG transport and MinerU boundary fixture"
+  },
+  "corrupt_synthetic.pdf.b64": {
+    "size": 58,
+    "sha256": "a0773097891cf7e3fc10497438c15760dd525b1f0a468dfb75aa20256dd26013",
+    "mimeType": "application/pdf",
+    "source": "synthetic corrupt PDF header",
+    "description": "Invalid PDF fixture for error-path regression"
+  }
+}
