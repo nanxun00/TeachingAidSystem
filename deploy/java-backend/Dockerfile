@@ -1,4 +1,6 @@
-FROM eclipse-temurin:17-jdk-jammy AS build
+# CI supplies this named context. A standalone build downloads the same pinned ZIP.
+FROM scratch AS mavenzip
+FROM eclipse-temurin:17-jdk-jammy AS wrapper
 WORKDIR /src
 # Wrapper 3.3.4 selects tar.gz without unzip, but its checksum pins the ZIP.
 # Use JDK jar for the wrapper's single "unzip [-q] archive -d directory" call.
@@ -15,6 +17,15 @@ chmod +x apache-maven-*/bin/mvn
 EXTRACT
 chmod +x /usr/local/bin/unzip
 SETUP
+# Keep the verified Wrapper installation outside the mutable dependency cache.
+ENV MAVEN_USER_HOME=/opt/maven-wrapper
+COPY java-backend/mvnw ./
+COPY java-backend/.mvn/wrapper/maven-wrapper.properties .mvn/wrapper/
+COPY --chmod=755 deploy/java-backend/ci/maven-distribution.sh /opt/bootstrap/wget
+RUN --mount=type=bind,from=mavenzip,target=/prefetch \
+    PATH="/opt/bootstrap:$PATH" MVNW_VERBOSE=true sh ./mvnw --version
+
+FROM wrapper AS build
 COPY java-backend/ ./
 RUN --mount=type=cache,id=teaching-aid-java-maven,target=/root/.m2 \
     sh ./mvnw -B -ntp clean verify -DincludeScope=runtime

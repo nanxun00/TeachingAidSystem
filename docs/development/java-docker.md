@@ -55,7 +55,11 @@ docker compose -f compose.local.yaml down
 
 ## 镜像与探针
 
-[Dockerfile](../../deploy/java-backend/Dockerfile) 在仓库根上下文使用[专属忽略规则](../../deploy/java-backend/Dockerfile.dockerignore)，不改变 Python 上下文。JDK 17 使用 Wrapper 3.9.16 和独立 Maven 缓存执行 clean verify，includeScope=runtime 只限制依赖复制，测试仍运行。构建阶段用 JDK 的 jar 解压 Wrapper 校验过的 ZIP，避免缺少 unzip 时切换为校验值不匹配的 tar.gz。升级 Wrapper 时需复核解压参数。禁止用构建参数传入凭据。
+[Dockerfile](../../deploy/java-backend/Dockerfile) 在仓库根上下文使用[专属忽略规则](../../deploy/java-backend/Dockerfile.dockerignore)，不改变 Python 上下文。JDK 17 使用 Wrapper 3.3.4、Maven 3.9.16 和独立 Maven 依赖缓存执行 clean verify，includeScope=runtime 只限制依赖复制，测试仍运行。构建阶段用 JDK 的 jar 解压 Wrapper 校验过的 ZIP，避免缺少 unzip 时切换为校验值不匹配的 tar.gz。升级 Wrapper 时需复核解压参数。禁止用构建参数传入凭据。
+
+[镜像工作流](../../.github/workflows/java-image.yml)在 Runner 预取发行 ZIP，以 Buildx 命名上下文 `mavenzip` 只读挂载。直接构建不传该上下文时，Docker 在空白 Wrapper 层使用同一[下载脚本](../../deploy/java-backend/ci/maven-distribution.sh)。按[项目固定值](../../java-backend/.mvn/wrapper/maven-wrapper.properties)校验 SHA256。主地址 repo.maven.apache.org 下载失败时再尝试 repo1.maven.org，curl 对瞬时错误每个地址最多重试两次。校验失败立即停止。
+
+仅在 `mvnw --version` 步骤通过 PATH 适配 Wrapper 3.3.4 的 `wget URL -O 目标` 调用。Wrapper 在解压前再次校验 ZIP。升级 Wrapper 时需复核下载参数和解压参数。Maven 安装目录保留在构建层，依赖继续复用 BuildKit 的 /root/.m2 缓存。冷缓存仍需访问项目依赖仓库。
 
 默认 thin-jar 产物为 continew-server/target/app。入口 exec java -jar continew-admin.jar，主类 top.continew.admin.ContiNewAdminApplication。构建核对清单相对路径和 lib 文件集合。只带基础、prod、Logback 配置及导入和邮件模板。基础 YAML 仍 include generator，镜像不带生成器配置。2 GiB 容器上限，初始堆 15%、最大堆 60%，保留堆外空间。失败最多重启三次。SIGTERM 直达 Java，Spring 每阶段 30 秒，Compose 等待 60 秒。
 

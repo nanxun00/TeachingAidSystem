@@ -115,3 +115,7 @@ Java 完整 verify 通过 9 模块、40 项测试。生产模板检查通过。�
 ## 2026-12-16 — Java CD 第二阶段本地验收
 
 [独立发布链路](java-cd-architecture.md)接入已发布的 SHA 与 Digest，新增受限 SSH、签名校验、部署锁和应用回滚。Java 改为 127.0.0.1:18001 映射容器 8080。[本地测试与日志](java-cd-operations.md)记录 86 项测试通过，SSH 边界与 Docker 事务分开验收。生产开关默认关闭，仍需 GitHub 审批、Xshell 初始化、Python 网络变更授权及[数据库和后台任务签核](java-database-deployment-risk.md)。
+
+## 2026-12-16 — Java 镜像构建的 Maven 下载修复
+
+PR #19 两次在构建容器内下载 Maven 3.9.16 ZIP 失败，日志没有 HTTP 状态码。[镜像构建](java-docker.md)改为 Runner 预取并校验，Wrapper 3.3.4 在构建阶段复核 SHA256。本地已验证空 Wrapper 缓存下载、主地址故障切换、断网安装与损坏包拒绝。依赖缓存下 clean verify 通过 9 个模块、40 项测试。Buildx 镜像清单匹配 366 个依赖，冒烟和 18 项相关 Python 测试通过。未运行会生成 SSH 密钥的测试，修复仍待远端 Actions 验证。
