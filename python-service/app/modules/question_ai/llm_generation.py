@@ -8,6 +8,8 @@ QuestionAIService 的校验、查重与状态判定都不需要改动。
 - 模型只写题干、选项、答案、解析、分值与难度；草稿 ID、知识点、证据、
   生成元数据由 C 填写，模型无法伪造；
 - 输出必须是 JSON，解析或结构校验失败时有限重试，仍失败抛模型不可用；
+- 正式出题失败时不回退 Mock，由调用方提示教师 GENERATION_FAILED_MESSAGE；
+  Mock 只用于测试与明确标注的演示（2026-12-15 负责人确认）；
 - 超时由平台网关负责，重试只针对可重试错误；
 - 与 Mock 一致：一次只生成一条草稿，`count > 1` 由上层按需循环调用。
 """
@@ -30,6 +32,10 @@ from app.modules.question_ai.schemas import (
     QuestionType,
 )
 from app.platform.model_gateway import ChatMessage, ChatResult, ModelGateway
+
+# 正式出题失败时给教师看的提示。C 只抛 ModelUnavailableError，由调用方展示这句；
+# 不允许用 Mock 草稿冒充"按本次要求生成"的结果（2026-12-15 负责人确认）。
+GENERATION_FAILED_MESSAGE = "本次出题失败，请重试或手动出题"
 
 # 模型只允许决定这几个字段；其余字段由 C 赋值。
 _ALLOWED_KEYS = (
