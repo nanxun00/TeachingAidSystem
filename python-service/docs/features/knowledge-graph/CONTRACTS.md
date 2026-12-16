@@ -4,6 +4,9 @@
 `docs/contracts/python-data.md` 第 4 节（camelCase、枚举大写），新增字段在 §4
 单独列出并标注需要确认。
 
+> 2026-12-16 接口对齐轮补充了更完整的接口清单、跨模块字段映射与样例：
+> 见 [INTERFACES.md](INTERFACES.md)。B↔C、B↔D 的字段/枚举差异和公共契约提案集中在该文档 §6、§8、§10。
+
 ## 1. A → B：消费方输入的 `DocumentChunk`
 
 B 只读取 A 的公开契约字段，不读取 A 的存储或内部实现：
