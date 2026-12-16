@@ -1,13 +1,16 @@
+# 本地开发需注入的环境变量（配置文件不保留任何固定凭据）：
+#   ACCESS_TOKEN_JWT_SECRET、REFRESH_TOKEN_SECRET、DB_PWD、
+#   FIELD_ENCRYPT_PASSWORD、FIELD_ENCRYPT_PUBLIC_KEY、FIELD_ENCRYPT_PRIVATE_KEY、
+#   SCHEDULE_PASSWORD、SCHEDULE_TOKEN
 --- ### 应用配置
 application:
-  # URL（跨域配置默认放行此 URL，第三方登录回调默认使用此 URL 为前缀，请注意更改为你实际的前端 URL）
+  # 本地开发前端地址；生产环境在 application-prod.yml 中把 * 替换为实际 HTTPS 域名。
   url: http://localhost:5173
 
 
 --- ### Refresh Token 配置
 continew-starter.refresh-token:
-  # 团队共享的开发环境固定密钥；仅用于 dev，禁止与 Access Token 的 JWT 密钥复用。
-  secret: 80B38761234D4D108BAF2022065FE6E6
+  # 密钥统一由 application.yml 的 ${REFRESH_TOKEN_SECRET} 提供，禁止在配置文件中固化。
   # 可配置精确 Origin 或 http[s]://*.example.com 子域通配符。
   cookie-allowed-origins:
     - http://localhost:5173
@@ -20,9 +23,7 @@ continew-starter.tenant:
   enabled: false
 
 --- ### Sa-Token 配置
-sa-token:
-  # 团队共享的开发环境固定密钥；生产环境必须通过环境变量覆盖。
-  jwt-secret-key: C1C626D887634D838EDB8D3C5391E3DC
+# JWT 密钥统一由 application.yml 的 ${ACCESS_TOKEN_JWT_SECRET} 提供，开发环境同样通过环境变量注入。
 
 --- ### 服务器配置
 server:
@@ -35,7 +36,7 @@ spring.datasource:
   # 请务必提前创建好名为 continew_admin 的数据库，如果使用其他数据库名请注意同步修改 DB_NAME 配置
   url: jdbc:p6spy:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:continew_admin}?connectionTimeZone=Asia/Shanghai&useSSL=true&useUnicode=true&characterEncoding=utf8&rewriteBatchedStatements=true&autoReconnect=true&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true
   username: ${DB_USER:root}
-  password: ${DB_PWD:123456}
+  password: ${DB_PWD}
   driver-class-name: com.p6spy.engine.spy.P6SpyDriver
   #  # PostgreSQL 配置
   #  url: jdbc:p6spy:postgresql://${DB_HOST:127.0.0.1}:${DB_PORT:5432}/${DB_NAME:continew_admin}?options=-c%20TimeZone=Asia/Shanghai&sslmode=prefer&channelBinding=prefer&stringtype=unspecified
@@ -122,12 +123,11 @@ continew-starter.encrypt.field:
   enabled: true
   # 默认算法，即 @FieldEncrypt 默认采用的算法（默认：AES 对称加密算法）
   algorithm: AES
-  # 对称加密算法密钥（开发环境示例值，生产环境请通过环境变量注入）
-  password: abcdefghijklmnop
-  # 非对称加密算法密钥（在线生成 RSA 密钥对：http://web.chacuo.net/netrsakeypair）
-  # 以下为开发环境专用示例密钥对，仅供本地联调，禁止用于生产环境
-  public-key: MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBAM51dgYtMyF+tTQt80sfFOpSV27a7t9uaUVeFrdGiVxscuizE7H8SMntYqfn9lp8a5GH5P1/GGehVjUD2gF/4kcCAwEAAQ==
-  private-key: MIIBVQIBADANBgkqhkiG9w0BAQEFAASCAT8wggE7AgEAAkEAznV2Bi0zIX61NC3zSx8U6lJXbtru325pRV4Wt0aJXGxy6LMTsfxIye1ip+f2WnxrkYfk/X8YZ6FWNQPaAX/iRwIDAQABAkEAk/VcAusrpIqA5Ac2P5Tj0VX3cOuXmyouaVcXonr7f+6y2YTjLQuAnkcfKKocQI/juIRQBFQIqqW/m1nmz1wGeQIhAO8XaA/KxzOIgU0l/4lm0A2Wne6RokJ9HLs1YpOzIUmVAiEA3Q9DQrpAlIuiT1yWAGSxA9RxcjUM/1kdVLTkv0avXWsCIE0X8woEjK7lOSwzMG6RpEx9YHdopjViOj1zPVH61KTxAiBmv/dlhqkJ4rV46fIXELZur0pj6WC3N7a4brR8a+CLLQIhAMQyerWl2cPNVtE/8tkziHKbwW3ZUiBXU24wFxedT9iV # NOSONAR: 开发环境专用示例密钥，生产环境通过 FIELD_ENCRYPT_PRIVATE_KEY 注入
+  # 对称加密密钥通过环境变量注入，配置文件不保留固定值
+  password: ${FIELD_ENCRYPT_PASSWORD}
+  # RSA 密钥对通过环境变量注入，禁止在仓库中保存示例私钥
+  public-key: ${FIELD_ENCRYPT_PUBLIC_KEY}
+  private-key: ${FIELD_ENCRYPT_PRIVATE_KEY}
 
 --- ### 验证码配置
 continew-starter.captcha:
@@ -232,8 +232,6 @@ sa-token.extension:
   # 安全配置：排除（放行）路径配置
   security.excludes:
     - /error
-    - /actuator/health/liveness
-    - /actuator/health/readiness
     # 静态资源
     - /*.html
     - /*/*.html
@@ -275,8 +273,8 @@ snail-job:
       url: http://127.0.0.1:8080/snail-job
       # 用户名
       username: ${SCHEDULE_USERNAME:admin}
-      # 密码
-      password: ${SCHEDULE_PASSWORD:admin}
+      # 密码（通过环境变量注入，禁用固定默认值）
+      password: ${SCHEDULE_PASSWORD}
   ## OpenAPI 配置
   openapi:
     # 服务端 Web 端口（默认：8080，如果你部署的服务端改动了端口，这里也需要对应改动）
@@ -289,5 +287,5 @@ snail-job:
   namespace: ${SCHEDULE_NAMESPACE:764d604ec6fc45f68cd92514c40e9e1a}
   # 接入组名
   group: ${SCHEDULE_GROUP:continew-admin}
-  # 接入组 token
-  token: ${SCHEDULE_TOKEN:SJ_Wyz3dmsdbDOkDujOTSSoBjGQP1BMsVnj}
+  # 接入组 token（通过环境变量注入，禁用固定默认值）
+  token: ${SCHEDULE_TOKEN}

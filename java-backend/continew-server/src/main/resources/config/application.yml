@@ -13,11 +13,13 @@ application:
   contact:
     name: 教学辅助系统研发团队
     email: support@teaching-assistance.local
-    url: http://localhost:5173
+    # 站点地址占位符：上线前替换为实际前端域名（与 application.url 保持一致）
+    url: '*'
   ## 许可协议信息配置
   license:
     name: Internal Use
-    url: http://localhost:5173
+    # 站点地址占位符：上线前替换为实际前端域名（与 application.url 保持一致）
+    url: '*'
 
 --- ### AI 大模型服务配置（Python：只负责调用大模型，不连数据库；数据由 Java 端打包传入）
 ai:
@@ -220,9 +222,6 @@ nextdoc4j:
 
 --- ### 全局响应配置
 continew-starter.web.response:
-  exclude-urls:
-    - /actuator/health/liveness
-    - /actuator/health/readiness
   # 是否开启国际化（默认：false）
   i18n: false
   # 自定义失败 HTTP 状态码（默认：200，建议业务和通信状态码区分）
@@ -254,8 +253,6 @@ continew-starter.log:
     - RESPONSE_BODY
   # 高频读接口免日志：避免每次浏览都写 sys_log 放大数据库写压力（写操作仍全量记录）
   exclude-patterns:
-    - /actuator/health/liveness
-    - /actuator/health/readiness
     - /edu/bootstrap
     - /edu/graph
     - /edu/courses
@@ -489,30 +486,3 @@ auth:
       # 必须与 UserProfileController#updatePassword 一致，写错会导致过期用户无法自助改密
       - /user/profile/password
 
-
----
-management:
-  endpoints:
-    access:
-      default: none
-    web:
-      exposure:
-        include: health
-      discovery:
-        enabled: false
-    jmx:
-      exposure:
-        exclude: '*'
-  endpoint:
-    health:
-      access: read-only
-      show-details: never
-      show-components: never
-      probes:
-        enabled: true
-      validate-group-membership: true
-      group:
-        liveness:
-          include: livenessState
-        readiness:
-          include: readinessState,db,redis
