@@ -12,7 +12,7 @@
 --               必要时从备份恢复。
 -- =============================================================================
 
---changeset continew:edu-profile-gender-001
+--changeset continew:edu-profile-gender-001 context:@legacy-cleanup
 -- 师生个人资料支持性别；注册用户默认学生，删除访客分类数据
 ALTER TABLE `edu_student` ADD COLUMN `gender` TINYINT NOT NULL DEFAULT 1 COMMENT '性别：1男 2女';
 ALTER TABLE `edu_teacher` ADD COLUMN `gender` TINYINT NOT NULL DEFAULT 1 COMMENT '性别：1男 2女';

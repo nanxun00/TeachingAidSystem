@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Run from the repository root. Creates only an isolated, disposable fixture.
+set -euo pipefail
+image=${1:?provide the tested application image}
+historical=5ff3dab
+base=java-backend/continew-server/src/main/resources
+network="java-db-test-$(openssl rand -hex 6)"
+tmp=$(mktemp -d)
+container=
+copy=
+cleanup() {
+  [[ -z $container ]] || docker rm -fv "$container" >/dev/null
+  [[ -z $copy ]] || docker rm "$copy" >/dev/null
+  docker network rm "$network" >/dev/null
+  rm -r -- "$tmp"
+}
+docker network create --internal "$network" >/dev/null
+trap cleanup EXIT
+mkdir "$tmp/current" "$tmp/old"
+cp -r "$base/db" "$tmp/current/"
+git archive "$historical" "$base/db" | tar -x --strip-components=5 -C "$tmp/old"
+cp deploy/java-backend/ci/MigrateFixture.java "$tmp/"
+copy=$(docker create --network none "$image")
+docker cp "$copy:/app/lib" "$tmp/lib"
+MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
+MYSQL_PASSWORD=$(openssl rand -hex 24)
+READER_PASSWORD=$(openssl rand -hex 24)
+export MYSQL_ROOT_PASSWORD MYSQL_PASSWORD READER_PASSWORD
+export FIXTURE_PASSWORD=$MYSQL_PASSWORD
+database() {
+  [[ -z $container ]] || docker rm -fv "$container" >/dev/null
+  container=
+  container=$(docker run -d --network "$network" --network-alias mysql --tmpfs /var/lib/mysql \
+    -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD -e MYSQL_DATABASE=fixture -e MYSQL_USER=fixture mysql:8.4)
+  for attempt in {1..90}; do
+    if sql -e 'SELECT 1' >/dev/null 2>&1; then
+      docker exec -e MYSQL_ROOT_PASSWORD -e READER_PASSWORD "$container" sh -ec '
+        printf "CREATE USER reader@localhost IDENTIFIED BY \\047%s\\047; GRANT SELECT ON fixture.* TO reader@localhost;\n" "$READER_PASSWORD" |
+          MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot
+      '
+      return
+    fi
+    sleep 1
+  done
+  return 1
+}
+sql() {
+  docker exec -e MYSQL_PASSWORD -i "$container" sh -ec \
+    'MYSQL_PWD=$MYSQL_PASSWORD exec mysql -h127.0.0.1 -ufixture -N -B fixture "$@"' sql "$@"
+}
+migrate() {
+  docker run --rm --network "$network" -e FIXTURE_PASSWORD -v "$tmp:/fixture:ro" \
+    eclipse-temurin:17-jdk-jammy java -cp '/fixture/lib/*' /fixture/MigrateFixture.java "/fixture/$1"
+}
+snapshot() {
+  docker exec -e READER_PASSWORD -i "$container" sh -ec \
+    'MYSQL_PWD=$READER_PASSWORD exec mysql -ureader -N -B fixture' \
+    <deploy/java-backend/cd/database.sql | LC_ALL=C sort >"$tmp/observed"
+}
+admit() {
+  PYTHONPATH=deploy/java-backend/cd python3 -B - "$tmp/observed" <<'PY'
+import sys
+from pathlib import Path
+from database import compare
+compare(Path("deploy/java-backend/cd/database.baseline").read_text(), Path(sys.argv[1]).read_text())
+PY
+}
+database
+migrate current
+snapshot
+cmp deploy/java-backend/cd/database.baseline "$tmp/observed"
+admit
+cp "$tmp/observed" "$tmp/before"
+migrate current
+snapshot
+cmp "$tmp/before" "$tmp/observed"
+echo 'PASS fresh migration, admission and repeat migration'
+
+database
+migrate old
+sql <<'SQL'
+INSERT INTO edu_material_file (material_id,content) VALUES ('retained',X'ABCD');
+SQL
+migrate current
+snapshot
+admit
+[[ $(sql -e "SELECT HEX(content) FROM edu_material_file WHERE material_id='retained'") == ABCD ]]
+echo 'PASS historical upgrade, checksums and file data preservation'
+# Liquibase can skip checking the lock when there is no work queued.
+sql -e "DELETE FROM DATABASECHANGELOG WHERE ID='edu_student-gender-002'"
+sql -e "UPDATE DATABASECHANGELOGLOCK SET LOCKED=1, LOCKGRANTED=NOW(), LOCKEDBY='fixture' WHERE ID=1"
+snapshot
+if admit; then exit 1; fi
+if migrate current >"$tmp/locked.log" 2>&1; then exit 1; fi
+grep -i 'could not acquire change log lock' "$tmp/locked.log"
+sql -e 'UPDATE DATABASECHANGELOGLOCK SET LOCKED=0, LOCKGRANTED=NULL, LOCKEDBY=NULL WHERE ID=1'
+migrate current
+sql -e 'ALTER TABLE edu_material DROP INDEX idx_edu_material_file'
+snapshot
+if admit; then exit 1; fi
+sql -e "UPDATE DATABASECHANGELOG SET MD5SUM='9:00000000000000000000000000000000' WHERE ID='edu-table-002'"
+if migrate current >"$tmp/checksum.log" 2>&1; then exit 1; fi
+grep 'Validation Failed' "$tmp/checksum.log"
+echo 'PASS lock, schema drift and checksum rejection'

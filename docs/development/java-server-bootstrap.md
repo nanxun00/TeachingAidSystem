@@ -80,6 +80,10 @@ hit ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/python-service/cd/deploy.sh
 
 生产应用文件 `J/java.env` 依据[变量模板](../../deploy/java-backend/java.env.example)和[入口校验](../../deploy/java-backend/check-env.sh)配置，使用 raw 单行值，禁止 shell source 或将模板空值直接上线。包括独立 MySQL、Redis、JWT 双密钥、字段加密材料、HTTPS Origin、AI 地址、日志与无效调度占位值。两组 profile 为 prod，固定 `SERVER_PORT=8080`、`SPRING_LIQUIBASE_ENABLED=false`、`SNAIL_JOB_ENABLED=false`、`DEBUG=false`、`LOGGING_FILE_PATH=/app/logs`。不得混入 CD 私钥。设置 `AI_PYTHON_URL=http://teaching-aid-python:8000`。生产 Compose 用 J 作为 --project-directory，读取 ./java.env，禁用隐式 .env，使用 `--env-file /dev/null`，不额外创建 compose.env。image.env 为 JSON，记录 Git SHA、注册表 digest、本地镜像 ID、任务号、时间和结果，禁止 source。
 
+### 数据库准入文件
+
+将同一发布提交的 `database.py`、`database.sql` 和 `database.baseline` 安装到 `C`，所有者为 root，禁止部署账号写入。三项文件的 SHA256 同时进入发布签名。另由 root 安装 `C/database.cnf`，权限 0600。该文件保存在服务器本地，详见[数据库准入与迁移流程](java-database-deployment-risk.md#数据库准入与迁移流程)。
+
 ## 四、公钥格式、受控入口及 sudoers
 
 下列均为评审模板，尖括号内容无效。**只上传两份 Java 公钥**，通过可信管理通道交 root 校验并分别登记。不得追加到 hit 或 Python 的任何文件。

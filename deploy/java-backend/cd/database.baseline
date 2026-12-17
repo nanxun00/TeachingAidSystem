@@ -1,0 +1,791 @@
+change|??|1|db/changelog/mysql/plugin/plugin_tenant.sql|9:792d81fe9e0c97229f0003b12eafcba9
+change|charles7c|1|db/changelog/mysql/main_data.sql|9:533dc41e059eda2b38b540fac123ed17
+change|charles7c|1|db/changelog/mysql/main_table.sql|9:3cb2c536688f1ec8f836b2313ec46fd7
+change|charles7c|1|db/changelog/mysql/plugin/plugin_generator.sql|9:dd752bcc9cd8e151d29436247f31317b
+change|chengzi|1|db/changelog/mysql/plugin/plugin_open.sql|9:64c672f54bc61acb92acb9c7714a26f4
+change|continew|dashboard-geo-001|db/changelog/mysql/dashboard_geo_seed.sql|9:9bf32ed27b48d3ca15e60a6b7c29d79b
+change|continew|edu-category-001|db/changelog/mysql/edu_category_seed.sql|9:4a7facb6624daa60dcc98460c3deed57
+change|continew|edu-data-001|db/changelog/mysql/edu_data.sql|9:dd3980b594a3f04a0c698485da964ca7
+change|continew|edu-demo-seed-001|db/changelog/mysql/edu_demo_seed.sql|9:094fb397c33eaf880681bef83baa482b
+change|continew|edu-demo-seed-002|db/changelog/mysql/edu_demo_seed.sql|9:123daae1c12efb0b3211d086a8e20f47
+change|continew|edu-table-001|db/changelog/mysql/edu_table.sql|9:68cefe716c4314f215a074ec3380a973
+change|continew|edu-table-002|db/changelog/mysql/edu_table_patch.sql|9:c2362ad277698918260b42885f5c61d3
+change|continew|edu-table-003|db/changelog/mysql/edu_table_patch.sql|9:f1b78f4ea41fb0e0760b91592cdb7c8a
+change|continew|edu-table-004|db/changelog/mysql/edu_table_patch.sql|9:852aea2e0e3cae797e2c1d98ad3263d4
+change|continew|edu-table-005|db/changelog/mysql/edu_table_patch.sql|9:7e1353d18c4fb74c78010ceca0597b56
+change|continew|edu-table-006|db/changelog/mysql/edu_table_patch.sql|9:7954a6dbf79d47c157a39aa1449f3825
+change|continew|edu-table-007|db/changelog/mysql/edu_table_patch.sql|9:5e88b82a0a7b14a46b81b82f77e307fb
+change|continew|edu-table-008|db/changelog/mysql/edu_table_patch.sql|9:5c99fce6c67c985600d5d695b78e6adc
+change|continew|edu-table-009|db/changelog/mysql/edu_table_patch.sql|9:4cb0e133ce7f001c809b6316e01bae2e
+change|continew|edu-table-010|db/changelog/mysql/edu_table_patch.sql|9:d0135de22296364bdd27bbf66d29ac5c
+change|continew|edu-table-011|db/changelog/mysql/edu_table_patch.sql|9:e4d512fb4723119653f23b6c20d4c188
+change|continew|edu-table-012|db/changelog/mysql/edu_table_patch.sql|9:e4480b911299649f236da652a6081f20
+change|continew|edu-table-013|db/changelog/mysql/edu_table_patch.sql|9:8827acb66b383e383ffec2d7c92a51fc
+change|continew|edu-table-014|db/changelog/mysql/edu_table_patch.sql|9:8ec0d29dbf0e0b6d02d49da6395ed84c
+change|continew|edu-table-015|db/changelog/mysql/edu_table_patch.sql|9:b1d9760e1fd82ac9286c21d902e65abf
+change|continew|edu-table-016|db/changelog/mysql/edu_table_patch.sql|9:524769c82e55a43d9d3882906d08088e
+change|continew|edu-table-017|db/changelog/mysql/edu_table_patch.sql|9:d0f9faa859f37b5e2b5cd23ad5bfb66a
+change|continew|edu-table-018|db/changelog/mysql/edu_table_patch.sql|9:2c4031a0f1cd72efbb499ccbe8f11b6c
+change|continew|edu_student-gender-002|db/changelog/mysql/edu_gender_columns.sql|9:c2f4b4ffc4217cf7117ab224dede3d8a
+change|continew|edu_teacher-gender-002|db/changelog/mysql/edu_gender_columns.sql|9:9c5ea817bb6137beb75485eaf8865d93
+change|kai|1|db/changelog/mysql/plugin/plugin_schedule.sql|9:1c1df7e97438015fcdf04221ba60026d
+change|luoqiz|2|db/changelog/mysql/plugin/plugin_tenant.sql|9:7f03f2d655d78e9f67ac987322a3344a
+change|luoqiz|file-path-index-mysql|db/changelog/mysql/main_table.sql|9:82a6a9fa9cda8be423840f56155e7a19
+change|luoqiz|file-thumbnail-index-mysql|db/changelog/mysql/main_table.sql|9:f1d17cc82164a49d9862abca55053fa7
+change|luoqiz|refresh-token-idle-timeout-client-field-mysql|db/changelog/mysql/main_table.sql|9:12d5b26faf19ce0b8b2ecc2a79a45762
+change|luoqiz|refresh-token-mode-by-client-type-mysql|db/changelog/mysql/main_table.sql|9:0c79c4bdf2cd031eac9a9f71933af87c
+change|luoqiz|refresh-token-mode-client-field-mysql|db/changelog/mysql/main_table.sql|9:c83c8da17f6b873d756bde58d620eabc
+change|luoqiz|refresh-token-timeout-client-field-mysql|db/changelog/mysql/main_table.sql|9:b9a5f4c4671ece243ab9a2fb1c50e55a
+column|DATABASECHANGELOGLOCK|ID|int|NO
+column|DATABASECHANGELOGLOCK|LOCKEDBY|varchar(255)|YES
+column|DATABASECHANGELOGLOCK|LOCKED|tinyint|NO
+column|DATABASECHANGELOGLOCK|LOCKGRANTED|datetime|YES
+column|DATABASECHANGELOG|AUTHOR|varchar(255)|NO
+column|DATABASECHANGELOG|COMMENTS|varchar(255)|YES
+column|DATABASECHANGELOG|CONTEXTS|varchar(255)|YES
+column|DATABASECHANGELOG|DATEEXECUTED|datetime|NO
+column|DATABASECHANGELOG|DEPLOYMENT_ID|varchar(10)|YES
+column|DATABASECHANGELOG|DESCRIPTION|varchar(255)|YES
+column|DATABASECHANGELOG|EXECTYPE|varchar(10)|NO
+column|DATABASECHANGELOG|FILENAME|varchar(255)|NO
+column|DATABASECHANGELOG|ID|varchar(255)|NO
+column|DATABASECHANGELOG|LABELS|varchar(255)|YES
+column|DATABASECHANGELOG|LIQUIBASE|varchar(20)|YES
+column|DATABASECHANGELOG|MD5SUM|varchar(35)|YES
+column|DATABASECHANGELOG|ORDEREXECUTED|int|NO
+column|DATABASECHANGELOG|TAG|varchar(255)|YES
+column|edu_chapter|class_id|varchar(32)|YES
+column|edu_chapter|course|varchar(128)|YES
+column|edu_chapter|id|varchar(32)|NO
+column|edu_chapter|name|varchar(128)|YES
+column|edu_class|class_desc|varchar(512)|YES
+column|edu_class|created_at|bigint|YES
+column|edu_class|description|varchar(512)|YES
+column|edu_class|id|varchar(32)|NO
+column|edu_class|name|varchar(128)|NO
+column|edu_class|published|int|YES
+column|edu_class|teacher_id|varchar(32)|YES
+column|edu_course|class_id|varchar(32)|YES
+column|edu_course|id|varchar(32)|NO
+column|edu_course|name|varchar(128)|YES
+column|edu_material_file|content|longblob|NO
+column|edu_material_file|created_at|bigint|YES
+column|edu_material_file|file_name|varchar(255)|YES
+column|edu_material_file|file_size|bigint|YES
+column|edu_material_file|material_id|varchar(32)|NO
+column|edu_material_file|mime_type|varchar(128)|YES
+column|edu_material|cat|varchar(128)|YES
+column|edu_material|class_id|varchar(32)|YES
+column|edu_material|content|text|YES
+column|edu_material|cover_url|varchar(512)|YES
+column|edu_material|date|varchar(64)|YES
+column|edu_material|duration_sec|int|YES
+column|edu_material|dur|varchar(64)|YES
+column|edu_material|file_id|bigint|YES
+column|edu_material|file_size|bigint|YES
+column|edu_material|file_type|varchar(32)|YES
+column|edu_material|file_url|varchar(512)|YES
+column|edu_material|id|varchar(32)|NO
+column|edu_material|mime_type|varchar(128)|YES
+column|edu_material|name|varchar(255)|YES
+column|edu_material|published|int|YES
+column|edu_material|size|varchar(64)|YES
+column|edu_material|sort_no|int|YES
+column|edu_material|type|varchar(32)|YES
+column|edu_material|video|varchar(512)|YES
+column|edu_notice|attachments|text|YES
+column|edu_notice|content|text|YES
+column|edu_notice|create_user_string|varchar(64)|YES
+column|edu_notice|id|varchar(32)|NO
+column|edu_notice|is_timing|int|YES
+column|edu_notice|notice_methods|varchar(64)|YES
+column|edu_notice|notice_scope|varchar(32)|YES
+column|edu_notice|publish_time|bigint|YES
+column|edu_notice|status|varchar(8)|YES
+column|edu_notice|title|varchar(255)|YES
+column|edu_notice|type|varchar(32)|YES
+column|edu_paper|class_id|varchar(32)|YES
+column|edu_paper|date|varchar(64)|YES
+column|edu_paper|file_id|bigint|YES
+column|edu_paper|ids|text|YES
+column|edu_paper|id|varchar(32)|NO
+column|edu_paper|name|varchar(128)|YES
+column|edu_paper|owner_id|varchar(32)|YES
+column|edu_paper|published|int|YES
+column|edu_paper|subject|varchar(128)|YES
+column|edu_point|chapter|varchar(128)|YES
+column|edu_point|class_id|varchar(32)|YES
+column|edu_point|id|varchar(32)|NO
+column|edu_point|name|varchar(128)|YES
+column|edu_question|analysis|text|YES
+column|edu_question|answer|varchar(512)|YES
+column|edu_question|attachments|text|YES
+column|edu_question|class_id|varchar(32)|YES
+column|edu_question|difficulty|varchar(32)|YES
+column|edu_question|id|varchar(32)|NO
+column|edu_question|images|text|YES
+column|edu_question|options|text|YES
+column|edu_question|paper|varchar(128)|YES
+column|edu_question|point|varchar(128)|YES
+column|edu_question|published|int|YES
+column|edu_question|score|int|YES
+column|edu_question|stem|text|YES
+column|edu_question|type|varchar(32)|YES
+column|edu_record|accuracy|int|YES
+column|edu_record|class_id|varchar(32)|YES
+column|edu_record|correct_count|int|YES
+column|edu_record|duration|int|YES
+column|edu_record|id|varchar(32)|NO
+column|edu_record|items|text|YES
+column|edu_record|obj_count|int|YES
+column|edu_record|paper_id|varchar(32)|YES
+column|edu_record|paper_name|varchar(128)|YES
+column|edu_record|score|int|YES
+column|edu_record|student_id|varchar(32)|YES
+column|edu_record|student_name|varchar(64)|YES
+column|edu_record|total|int|YES
+column|edu_record|ts|bigint|YES
+column|edu_student|class_id|varchar(32)|YES
+column|edu_student|email|varchar(128)|YES
+column|edu_student|gender|tinyint|NO
+column|edu_student|id|varchar(32)|NO
+column|edu_student|name|varchar(64)|YES
+column|edu_student|no|varchar(64)|YES
+column|edu_student|password|varchar(128)|YES
+column|edu_student|published|int|YES
+column|edu_teacher|gender|tinyint|NO
+column|edu_teacher|id|varchar(32)|NO
+column|edu_teacher|name|varchar(64)|YES
+column|edu_teacher|password|varchar(128)|NO
+column|edu_teacher|username|varchar(64)|NO
+column|gen_config|author|varchar(100)|NO
+column|gen_config|business_name|varchar(50)|NO
+column|gen_config|create_time|datetime|NO
+column|gen_config|is_override|bit(1)|NO
+column|gen_config|module_name|varchar(60)|NO
+column|gen_config|package_name|varchar(60)|NO
+column|gen_config|table_name|varchar(64)|NO
+column|gen_config|table_prefix|varchar(20)|YES
+column|gen_config|update_time|datetime|YES
+column|gen_field_config|column_name|varchar(64)|NO
+column|gen_field_config|column_size|bigint|YES
+column|gen_field_config|column_type|varchar(25)|NO
+column|gen_field_config|comment|varchar(512)|YES
+column|gen_field_config|create_time|datetime|NO
+column|gen_field_config|dict_code|varchar(30)|YES
+column|gen_field_config|field_name|varchar(64)|NO
+column|gen_field_config|field_sort|int|NO
+column|gen_field_config|field_type|varchar(25)|NO
+column|gen_field_config|form_type|tinyint unsigned|YES
+column|gen_field_config|id|bigint|NO
+column|gen_field_config|is_required|bit(1)|NO
+column|gen_field_config|query_type|tinyint unsigned|YES
+column|gen_field_config|show_in_form|bit(1)|NO
+column|gen_field_config|show_in_list|bit(1)|NO
+column|gen_field_config|show_in_query|bit(1)|NO
+column|gen_field_config|table_name|varchar(64)|NO
+column|sys_app|access_key|varchar(255)|NO
+column|sys_app|create_time|datetime|NO
+column|sys_app|create_user|bigint|NO
+column|sys_app|deleted|bigint|NO
+column|sys_app|description|varchar(200)|YES
+column|sys_app|expire_time|datetime|YES
+column|sys_app|id|bigint|NO
+column|sys_app|name|varchar(100)|NO
+column|sys_app|secret_key|varchar(255)|NO
+column|sys_app|status|tinyint unsigned|NO
+column|sys_app|tenant_id|bigint|NO
+column|sys_app|update_time|datetime|YES
+column|sys_app|update_user|bigint|YES
+column|sys_client|active_timeout|bigint|NO
+column|sys_client|auth_type|json|NO
+column|sys_client|client_id|varchar(50)|NO
+column|sys_client|client_type|varchar(50)|NO
+column|sys_client|create_time|datetime|NO
+column|sys_client|create_user|bigint|NO
+column|sys_client|deleted|bigint|NO
+column|sys_client|id|bigint|NO
+column|sys_client|is_concurrent|bit(1)|NO
+column|sys_client|max_login_count|int|NO
+column|sys_client|overflow_logout_mode|varchar(20)|YES
+column|sys_client|refresh_token_idle_timeout|bigint|NO
+column|sys_client|refresh_token_mode|varchar(16)|NO
+column|sys_client|refresh_token_timeout|bigint|NO
+column|sys_client|replaced_range|varchar(20)|YES
+column|sys_client|status|tinyint unsigned|NO
+column|sys_client|timeout|bigint|NO
+column|sys_client|update_time|datetime|YES
+column|sys_client|update_user|bigint|YES
+column|sys_dashboard_geo_sample|name|varchar(32)|NO
+column|sys_dashboard_geo_sample|value|bigint|NO
+column|sys_dept|ancestors|varchar(512)|NO
+column|sys_dept|create_time|datetime|NO
+column|sys_dept|create_user|bigint|NO
+column|sys_dept|deleted|bigint|NO
+column|sys_dept|description|varchar(200)|YES
+column|sys_dept|id|bigint|NO
+column|sys_dept|is_system|bit(1)|NO
+column|sys_dept|name|varchar(30)|NO
+column|sys_dept|parent_id|bigint|NO
+column|sys_dept|sort|int|NO
+column|sys_dept|status|tinyint unsigned|NO
+column|sys_dept|tenant_id|bigint|NO
+column|sys_dept|update_time|datetime|YES
+column|sys_dept|update_user|bigint|YES
+column|sys_dict_item|color|varchar(30)|YES
+column|sys_dict_item|create_time|datetime|NO
+column|sys_dict_item|create_user|bigint|NO
+column|sys_dict_item|deleted|bigint|NO
+column|sys_dict_item|description|varchar(200)|YES
+column|sys_dict_item|dict_id|bigint|NO
+column|sys_dict_item|id|bigint|NO
+column|sys_dict_item|label|varchar(30)|NO
+column|sys_dict_item|sort|int|NO
+column|sys_dict_item|status|tinyint unsigned|NO
+column|sys_dict_item|update_time|datetime|YES
+column|sys_dict_item|update_user|bigint|YES
+column|sys_dict_item|value|varchar(30)|NO
+column|sys_dict|code|varchar(30)|NO
+column|sys_dict|create_time|datetime|NO
+column|sys_dict|create_user|bigint|NO
+column|sys_dict|deleted|bigint|NO
+column|sys_dict|description|varchar(200)|YES
+column|sys_dict|id|bigint|NO
+column|sys_dict|is_system|bit(1)|NO
+column|sys_dict|name|varchar(30)|NO
+column|sys_dict|update_time|datetime|YES
+column|sys_dict|update_user|bigint|YES
+column|sys_file|content_type|varchar(255)|YES
+column|sys_file|create_time|datetime|NO
+column|sys_file|create_user|bigint|NO
+column|sys_file|deleted|bigint|NO
+column|sys_file|extension|varchar(32)|YES
+column|sys_file|id|bigint|NO
+column|sys_file|metadata|text|YES
+column|sys_file|name|varchar(255)|NO
+column|sys_file|original_name|varchar(255)|NO
+column|sys_file|parent_path|varchar(512)|NO
+column|sys_file|path|varchar(512)|NO
+column|sys_file|sha256|varchar(256)|YES
+column|sys_file|size|bigint|YES
+column|sys_file|storage_id|bigint|NO
+column|sys_file|tenant_id|bigint|NO
+column|sys_file|thumbnail_metadata|text|YES
+column|sys_file|thumbnail_name|varchar(255)|YES
+column|sys_file|thumbnail_size|bigint|YES
+column|sys_file|type|tinyint unsigned|NO
+column|sys_file|update_time|datetime|YES
+column|sys_file|update_user|bigint|YES
+column|sys_log|address|varchar(255)|YES
+column|sys_log|browser|varchar(100)|YES
+column|sys_log|create_time|datetime|NO
+column|sys_log|create_user|bigint|YES
+column|sys_log|description|varchar(255)|NO
+column|sys_log|error_msg|text|YES
+column|sys_log|id|bigint|NO
+column|sys_log|ip|varchar(100)|YES
+column|sys_log|module|varchar(100)|NO
+column|sys_log|os|varchar(100)|YES
+column|sys_log|request_body|text|YES
+column|sys_log|request_headers|text|YES
+column|sys_log|request_method|varchar(10)|NO
+column|sys_log|request_url|varchar(512)|NO
+column|sys_log|response_body|mediumtext|YES
+column|sys_log|response_headers|text|YES
+column|sys_log|status_code|int|NO
+column|sys_log|status|tinyint unsigned|NO
+column|sys_log|tenant_id|bigint|NO
+column|sys_log|time_taken|bigint|NO
+column|sys_log|trace_id|varchar(255)|YES
+column|sys_menu|component|varchar(255)|YES
+column|sys_menu|create_time|datetime|NO
+column|sys_menu|create_user|bigint|NO
+column|sys_menu|deleted|bigint|NO
+column|sys_menu|icon|varchar(50)|YES
+column|sys_menu|id|bigint|NO
+column|sys_menu|is_cache|bit(1)|YES
+column|sys_menu|is_external|bit(1)|YES
+column|sys_menu|is_hidden|bit(1)|YES
+column|sys_menu|name|varchar(50)|YES
+column|sys_menu|parent_id|bigint|NO
+column|sys_menu|path|varchar(255)|YES
+column|sys_menu|permission|varchar(100)|YES
+column|sys_menu|redirect|varchar(255)|YES
+column|sys_menu|sort|int|NO
+column|sys_menu|status|tinyint unsigned|NO
+column|sys_menu|title|varchar(30)|NO
+column|sys_menu|type|tinyint unsigned|NO
+column|sys_menu|update_time|datetime|YES
+column|sys_menu|update_user|bigint|YES
+column|sys_message_log|message_id|bigint|NO
+column|sys_message_log|read_time|datetime|YES
+column|sys_message_log|tenant_id|bigint|NO
+column|sys_message_log|user_id|bigint|NO
+column|sys_message|content|text|YES
+column|sys_message|create_time|datetime|NO
+column|sys_message|deleted|bigint|NO
+column|sys_message|id|bigint|NO
+column|sys_message|path|varchar(255)|YES
+column|sys_message|scope|tinyint unsigned|NO
+column|sys_message|tenant_id|bigint|NO
+column|sys_message|title|varchar(50)|NO
+column|sys_message|type|tinyint unsigned|NO
+column|sys_message|update_time|datetime|YES
+column|sys_message|users|json|YES
+column|sys_notice_log|notice_id|bigint|NO
+column|sys_notice_log|read_time|datetime|YES
+column|sys_notice_log|tenant_id|bigint|NO
+column|sys_notice_log|user_id|bigint|NO
+column|sys_notice|content|mediumtext|NO
+column|sys_notice|create_time|datetime|NO
+column|sys_notice|create_user|bigint|NO
+column|sys_notice|deleted|bigint|NO
+column|sys_notice|id|bigint|NO
+column|sys_notice|is_timing|bit(1)|NO
+column|sys_notice|is_top|bit(1)|NO
+column|sys_notice|notice_methods|json|YES
+column|sys_notice|notice_scope|tinyint unsigned|NO
+column|sys_notice|notice_users|json|YES
+column|sys_notice|publish_time|datetime|YES
+column|sys_notice|status|tinyint unsigned|NO
+column|sys_notice|tenant_id|bigint|NO
+column|sys_notice|title|varchar(150)|NO
+column|sys_notice|type|varchar(30)|NO
+column|sys_notice|update_time|datetime|YES
+column|sys_notice|update_user|bigint|YES
+column|sys_option|category|varchar(50)|NO
+column|sys_option|code|varchar(100)|NO
+column|sys_option|default_value|longtext|YES
+column|sys_option|description|varchar(200)|YES
+column|sys_option|id|bigint|NO
+column|sys_option|name|varchar(50)|NO
+column|sys_option|update_time|datetime|YES
+column|sys_option|update_user|bigint|YES
+column|sys_option|value|longtext|YES
+column|sys_role_dept|dept_id|bigint|NO
+column|sys_role_dept|role_id|bigint|NO
+column|sys_role_dept|tenant_id|bigint|NO
+column|sys_role_menu|menu_id|bigint|NO
+column|sys_role_menu|role_id|bigint|NO
+column|sys_role_menu|tenant_id|bigint|NO
+column|sys_role|code|varchar(30)|NO
+column|sys_role|create_time|datetime|NO
+column|sys_role|create_user|bigint|NO
+column|sys_role|data_scope|tinyint|NO
+column|sys_role|deleted|bigint|NO
+column|sys_role|dept_check_strictly|bit(1)|YES
+column|sys_role|description|varchar(200)|YES
+column|sys_role|id|bigint|NO
+column|sys_role|is_system|bit(1)|NO
+column|sys_role|menu_check_strictly|bit(1)|YES
+column|sys_role|name|varchar(30)|NO
+column|sys_role|sort|int|NO
+column|sys_role|tenant_id|bigint|NO
+column|sys_role|update_time|datetime|YES
+column|sys_role|update_user|bigint|YES
+column|sys_sms_config|access_key|varchar(255)|NO
+column|sys_sms_config|create_time|datetime|NO
+column|sys_sms_config|create_user|bigint|NO
+column|sys_sms_config|deleted|bigint|NO
+column|sys_sms_config|id|bigint|NO
+column|sys_sms_config|is_default|bit(1)|NO
+column|sys_sms_config|max_retries|int|YES
+column|sys_sms_config|maximum|int|YES
+column|sys_sms_config|name|varchar(100)|NO
+column|sys_sms_config|retry_interval|int|YES
+column|sys_sms_config|secret_key|varchar(255)|NO
+column|sys_sms_config|signature|varchar(100)|YES
+column|sys_sms_config|status|tinyint unsigned|NO
+column|sys_sms_config|supplier_config|text|YES
+column|sys_sms_config|supplier|varchar(50)|NO
+column|sys_sms_config|template_id|varchar(50)|YES
+column|sys_sms_config|update_time|datetime|YES
+column|sys_sms_config|update_user|bigint|YES
+column|sys_sms_config|weight|int|YES
+column|sys_sms_log|config_id|bigint|NO
+column|sys_sms_log|create_time|datetime|NO
+column|sys_sms_log|create_user|bigint|NO
+column|sys_sms_log|id|bigint|NO
+column|sys_sms_log|params|text|YES
+column|sys_sms_log|phone|varchar(25)|NO
+column|sys_sms_log|res_msg|text|YES
+column|sys_sms_log|status|tinyint unsigned|NO
+column|sys_storage|access_key|varchar(255)|YES
+column|sys_storage|bucket_name|varchar(255)|NO
+column|sys_storage|code|varchar(30)|NO
+column|sys_storage|create_time|datetime|NO
+column|sys_storage|create_user|bigint|NO
+column|sys_storage|deleted|bigint|NO
+column|sys_storage|description|varchar(200)|YES
+column|sys_storage|domain|varchar(255)|YES
+column|sys_storage|endpoint|varchar(255)|YES
+column|sys_storage|id|bigint|NO
+column|sys_storage|is_default|bit(1)|NO
+column|sys_storage|multipart_temp_dir|varchar(255)|YES
+column|sys_storage|multipart_upload_part_size|bigint|YES
+column|sys_storage|multipart_upload_threshold|bigint|YES
+column|sys_storage|name|varchar(100)|NO
+column|sys_storage|recycle_bin_enabled|bit(1)|NO
+column|sys_storage|recycle_bin_path|varchar(255)|YES
+column|sys_storage|secret_key|varchar(255)|YES
+column|sys_storage|sort|int|NO
+column|sys_storage|status|tinyint unsigned|NO
+column|sys_storage|type|tinyint unsigned|NO
+column|sys_storage|update_time|datetime|YES
+column|sys_storage|update_user|bigint|YES
+column|sys_user_password_history|create_time|datetime|NO
+column|sys_user_password_history|id|bigint|NO
+column|sys_user_password_history|password|varchar(255)|NO
+column|sys_user_password_history|tenant_id|bigint|NO
+column|sys_user_password_history|user_id|bigint|NO
+column|sys_user_role|id|bigint|NO
+column|sys_user_role|role_id|bigint|NO
+column|sys_user_role|tenant_id|bigint|NO
+column|sys_user_role|user_id|bigint|NO
+column|sys_user_social|create_time|datetime|NO
+column|sys_user_social|deleted|bigint|NO
+column|sys_user_social|id|bigint|NO
+column|sys_user_social|last_login_time|datetime|YES
+column|sys_user_social|meta_json|text|YES
+column|sys_user_social|open_id|varchar(255)|NO
+column|sys_user_social|source|varchar(255)|NO
+column|sys_user_social|tenant_id|bigint|NO
+column|sys_user_social|update_time|datetime|YES
+column|sys_user_social|user_id|bigint|NO
+column|sys_user|avatar|longtext|YES
+column|sys_user|create_time|datetime|NO
+column|sys_user|create_user|bigint|YES
+column|sys_user|deleted|bigint|NO
+column|sys_user|dept_id|bigint|NO
+column|sys_user|description|varchar(200)|YES
+column|sys_user|email|varchar(255)|YES
+column|sys_user|gender|tinyint unsigned|NO
+column|sys_user|id|bigint|NO
+column|sys_user|is_system|bit(1)|NO
+column|sys_user|nickname|varchar(30)|NO
+column|sys_user|password|varchar(255)|YES
+column|sys_user|phone|varchar(255)|YES
+column|sys_user|pwd_reset_time|datetime|YES
+column|sys_user|status|tinyint unsigned|NO
+column|sys_user|tenant_id|bigint|NO
+column|sys_user|update_time|datetime|YES
+column|sys_user|update_user|bigint|YES
+column|sys_user|username|varchar(64)|NO
+column|tenant_package_menu|menu_id|bigint|NO
+column|tenant_package_menu|package_id|bigint|NO
+column|tenant_package|create_time|datetime|NO
+column|tenant_package|create_user|bigint|NO
+column|tenant_package|deleted|bigint|NO
+column|tenant_package|description|varchar(200)|YES
+column|tenant_package|id|bigint|NO
+column|tenant_package|menu_check_strictly|bit(1)|YES
+column|tenant_package|name|varchar(30)|NO
+column|tenant_package|sort|int|NO
+column|tenant_package|status|tinyint unsigned|NO
+column|tenant_package|update_time|datetime|YES
+column|tenant_package|update_user|bigint|YES
+column|tenant|admin_username|varchar(64)|YES
+column|tenant|admin_user|bigint|YES
+column|tenant|code|varchar(30)|NO
+column|tenant|create_time|datetime|NO
+column|tenant|create_user|bigint|NO
+column|tenant|deleted|bigint|NO
+column|tenant|description|varchar(200)|YES
+column|tenant|domain|varchar(255)|YES
+column|tenant|expire_time|datetime|YES
+column|tenant|id|bigint|NO
+column|tenant|name|varchar(30)|NO
+column|tenant|package_id|bigint|NO
+column|tenant|status|tinyint unsigned|NO
+column|tenant|update_time|datetime|YES
+column|tenant|update_user|bigint|YES
+constraint|DATABASECHANGELOGLOCK|PRIMARY|PRIMARY KEY
+constraint|edu_chapter|PRIMARY|PRIMARY KEY
+constraint|edu_class|PRIMARY|PRIMARY KEY
+constraint|edu_course|PRIMARY|PRIMARY KEY
+constraint|edu_material_file|PRIMARY|PRIMARY KEY
+constraint|edu_material|PRIMARY|PRIMARY KEY
+constraint|edu_notice|PRIMARY|PRIMARY KEY
+constraint|edu_paper|PRIMARY|PRIMARY KEY
+constraint|edu_point|PRIMARY|PRIMARY KEY
+constraint|edu_question|PRIMARY|PRIMARY KEY
+constraint|edu_record|PRIMARY|PRIMARY KEY
+constraint|edu_student|PRIMARY|PRIMARY KEY
+constraint|edu_student|uk_edu_student_email|UNIQUE
+constraint|edu_teacher|PRIMARY|PRIMARY KEY
+constraint|edu_teacher|uk_edu_teacher_username|UNIQUE
+constraint|gen_config|PRIMARY|PRIMARY KEY
+constraint|gen_field_config|PRIMARY|PRIMARY KEY
+constraint|sys_app|PRIMARY|PRIMARY KEY
+constraint|sys_app|uk_access_key|UNIQUE
+constraint|sys_client|PRIMARY|PRIMARY KEY
+constraint|sys_client|uk_client_id|UNIQUE
+constraint|sys_dashboard_geo_sample|PRIMARY|PRIMARY KEY
+constraint|sys_dept|PRIMARY|PRIMARY KEY
+constraint|sys_dept|uk_name_parent_id|UNIQUE
+constraint|sys_dict_item|PRIMARY|PRIMARY KEY
+constraint|sys_dict_item|uk_value_dict_id|UNIQUE
+constraint|sys_dict|PRIMARY|PRIMARY KEY
+constraint|sys_dict|uk_code|UNIQUE
+constraint|sys_dict|uk_name|UNIQUE
+constraint|sys_file|PRIMARY|PRIMARY KEY
+constraint|sys_log|PRIMARY|PRIMARY KEY
+constraint|sys_menu|PRIMARY|PRIMARY KEY
+constraint|sys_menu|uk_title_parent_id|UNIQUE
+constraint|sys_message_log|PRIMARY|PRIMARY KEY
+constraint|sys_message|PRIMARY|PRIMARY KEY
+constraint|sys_notice_log|PRIMARY|PRIMARY KEY
+constraint|sys_notice|PRIMARY|PRIMARY KEY
+constraint|sys_option|PRIMARY|PRIMARY KEY
+constraint|sys_option|uk_category_code|UNIQUE
+constraint|sys_role_dept|PRIMARY|PRIMARY KEY
+constraint|sys_role_menu|PRIMARY|PRIMARY KEY
+constraint|sys_role|PRIMARY|PRIMARY KEY
+constraint|sys_role|uk_code|UNIQUE
+constraint|sys_role|uk_name|UNIQUE
+constraint|sys_sms_config|PRIMARY|PRIMARY KEY
+constraint|sys_sms_log|PRIMARY|PRIMARY KEY
+constraint|sys_storage|PRIMARY|PRIMARY KEY
+constraint|sys_storage|uk_code|UNIQUE
+constraint|sys_user_password_history|PRIMARY|PRIMARY KEY
+constraint|sys_user_role|PRIMARY|PRIMARY KEY
+constraint|sys_user_role|uk_user_id_role_id|UNIQUE
+constraint|sys_user_social|PRIMARY|PRIMARY KEY
+constraint|sys_user_social|uk_source_open_id|UNIQUE
+constraint|sys_user|PRIMARY|PRIMARY KEY
+constraint|sys_user|uk_email|UNIQUE
+constraint|sys_user|uk_phone|UNIQUE
+constraint|sys_user|uk_username|UNIQUE
+constraint|tenant_package_menu|PRIMARY|PRIMARY KEY
+constraint|tenant_package|PRIMARY|PRIMARY KEY
+constraint|tenant|PRIMARY|PRIMARY KEY
+constraint|tenant|uk_code|UNIQUE
+index|DATABASECHANGELOGLOCK|PRIMARY|0|1|ID|-
+index|edu_chapter|PRIMARY|0|1|id|-
+index|edu_chapter|idx_edu_chapter_class|1|1|class_id|-
+index|edu_class|PRIMARY|0|1|id|-
+index|edu_course|PRIMARY|0|1|id|-
+index|edu_course|idx_edu_course_class|1|1|class_id|-
+index|edu_material_file|PRIMARY|0|1|material_id|-
+index|edu_material|PRIMARY|0|1|id|-
+index|edu_material|idx_edu_material_class|1|1|class_id|-
+index|edu_material|idx_edu_material_file|1|1|file_id|-
+index|edu_notice|PRIMARY|0|1|id|-
+index|edu_paper|PRIMARY|0|1|id|-
+index|edu_paper|idx_edu_paper_class|1|1|class_id|-
+index|edu_point|PRIMARY|0|1|id|-
+index|edu_point|idx_edu_point_class|1|1|class_id|-
+index|edu_question|PRIMARY|0|1|id|-
+index|edu_question|idx_edu_question_class|1|1|class_id|-
+index|edu_question|idx_edu_question_paper|1|1|paper|-
+index|edu_record|PRIMARY|0|1|id|-
+index|edu_record|idx_edu_record_class|1|1|class_id|-
+index|edu_record|idx_edu_record_student|1|1|student_id|-
+index|edu_student|PRIMARY|0|1|id|-
+index|edu_student|idx_edu_student_class|1|1|class_id|-
+index|edu_student|uk_edu_student_email|0|1|email|-
+index|edu_teacher|PRIMARY|0|1|id|-
+index|edu_teacher|uk_edu_teacher_username|0|1|username|-
+index|gen_config|PRIMARY|0|1|table_name|-
+index|gen_field_config|PRIMARY|0|1|id|-
+index|gen_field_config|idx_table_name|1|1|table_name|-
+index|sys_app|PRIMARY|0|1|id|-
+index|sys_app|idx_create_user|1|1|create_user|-
+index|sys_app|idx_deleted|1|1|deleted|-
+index|sys_app|idx_tenant_id|1|1|tenant_id|-
+index|sys_app|idx_update_user|1|1|update_user|-
+index|sys_app|uk_access_key|0|1|access_key|-
+index|sys_app|uk_access_key|0|2|deleted|-
+index|sys_app|uk_access_key|0|3|tenant_id|-
+index|sys_client|PRIMARY|0|1|id|-
+index|sys_client|idx_create_user|1|1|create_user|-
+index|sys_client|idx_deleted|1|1|deleted|-
+index|sys_client|idx_update_user|1|1|update_user|-
+index|sys_client|uk_client_id|0|1|client_id|-
+index|sys_client|uk_client_id|0|2|deleted|-
+index|sys_dashboard_geo_sample|PRIMARY|0|1|name|-
+index|sys_dept|PRIMARY|0|1|id|-
+index|sys_dept|idx_create_user|1|1|create_user|-
+index|sys_dept|idx_deleted|1|1|deleted|-
+index|sys_dept|idx_parent_id|1|1|parent_id|-
+index|sys_dept|idx_tenant_id|1|1|tenant_id|-
+index|sys_dept|idx_update_user|1|1|update_user|-
+index|sys_dept|uk_name_parent_id|0|1|name|-
+index|sys_dept|uk_name_parent_id|0|2|parent_id|-
+index|sys_dept|uk_name_parent_id|0|3|deleted|-
+index|sys_dept|uk_name_parent_id|0|4|tenant_id|-
+index|sys_dict_item|PRIMARY|0|1|id|-
+index|sys_dict_item|idx_create_user|1|1|create_user|-
+index|sys_dict_item|idx_deleted|1|1|deleted|-
+index|sys_dict_item|idx_dict_id|1|1|dict_id|-
+index|sys_dict_item|idx_update_user|1|1|update_user|-
+index|sys_dict_item|uk_value_dict_id|0|1|value|-
+index|sys_dict_item|uk_value_dict_id|0|2|dict_id|-
+index|sys_dict_item|uk_value_dict_id|0|3|deleted|-
+index|sys_dict|PRIMARY|0|1|id|-
+index|sys_dict|idx_deleted|1|1|deleted|-
+index|sys_dict|uk_code|0|1|code|-
+index|sys_dict|uk_code|0|2|deleted|-
+index|sys_dict|uk_name|0|1|name|-
+index|sys_dict|uk_name|0|2|deleted|-
+index|sys_file|PRIMARY|0|1|id|-
+index|sys_file|idx_create_user|1|1|create_user|-
+index|sys_file|idx_deleted|1|1|deleted|-
+index|sys_file|idx_file_path|1|1|path|-
+index|sys_file|idx_sha256|1|1|sha256|-
+index|sys_file|idx_storage_id|1|1|storage_id|-
+index|sys_file|idx_storage_thumbnail|1|1|storage_id|-
+index|sys_file|idx_storage_thumbnail|1|2|thumbnail_name|-
+index|sys_file|idx_tenant_id|1|1|tenant_id|-
+index|sys_file|idx_type|1|1|type|-
+index|sys_file|idx_update_user|1|1|update_user|-
+index|sys_log|PRIMARY|0|1|id|-
+index|sys_log|idx_address|1|1|address|-
+index|sys_log|idx_create_time|1|1|create_time|-
+index|sys_log|idx_ip|1|1|ip|-
+index|sys_log|idx_module|1|1|module|-
+index|sys_log|idx_tenant_id|1|1|tenant_id|-
+index|sys_menu|PRIMARY|0|1|id|-
+index|sys_menu|idx_create_user|1|1|create_user|-
+index|sys_menu|idx_deleted|1|1|deleted|-
+index|sys_menu|idx_parent_id|1|1|parent_id|-
+index|sys_menu|idx_update_user|1|1|update_user|-
+index|sys_menu|uk_title_parent_id|0|1|title|-
+index|sys_menu|uk_title_parent_id|0|2|parent_id|-
+index|sys_menu|uk_title_parent_id|0|3|deleted|-
+index|sys_message_log|PRIMARY|0|1|message_id|-
+index|sys_message_log|PRIMARY|0|2|user_id|-
+index|sys_message_log|idx_tenant_id|1|1|tenant_id|-
+index|sys_message|PRIMARY|0|1|id|-
+index|sys_message|idx_deleted|1|1|deleted|-
+index|sys_message|idx_tenant_id|1|1|tenant_id|-
+index|sys_notice_log|PRIMARY|0|1|notice_id|-
+index|sys_notice_log|PRIMARY|0|2|user_id|-
+index|sys_notice_log|idx_tenant_id|1|1|tenant_id|-
+index|sys_notice|PRIMARY|0|1|id|-
+index|sys_notice|idx_create_user|1|1|create_user|-
+index|sys_notice|idx_deleted|1|1|deleted|-
+index|sys_notice|idx_tenant_id|1|1|tenant_id|-
+index|sys_notice|idx_update_user|1|1|update_user|-
+index|sys_option|PRIMARY|0|1|id|-
+index|sys_option|uk_category_code|0|1|category|-
+index|sys_option|uk_category_code|0|2|code|-
+index|sys_role_dept|PRIMARY|0|1|tenant_id|-
+index|sys_role_dept|PRIMARY|0|2|role_id|-
+index|sys_role_dept|PRIMARY|0|3|dept_id|-
+index|sys_role_menu|PRIMARY|0|1|tenant_id|-
+index|sys_role_menu|PRIMARY|0|2|role_id|-
+index|sys_role_menu|PRIMARY|0|3|menu_id|-
+index|sys_role|PRIMARY|0|1|id|-
+index|sys_role|idx_create_user|1|1|create_user|-
+index|sys_role|idx_deleted|1|1|deleted|-
+index|sys_role|idx_tenant_id|1|1|tenant_id|-
+index|sys_role|idx_update_user|1|1|update_user|-
+index|sys_role|uk_code|0|1|code|-
+index|sys_role|uk_code|0|2|deleted|-
+index|sys_role|uk_code|0|3|tenant_id|-
+index|sys_role|uk_name|0|1|name|-
+index|sys_role|uk_name|0|2|deleted|-
+index|sys_role|uk_name|0|3|tenant_id|-
+index|sys_sms_config|PRIMARY|0|1|id|-
+index|sys_sms_config|idx_create_user|1|1|create_user|-
+index|sys_sms_config|idx_deleted|1|1|deleted|-
+index|sys_sms_config|idx_update_user|1|1|update_user|-
+index|sys_sms_log|PRIMARY|0|1|id|-
+index|sys_sms_log|idx_config_id|1|1|config_id|-
+index|sys_sms_log|idx_create_user|1|1|create_user|-
+index|sys_storage|PRIMARY|0|1|id|-
+index|sys_storage|idx_create_user|1|1|create_user|-
+index|sys_storage|idx_deleted|1|1|deleted|-
+index|sys_storage|idx_update_user|1|1|update_user|-
+index|sys_storage|uk_code|0|1|code|-
+index|sys_storage|uk_code|0|2|deleted|-
+index|sys_user_password_history|PRIMARY|0|1|id|-
+index|sys_user_password_history|idx_tenant_id|1|1|tenant_id|-
+index|sys_user_password_history|idx_user_id|1|1|user_id|-
+index|sys_user_role|PRIMARY|0|1|id|-
+index|sys_user_role|uk_user_id_role_id|0|1|tenant_id|-
+index|sys_user_role|uk_user_id_role_id|0|2|user_id|-
+index|sys_user_role|uk_user_id_role_id|0|3|role_id|-
+index|sys_user_social|PRIMARY|0|1|id|-
+index|sys_user_social|idx_deleted|1|1|deleted|-
+index|sys_user_social|idx_tenant_id|1|1|tenant_id|-
+index|sys_user_social|uk_source_open_id|0|1|source|-
+index|sys_user_social|uk_source_open_id|0|2|open_id|-
+index|sys_user_social|uk_source_open_id|0|3|deleted|-
+index|sys_user_social|uk_source_open_id|0|4|tenant_id|-
+index|sys_user|PRIMARY|0|1|id|-
+index|sys_user|idx_create_user|1|1|create_user|-
+index|sys_user|idx_deleted|1|1|deleted|-
+index|sys_user|idx_dept_id|1|1|dept_id|-
+index|sys_user|idx_tenant_id|1|1|tenant_id|-
+index|sys_user|idx_update_user|1|1|update_user|-
+index|sys_user|uk_email|0|1|email|-
+index|sys_user|uk_email|0|2|deleted|-
+index|sys_user|uk_email|0|3|tenant_id|-
+index|sys_user|uk_phone|0|1|phone|-
+index|sys_user|uk_phone|0|2|deleted|-
+index|sys_user|uk_phone|0|3|tenant_id|-
+index|sys_user|uk_username|0|1|username|-
+index|sys_user|uk_username|0|2|deleted|-
+index|sys_user|uk_username|0|3|tenant_id|-
+index|tenant_package_menu|PRIMARY|0|1|package_id|-
+index|tenant_package_menu|PRIMARY|0|2|menu_id|-
+index|tenant_package|PRIMARY|0|1|id|-
+index|tenant_package|idx_create_user|1|1|create_user|-
+index|tenant_package|idx_deleted|1|1|deleted|-
+index|tenant_package|idx_update_user|1|1|update_user|-
+index|tenant|PRIMARY|0|1|id|-
+index|tenant|idx_admin_user|1|1|admin_user|-
+index|tenant|idx_create_user|1|1|create_user|-
+index|tenant|idx_deleted|1|1|deleted|-
+index|tenant|idx_package_id|1|1|package_id|-
+index|tenant|idx_update_user|1|1|update_user|-
+index|tenant|uk_code|0|1|code|-
+index|tenant|uk_code|0|2|deleted|-
+migration-history-valid
+migration-unlocked
+mysql-supported
+table|DATABASECHANGELOGLOCK|BASE TABLE
+table|DATABASECHANGELOG|BASE TABLE
+table|edu_chapter|BASE TABLE
+table|edu_class|BASE TABLE
+table|edu_course|BASE TABLE
+table|edu_material_file|BASE TABLE
+table|edu_material|BASE TABLE
+table|edu_notice|BASE TABLE
+table|edu_paper|BASE TABLE
+table|edu_point|BASE TABLE
+table|edu_question|BASE TABLE
+table|edu_record|BASE TABLE
+table|edu_student|BASE TABLE
+table|edu_teacher|BASE TABLE
+table|gen_config|BASE TABLE
+table|gen_field_config|BASE TABLE
+table|sys_app|BASE TABLE
+table|sys_client|BASE TABLE
+table|sys_dashboard_geo_sample|BASE TABLE
+table|sys_dept|BASE TABLE
+table|sys_dict_item|BASE TABLE
+table|sys_dict|BASE TABLE
+table|sys_file|BASE TABLE
+table|sys_log|BASE TABLE
+table|sys_menu|BASE TABLE
+table|sys_message_log|BASE TABLE
+table|sys_message|BASE TABLE
+table|sys_notice_log|BASE TABLE
+table|sys_notice|BASE TABLE
+table|sys_option|BASE TABLE
+table|sys_role_dept|BASE TABLE
+table|sys_role_menu|BASE TABLE
+table|sys_role|BASE TABLE
+table|sys_sms_config|BASE TABLE
+table|sys_sms_log|BASE TABLE
+table|sys_storage|BASE TABLE
+table|sys_user_password_history|BASE TABLE
+table|sys_user_role|BASE TABLE
+table|sys_user_social|BASE TABLE
+table|sys_user|BASE TABLE
+table|tenant_package_menu|BASE TABLE
+table|tenant_package|BASE TABLE
+table|tenant|BASE TABLE

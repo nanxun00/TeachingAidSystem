@@ -160,3 +160,7 @@ PR #19 两次在构建容器内下载 Maven 3.9.16 ZIP 失败，日志没有 HTT
 ## 2026-12-17 — Vue CD V1.0 最终审计
 
 复核主仓库 main 发布条件、同次 GHCR Digest 交接、SSH 与签名边界、收件及部署锁、版本防护、探活和回滚。收件锁提前到临时归档写入前，健康门要求入口 JS 和 CSS 均可访问。19 项部署离线测试、6 项发布防护、Compose 首装升级回滚、SSH 边界、15 项网关检查与 8 项镜像冒烟复测通过。[第 7 步交接清单](vue-deployment.md#v10-最终审计与第-7-步交接)记录生产参数、审批、首装和验收顺序，正式环境待现场确认。
+
+## 2026-12-17 — Java CI 与数据库部署准入
+
+Java Image #9 和 #10 因探针配置回归在 ProductionConfigurationTest 失败。恢复两个 Actuator 探针的鉴权、响应与日志例外，生产 Liquibase 和 SQL 初始化保持关闭。默认 changelog 保留历史身份，隔离八项清理，并独立补齐师生性别列。MySQL 8.4 以真实 5ff3dab 资源验证旧库，空库执行 38 项，复跑无变更。Java CD 从签名保护的基线验证结构和校验和，拒绝异常锁和缺失索引。上线步骤及剩余风险见[数据库部署准入](java-database-deployment-risk.md#数据库准入与迁移流程)。

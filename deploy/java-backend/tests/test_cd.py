@@ -263,10 +263,17 @@ class Package(unittest.TestCase):
 
     def test_restore_record(self):
         self.state.rename(self.cd / "backups/image.env")
-        self.docker.config.side_effect = ValueError()
+        self.docker.admit.side_effect = ValueError()
         self.assertRaises(ValueError, self.deploy)
         self.assertEqual(engine.record(self.state), self.previous)
         self.docker.healthy.assert_called_with(self.previous)
+
+    def test_database_admission_failure_leaves_old_version(self):
+        self.docker.admit.side_effect = ValueError("database admission failed")
+        self.assertRaisesRegex(ValueError, "database admission", self.deploy)
+        self.docker.load.assert_not_called()
+        self.docker.up.assert_not_called()
+        self.assertEqual(engine.record(self.state), self.previous)
 
     def test_schema_failure_only_reverts_application(self):
         self.rollback(RuntimeError("simulated schema incompatibility"), True)

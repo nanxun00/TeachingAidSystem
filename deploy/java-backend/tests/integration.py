@@ -25,6 +25,11 @@ def docker(*args, **kwargs):
 
 
 class IsolatedDocker(engine.Docker):
+    # The disposable empty-view smoke fixture has no migration history.
+    # The real database gate is exercised separately by ci/test-migrations.sh.
+    def admit(self, version):
+        self.config(version)
+
     def templates(self):
         return [*super().templates(), "-f", str(self.cd / "test.yaml")]
 

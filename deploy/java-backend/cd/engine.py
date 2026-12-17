@@ -15,6 +15,7 @@ from pathlib import Path
 if __name__ == "__main__":
     sys.path.insert(0, "/opt/teaching-aid/java-backend/cd")
 
+import database
 from image import oci_archive
 from protocol import (CD, CODE, DIGEST, IMAGE, SHA, canonical, interrupted, require,
                       unpack, validate_ids, verify)
@@ -111,6 +112,10 @@ class Docker:
                 and env["SPRING_LIQUIBASE_ENABLED"] == env["SNAIL_JOB_ENABLED"] == "false"
                 and env["AI_PYTHON_URL"] == "http://teaching-aid-python:8000",
                 "unexpected production configuration")
+        return env
+
+    def admit(self, version):
+        database.check(self.cd, self.config(version))
 
     def image_id(self, version):
         return self.run("image", "inspect", "--format", "{{.Id}}", IMAGE + "@" + version["image_digest"])
@@ -216,7 +221,7 @@ def deploy(cd, docker, sha, task, stream):
                 require(not docker.live() and not permit.is_symlink()
                         and permit.read_text().strip() == sha + " " + meta["image_digest"],
                         "first deployment requires explicit pinned authorization")
-            docker.config(meta)
+            docker.admit(meta)
             archive = work / "image.tar"
             oci_archive(work, meta, archive)
             image_id = docker.load(archive, meta)
@@ -263,4 +268,5 @@ if __name__ == "__main__":
         trusted(CD)
         deploy(CD, Docker(CD), sys.argv[1], sys.argv[2], sys.stdin.buffer)
     except Exception as error:
-        sys.exit("Java deployment failed: " + type(error).__name__)
+        detail = str(error) if isinstance(error, ValueError) and str(error).startswith("database admission ") else ""
+        sys.exit("Java deployment failed: " + type(error).__name__ + (" " + detail if detail else ""))

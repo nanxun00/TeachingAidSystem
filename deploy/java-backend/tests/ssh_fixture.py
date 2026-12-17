@@ -27,6 +27,7 @@ def install():
         (CD / name).mkdir()
     run("install", "-g", "java-cd", "-m750", "cd/receive", "cd/deploy.sh", CD)
     run("install", "-g", "java-cd", "-m640", "cd/protocol.py", "cd/engine.py", "cd/image.py", CD)
+    run("install", "-m600", "cd/database.py", "cd/database.sql", "cd/database.baseline", CD)
     for name in ("compose.yaml", "release-compose.yaml"):
         run("install", "-m600", "compose.yaml", CD / name)
     (CD / "target").write_text("teaching-aid-java\nbackend\n")
