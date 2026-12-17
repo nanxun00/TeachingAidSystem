@@ -1,0 +1,20 @@
+name: teaching-aid-vue
+services:
+  frontend:
+    image: ghcr.io/nanxun00/teaching-aid-vue@${VUE_IMAGE_DIGEST:?verified digest required}
+    pull_policy: never
+    container_name: teaching-aid-vue-frontend
+    user: "101:101"
+    ports:
+      - "127.0.0.1:18002:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "on-failure:3"
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

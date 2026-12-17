@@ -1,6 +1,6 @@
 # Vue 镜像检查与 GHCR 发布
 
-> 状态：已实现，待 GitHub Actions 验收 ｜ 2026-12-16 ｜ 供前端、仓库维护者及发布人员使用
+> 状态：源码检查与镜像冒烟已远程通过，GHCR 待验收 ｜ 2026-12-16 ｜ 供前端、仓库维护者及发布人员使用
 
 [Vue image 工作流](../../.github/workflows/vue-image.yml)按同一提交运行 Vue CI V1.1，基于 [Dockerfile](../../deploy/frontend/Dockerfile)构建 Linux amd64 镜像，再用[隔离冒烟测试](vue-docker.md#第-3-步--隔离冒烟测试)验证镜像。发布作业接收已经测试的镜像归档并验证 SHA-256，加载后核对来源、提交、平台和公开配置摘要，按完整 Git SHA 发布。流程以镜像摘要作为结果，部署准备见[架构设计](vue-cd-architecture.md)。
 
@@ -41,3 +41,7 @@
 - Node.js 24.24.0 和 pnpm 9.3.0 下，Vue CI 的 15 项基线用例、完整 ESLint 扫描、类型检查、生产构建及清单校验通过。相对版本化基线和父版本均无新增错误或警告。
 - 通过与工作流相同的命令构建 Linux amd64 候选，8 项容器冒烟通过。真实 Docker 镜像归档经 SHA-256 校验后重新加载，来源、提交、平台及配置标签匹配。人工改动归档后校验失败。
 - 发布防护的 6 项离线用例通过，覆盖非 main 事件、归档元数据、同 SHA 冲突及注册表清单校验。空值、合成客户端及无效文档域名在构建前被拒绝。此轮远程作业和 GHCR 推送由后续 PR 与 main 运行验收。
+
+PR #21 和 main 的源码检查与镜像冒烟已通过。main 发布作业跳过，尚未取得该运行的可部署 Digest。详见[生产部署准备与验收清单](vue-server-prep.md#已核对的交付)。
+
+如另行启用 `VUE_CD_ENABLED`，main 发布成功会进入独立 Vue 生产审批和 SSH 交付。镜像发布、部署工作流及生产机采用支持 OCI 归档的 containerd image store，该格式允许离线检验与按 Digest 启动。参见 [Docker containerd image store](https://docs.docker.com/engine/storage/containerd/)及[Vue 自动部署](vue-deployment.md)。

@@ -1,0 +1,20 @@
+#!/usr/bin/python3 -IB
+"""OpenSSH forced command. No command interpreter, SCP, SFTP or arbitrary arguments."""
+import os
+import signal
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from protocol import interrupted, receive
+
+os.umask(0o077)
+command = os.environ.get("SSH_ORIGINAL_COMMAND", "")
+os.environ.clear()
+os.environ.update(PATH="/usr/bin:/bin", LC_ALL="C")
+for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGALRM):
+    signal.signal(sig, interrupted)
+signal.alarm(1800)
+try:
+    receive(command, sys.stdin.buffer)
+except Exception as error:
+    sys.exit("Vue delivery rejected: " + type(error).__name__)

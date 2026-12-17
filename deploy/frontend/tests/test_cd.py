@@ -1,0 +1,215 @@
+"""Offline verification of the Vue package and privileged transaction."""
+import fcntl
+import hashlib
+import io
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+BASE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE / "cd"))
+import engine
+import protocol
+import runner
+
+SHA = "a" * 40
+OLD = "b" * 40
+DIGEST = "sha256:" + "c" * 64
+CONFIG = "d" * 64
+TASK = "gha-21-1"
+
+
+class Package(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.cd = self.root / "cd"
+        self.cd.mkdir()
+        for name in protocol.CODE:
+            shutil.copyfile(BASE / "cd" / name, self.cd / name)
+        for name in ("compose.yaml", "release-compose.yaml"):
+            shutil.copyfile(BASE / "compose.yaml", self.cd / name)
+        for name in ("incoming", "releases", "backups", "logs"):
+            (self.cd / name).mkdir(mode=0o700)
+        self.key = self.root / "sign"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", self.key], check=True)
+        self.signers = self.cd / "allowed_signers"
+        self.signers.write_text(f'{protocol.IDENTITY} namespaces="{protocol.NAMESPACE}" '
+                                + self.key.with_suffix(".pub").read_text())
+        self.folder = self.root / "packet"
+        self.folder.mkdir()
+        (self.folder / "image.tar.gz").write_bytes(b"test archive")
+        self.set_manifest()
+
+    def set_manifest(self, versions=None, issued_at=None):
+        (self.folder / "allowed-versions").write_text(versions or f"{SHA}\n{OLD}\n")
+        (self.folder / "manifest.sig").unlink(missing_ok=True)
+        runner.write_manifest(self.folder, SHA, TASK, DIGEST, CONFIG, cd=self.cd,
+                              template=self.cd / "release-compose.yaml", issued_at=issued_at)
+        runner.sign(self.folder, self.key.read_text())
+        self.wire = io.BytesIO()
+        protocol.send(self.folder, self.wire)
+        self.wire.seek(0)
+
+    def verify(self):
+        return protocol.verify(self.folder, self.cd, SHA, TASK)
+
+    def test_roundtrip(self):
+        new = self.root / "unpacked"
+        new.mkdir()
+        protocol.unpack(self.wire, new)
+        data, ancestors = protocol.verify(new, self.cd, SHA, TASK)
+        self.assertEqual((data["image_digest"], data["configuration"], ancestors), (DIGEST, CONFIG, [SHA, OLD]))
+
+    def test_truncated_and_extra_data(self):
+        for data in (self.wire.getvalue()[:-1], self.wire.getvalue() + b"extra"):
+            with self.assertRaises(ValueError):
+                protocol.unpack(io.BytesIO(data))
+
+    def test_payload_tamper(self):
+        (self.folder / "image.tar.gz").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_backend_signer_cannot_authorize_vue(self):
+        self.signers.write_text('java-deploy namespaces="teaching-aid-java-deploy" '
+                                + self.key.with_suffix(".pub").read_text())
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.verify()
+
+
+    @patch("runner.urlopen")
+    def test_registry_manifest_requires_exact_digest(self, open_url):
+        raw = b'{"schemaVersion":2}'
+        expected = "sha256:" + hashlib.sha256(raw).hexdigest()
+        response = Mock(headers={"Docker-Content-Digest": expected})
+        response.read.return_value = raw
+        token = io.BytesIO(b'{"token":"fixture"}')
+        opened = Mock()
+        opened.__enter__ = Mock(return_value=response)
+        opened.__exit__ = Mock(return_value=False)
+        open_url.side_effect = [token, opened]
+        runner.verify_registry_tag(SHA, expected, "fixture-user", "fixture-pass")
+        request = open_url.call_args_list[0].args[0]
+        self.assertIn(":pull", request.full_url)
+        self.assertNotIn("push", request.full_url)
+        self.assertTrue(open_url.call_args_list[1].args[0].full_url.endswith(f"/manifests/{SHA}"))
+        open_url.side_effect = [io.BytesIO(b'{"token":"fixture"}'), opened]
+        with self.assertRaisesRegex(ValueError, "no longer matches"):
+            runner.verify_registry_tag(SHA, DIGEST, "fixture-user", "fixture-pass")
+
+    def test_code_and_template_pinned(self):
+        (self.cd / "compose.yaml").write_text("unreviewed")
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_expired_and_future_delivery(self):
+        for delta in (timedelta(hours=-1), timedelta(minutes=5)):
+            self.set_manifest(issued_at=(datetime.now(timezone.utc) + delta).isoformat())
+            with self.assertRaisesRegex(ValueError, "expired or future"):
+                self.verify()
+
+    def test_repeated_ancestor_rejected(self):
+        self.set_manifest(versions=f"{SHA}\n{SHA}\n")
+        with self.assertRaisesRegex(ValueError, "ancestry"):
+            self.verify()
+
+    def test_forced_command_rejects_other_commands(self):
+        for command in ("id", "scp -t /opt", f"submit {SHA} {TASK}; id",
+                        f"submit {SHA} {TASK} unwanted"):
+            dispatch = Mock()
+            with self.assertRaises(ValueError):
+                protocol.receive(command, self.wire, self.cd, dispatch)
+            dispatch.assert_not_called()
+
+    def test_ssh_rejects_wrong_host_pin_and_reused_key(self):
+        secret = self.key.read_text()
+        with self.assertRaisesRegex(ValueError, "host key"):
+            runner.deliver(self.folder, SHA, TASK, DIGEST, "example.invalid", "22",
+                           "* ssh-ed25519 AAAA", secret)
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            runner.deliver(self.folder, SHA, TASK, DIGEST, "example.invalid", "22",
+                           "example.invalid ssh-ed25519 AAAA", secret)
+
+    def test_receiver_serializes_spooling_before_sudo(self):
+        fd = os.open(self.cd / "incoming", os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            dispatch = Mock()
+            with self.assertRaises(BlockingIOError):
+                protocol.receive(f"submit {SHA} {TASK}", self.wire, self.cd, dispatch)
+            dispatch.assert_not_called()
+            self.assertEqual(self.wire.tell(), 0)
+            self.assertFalse(list((self.cd / "incoming").iterdir()))
+        finally:
+            os.close(fd)
+
+    @patch("engine.get")
+    def test_gateway_probe_requires_javascript_and_stylesheet(self, get):
+        def content(origin, path):
+            if path == "/healthz":
+                return b"ok\n"
+            if path in ("/", "/student/index"):
+                return index
+            return b"asset"
+
+        origin = engine.urlsplit("http://127.0.0.1:5005")
+        get.side_effect = content
+        index = b'<div id="app"></div><script type="module" src="/static/js/index.js"></script>'
+        self.assertFalse(engine.probe(18002, origin))
+        index += b'<link rel="stylesheet" href="/static/css/index.css">'
+        self.assertTrue(engine.probe(18002, origin))
+
+    def test_lock_prevents_second_transaction(self):
+        with (self.cd / "deploy.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaises(BlockingIOError):
+                engine.deploy(self.cd, Mock(), SHA, TASK, self.wire)
+
+    def test_stale_release_cannot_touch_live_container(self):
+        (self.cd / "image.env").write_text(json.dumps(dict(
+            commit_sha="e"*40, deployment_id="gha-99-1", image_digest=DIGEST,
+            image_id=DIGEST, result="healthy")))
+        docker = Mock()
+        with self.assertRaisesRegex(ValueError, "stale"):
+            engine.deploy(self.cd, docker, SHA, TASK, self.wire)
+        self.assertEqual(docker.mock_calls, [])
+
+    @patch("engine.decompress")
+    @patch("engine.verify_archive", return_value=CONFIG)
+    def test_first_install_failure_cleans_candidate(self, verify, decompress):
+        (self.cd / "bootstrap.sha").write_text(f"{SHA} {DIGEST}\n")
+        docker = Mock()
+        docker.live.side_effect = [None, {"test": "container"}]
+        docker.load.return_value = DIGEST
+        docker.healthy.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            engine.deploy(self.cd, docker, SHA, TASK, self.wire)
+        self.assertFalse((self.cd / "pending.json").exists())
+        self.assertFalse((self.cd / "image.env").exists())
+        self.assertEqual(json.loads((self.cd / "logs" / f"{TASK}.json").read_text())["result"], "bootstrap_failed")
+        self.assertEqual(docker.compose.call_args.args[1:], ("rm", "--stop", "--force", "frontend"))
+
+    @patch("engine.decompress")
+    @patch("engine.verify_archive", return_value=CONFIG)
+    def test_failed_rollback_preserves_journal(self, verify, decompress):
+        before = dict(commit_sha=OLD, deployment_id="gha-11-1", image_digest=DIGEST,
+                      image_id=DIGEST, result="healthy")
+        engine.atomic(self.cd / "image.env", before)
+        docker = Mock()
+        docker.load.return_value = DIGEST
+        docker.image_id.return_value = DIGEST
+        docker.healthy.side_effect = [None, TimeoutError, TimeoutError]
+        with self.assertRaises(TimeoutError):
+            engine.deploy(self.cd, docker, SHA, TASK, self.wire)
+        self.assertTrue((self.cd / "pending.json").exists())
+        self.assertEqual(engine.record(self.cd / "image.env"), before)
+        self.assertEqual(json.loads((self.cd / "logs" / f"{TASK}.json").read_text())["result"], "rollback_failed")
