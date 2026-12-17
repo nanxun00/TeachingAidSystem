@@ -22,7 +22,7 @@ CD = Path("/opt/teaching-aid/java-backend/cd")
 HEADER = b"TAJ1 4\n"
 LIMITS = {"manifest.json": 16384, "manifest.sig": 4096, "allowed-versions": 8 << 20,
           "image.pack": 1024 << 20}
-CODE = ("deploy.sh", "engine.py", "protocol.py", "image.py", "receive")
+CODE = ("deploy.sh", "engine.py", "protocol.py", "image.py", "receive", "database.py", "database.sql", "database.baseline")
 TARGET = dict(protocol_version=1, project="TeachingAidSystem", service="java-backend",
               environment="production", image=IMAGE, architecture="linux/amd64")
 

@@ -13,7 +13,7 @@
 --               必要时从备份恢复被删除记录。
 -- =============================================================================
 
---changeset continew:notice-unify-001
+--changeset continew:notice-unify-001 context:@legacy-cleanup
 -- 公告统一到 sys_notice：写入初始公告，清理旧教学公告与站内消息种子
 INSERT IGNORE INTO `sys_notice`
 (`id`, `title`, `content`, `type`, `notice_scope`, `notice_users`, `notice_methods`, `is_timing`, `publish_time`, `is_top`, `status`, `create_user`, `create_time`, `deleted`)

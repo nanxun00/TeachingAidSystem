@@ -4,7 +4,7 @@ application:
   # Refresh Token Cookie 来源白名单全部取此值，是域名配置的唯一来源。
   # TODO 上线前必须将 * 替换为真实前端 HTTPS 域名（如 https://example.com，末尾不带斜杠），
   #      禁止使用 continew 框架的演示域名。
-  url: '*'
+  url: ${APPLICATION_URL}
   # 是否为生产环境
   production: true
 
@@ -24,7 +24,7 @@ continew-starter.refresh-token:
 --- ### 服务器配置
 server:
   # HTTP 端口（默认 8080）
-  port: 18000
+  port: ${SERVER_PORT:8080}
 
 --- ### 数据源配置
 spring.datasource:
@@ -54,12 +54,10 @@ spring.datasource:
     max-lifetime: 1800000
 ## Liquibase 配置
 spring.liquibase:
-  # 是否启用
-  enabled: true
-  # 配置文件路径（默认变更日志不含 DELETE/DROP TABLE 清理脚本）
+  # Database releases use a separate privileged migration session.
+  enabled: false
   change-log: classpath:/db/changelog/db.changelog-master.yaml
-  # 如确需执行破坏性清理，先备份数据库，再显式切换为：
-  # classpath:/db/changelog/db.changelog-cleanup.yaml
+spring.sql.init.mode: never
 
 --- ### 缓存配置
 spring.data:
@@ -241,6 +239,8 @@ sa-token:
     # 安全配置：排除（放行）路径配置
     security.excludes:
       - /error
+      - /actuator/health/liveness
+      - /actuator/health/readiness
       # 静态资源
       - /*.html
       - /*/*.html
@@ -261,7 +261,7 @@ sa-token:
 
 --- ### Snail Job 配置
 snail-job:
-  enabled: true
+  enabled: ${SNAIL_JOB_ENABLED:false}
   ## 服务端配置（任务调度中心）
   server:
     # 服务端地址
