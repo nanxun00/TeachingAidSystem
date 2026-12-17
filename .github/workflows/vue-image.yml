@@ -9,6 +9,7 @@ on:
       - 'docs/development/eslint-baseline.json'
       - '.github/workflows/vue-ci.yml'
       - '.github/workflows/vue-image.yml'
+      - '.github/workflows/deploy-vue.yml'
       - '.gitattributes'
   push:
     branches: [main]
@@ -43,10 +44,18 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      - uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5.8.0
+        if: github.event_name == 'push' && github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main' && vars.VUE_IMAGE_PUBLISH_ENABLED == 'true'
+        with:
+          version: v29.9.2
+          set-host: true
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Test publication safeguards
-        run: python3 -B -m unittest discover -s deploy/frontend/ci
+        run: |
+          python3 -B -m unittest discover -s deploy/frontend/ci
+          python3 -B -m unittest discover -s deploy/frontend/tests
 
       - name: Build candidate once
         id: build
@@ -97,6 +106,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      - uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5.8.0
+        with:
+          version: v29.9.2
+          set-host: true
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           artifact-ids: ${{ needs.smoke.outputs.artifact }}
@@ -118,3 +132,32 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VUE_TESTED_CONFIGURATION: ${{ needs.smoke.outputs.configuration }}
         run: python3 -B deploy/frontend/ci/publish.py
+
+  check-deploy-scope:
+    name: Check Vue deployment secret scope
+    needs: publish
+    if: >-
+      vars.VUE_CD_ENABLED == 'true' && github.repository == 'nanxun00/TeachingAidSystem' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.publish.outputs.sha == github.sha && needs.publish.outputs.digest != ''
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Reject deployment secrets outside vue-production
+        env:
+          EXPOSED: >-
+            ${{ secrets.VUE_DEPLOY_SIGNING_PRIVATE_KEY != '' || secrets.VUE_DEPLOY_SSH_PRIVATE_KEY != '' ||
+                secrets.VUE_DEPLOY_KNOWN_HOSTS != '' }}
+        run: test "$EXPOSED" = false
+
+  deploy:
+    name: Deploy the verified Vue digest
+    needs: [publish, check-deploy-scope]
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy-vue.yml
+    with:
+      sha: ${{ needs.publish.outputs.sha }}
+      digest: ${{ needs.publish.outputs.digest }}

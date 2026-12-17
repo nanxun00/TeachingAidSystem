@@ -1,0 +1,95 @@
+name: Deploy Vue
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        required: true
+        type: string
+      digest:
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  packages: read
+
+env:
+  RELEASE_SHA: ${{ inputs.sha }}
+  RELEASE_DIGEST: ${{ inputs.digest }}
+
+jobs:
+  authorize:
+    name: Check the trusted caller and production environment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Verify main push and reviewer policy
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ENABLED: ${{ vars.VUE_CD_ENABLED }}
+        run: |
+          set -euo pipefail
+          [[ "$ENABLED" == true && "$GITHUB_EVENT_NAME" == push ]]
+          [[ "$GITHUB_REPOSITORY" == nanxun00/TeachingAidSystem && "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/vue-image.yml@refs/heads/main" ]]
+          [[ "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" && "$RELEASE_SHA" == "$GITHUB_SHA" ]]
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ && "$RELEASE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          api="repos/$GITHUB_REPOSITORY/environments/vue-production"
+          gh api "$api" | jq -e '
+            .name == "vue-production" and .deployment_branch_policy.custom_branch_policies == true and
+            any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and
+                (.reviewers | length) > 0)'
+          gh api "$api/deployment-branch-policies" | jq -e '
+            .total_count == 1 and .branch_policies[0].name == "main" and .branch_policies[0].type == "branch"'
+
+  release:
+    name: Deliver the approved Vue image
+    needs: authorize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      packages: read
+    environment: vue-production
+    concurrency:
+      group: teaching-aid-vue-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5.8.0
+        with:
+          version: v29.9.2
+          set-host: true
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+      - name: Verify version, pull by Digest and compress Docker archive
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          bash deploy/frontend/cd/check-version.sh "$RELEASE_SHA"
+          python3 -B deploy/frontend/cd/runner.py prepare
+      - name: Sign the Vue deployment manifest
+        env:
+          VUE_DEPLOY_SIGNING_PRIVATE_KEY: ${{ secrets.VUE_DEPLOY_SIGNING_PRIVATE_KEY }}
+        run: python3 -B deploy/frontend/cd/runner.py sign
+      - name: Recheck main before sending
+        run: bash deploy/frontend/cd/check-version.sh "$RELEASE_SHA"
+      - name: Transfer over SSH and validate the deployment receipt
+        env:
+          VUE_DEPLOY_HOST: ${{ vars.VUE_DEPLOY_HOST }}
+          VUE_DEPLOY_PORT: ${{ vars.VUE_DEPLOY_PORT }}
+          VUE_DEPLOY_KNOWN_HOSTS: ${{ secrets.VUE_DEPLOY_KNOWN_HOSTS }}
+          VUE_DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.VUE_DEPLOY_SSH_PRIVATE_KEY }}
+        run: python3 -B deploy/frontend/cd/runner.py deliver
+      - name: Remove temporary package
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/vue-gha-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"

@@ -1,6 +1,6 @@
 # 教学辅助系统文档索引
 
-> 状态：现行入口 ｜ 更新：2026-12-16 ｜ 对象：新成员、各团队维护者、验收人员和 Codex
+> 状态：现行入口 ｜ 更新：2026-12-17 ｜ 对象：新成员、各团队维护者、验收人员和 Codex
 
 从[根 README](../README.md)了解项目，在[根 AGENTS.md](../AGENTS.md)核对工程约束，再阅读[团队职责](team/responsibilities.md)、[系统架构](architecture/system.md)和任务对应的专业文档。
 
@@ -56,6 +56,8 @@
 | [Vue 持续交付架构设计](development/vue-cd-architecture.md) | 容器入口、生产配置、镜像发布与回滚候选方案 |
 | [Vue 本地容器化](development/vue-docker.md) | 开发镜像、Nginx 静态服务、本地启动与验收 |
 | [Vue 镜像检查与 GHCR 发布](development/vue-image.md) | PR 镜像冒烟、main 发布条件、SHA 与 Digest 验收 |
+| [Vue 生产部署准备与验收](development/vue-server-prep.md) | 远程镜像检查、生产参数、入口及镜像交付清单 |
+| [Vue 自动部署与服务器初始化](development/vue-deployment.md) | SSH 交付、权限、审批、部署事务及回滚验收 |
 | [Vue ESLint 审计](development/vue-eslint-audit.md) · [基线与评审](development/eslint-baseline.md) | 存量诊断、增量检查、安全登记与基线更新 |
 | [Java 构建与持续集成](development/java-ci.md) | Maven Wrapper、本地验证、工作流触发与产物 |
 | [Java CD 前置治理](development/java-cd-foundation.md) | 探针、配置、隔离验证与容器化约束 |
