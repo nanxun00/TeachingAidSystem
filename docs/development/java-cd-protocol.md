@@ -26,7 +26,7 @@ manifest.sig 是对完整 manifest.json 的 OpenSSH SSHSIG。签名密钥独立�
 
 ## 可信代码加载
 
-root 在加载任何项目模块之前完成可信检查：`deploy.sh` 先以清空环境的内联纯标准库 Python 校验固定安装链（`/`、`/opt`、`/opt/teaching-aid`、`/opt/teaching-aid/java-backend`、`cd`）、`deploy.sh`/`engine.py` 及受信代码与配置的 root 属主、非符号链接、硬链接数为 1、无组/其他写权限与无扩展 ACL；随后以 `python3 -I -B` 启动 `engine.py`（保留隔离模式与禁用字节码写入），并清空环境变量。`engine.py` 在 `import database/image/protocol` 之前仅用标准库再次执行 `installation()`：检查全部祖先目录、受信代码与配置、root:root 0700 的 `releases`/`backups`/`logs`/`consumed`、属主必须为 `java-cd` 且精确 0700、无扩展 ACL 的 `incoming`（不纳入 root-only）、可选的既有状态文件（`deploy.lock`、`pending.json`、`image.env`、`backups/image.env`、`bootstrap.sha`、`database.cnf`，须 root 属主、常规文件、硬链接 1、无组/其他权限与 ACL）、父目录 `java.env` 与保持 10001 属主的业务 `data`/`logs`；拒绝 `__pycache__`、`.pyc` 及任何不在允许清单中的顶层条目，避免同目录文件遮蔽标准库模块。导入后校验 `protocol`/`image`/`database` 的来源确为 `cd` 下对应文件。
+root 在加载任何项目模块之前完成可信检查：`deploy.sh` 先以清空环境的内联纯标准库 Python 校验固定安装链（`/`、`/opt`、`/opt/teaching-aid`、`/opt/teaching-aid/java-backend`、`cd`）、`deploy.sh`/`engine.py` 及受信代码与配置的 root 属主、非符号链接、硬链接数为 1、无组/其他写权限与无扩展 ACL；随后以 `python3 -I -B` 启动 `engine.py`（保留隔离模式与禁用字节码写入），并清空环境变量。`engine.py` 在 `import database/image/protocol` 之前仅用标准库再次执行 `installation()`：检查全部祖先目录、受信代码与配置、root:root 0700 的 `releases`/`backups`/`logs`/`consumed`、属主必须为 `hit` 且精确 0700、无扩展 ACL 的 `incoming`（不纳入 root-only）、可选的既有状态文件（`deploy.lock`、`pending.json`、`image.env`、`backups/image.env`、`bootstrap.sha`、`database.cnf`，须 root 属主、常规文件、硬链接 1、无组/其他权限与 ACL）、父目录 `java.env` 与保持 10001 属主的业务 `data`/`logs`；拒绝 `__pycache__`、`.pyc` 及任何不在允许清单中的顶层条目，避免同目录文件遮蔽标准库模块。导入后校验 `protocol`/`image`/`database` 的来源确为 `cd` 下对应文件。
 
 ## 服务器端部署授权
 

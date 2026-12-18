@@ -2,6 +2,8 @@
 
 > 2026-12-17 · 运行前核对[初始化清单](java-server-bootstrap.md)、[安全边界](java-cd-security.md)与[数据库审批](java-database-deployment-risk.md)。下列服务器步骤须另行授权。
 
+生产 SSH 用户固定为 hit。按[初始化清单](java-server-bootstrap.md)核查 UID、组和全部 sudo 规则。Java 密钥只执行 receive，接收器使用 `sudo -k -n` 忽略缓存凭据并禁止交互，root 入口复核 SUDO_USER。不要对整个 hit 账号设置 ForceCommand。撤销 Java 登录权限时只撤销该公钥，保留 Python 和管理入口。切换版本时须同步安装同版签名校验范围内的代码。
+
 ## 交付操作
 
 1. 管理员核对已安装脚本和批准模板、主机公钥、外部网络、应用配置与磁盘。仅首次安装需要 bootstrap.sha。后续版本须包含当前健康 SHA 的祖先证明。变更服务端脚本或模板时先独立审核、备份并安装同一提交的受信文件，确认旧版仍能按新配置启动。服务器端 `C/authorization.json` 初始不得创建（默认关闭），只在审批放行后按下方“服务器端部署授权启停与紧急停止”启用；`C` 下不得有 `__pycache__`、`.pyc`、额外 `.py` 或未知顶层条目，受信文件/状态文件须满足 root 属主、非符号链接、硬链接 1、无扩展 ACL 与规定权限，否则入口在加载项目模块前拒绝。

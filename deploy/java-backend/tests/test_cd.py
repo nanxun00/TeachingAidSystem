@@ -210,9 +210,14 @@ class Package(unittest.TestCase):
             self.assertRaises(ValueError, self.verify)
             file.write_bytes(saved)
 
+    def test_reject_other_ssh_users_before_key_access(self):
+        for user in ("java-cd", "root"):
+            self.assertRaisesRegex(ValueError, "invalid SSH endpoint", runner.deliver, self.folder,
+                                   SHA, TASK, self.digest, "local.invalid", "22", user, "", "")
+
     def test_reused_key(self):
         self.assertRaises(ValueError, runner.deliver, self.folder, SHA, TASK, self.digest, "local.invalid",
-                          "22", "java-cd", "", self.key.read_text())
+                          "22", "hit", "", self.key.read_text())
 
     def test_ghcr_tag_changed(self):
         token = io.BytesIO(b'{"token":"fixture"}')
@@ -232,12 +237,13 @@ class Package(unittest.TestCase):
             if cmd[0] != "ssh":
                 return run(cmd, **options)
             self.assertIn("StrictHostKeyChecking=yes", cmd)
+            self.assertEqual(cmd[cmd.index("-l") + 1], "hit")
             self.assertIn("ClearAllForwardings=yes", cmd)
             self.assertEqual(cmd[-1], COMMAND)
             return subprocess.CompletedProcess(cmd, 0, b"VERIFIED wrong\n")
         with patch.object(runner.subprocess, "run", side_effect=local_only):
             self.assertRaisesRegex(ValueError, "receipt", runner.deliver, self.folder, SHA, TASK,
-                                   self.digest, "local.invalid", "22", "java-cd", "", login)
+                                   self.digest, "local.invalid", "22", "hit", "", login)
 
     def test_bad_digest(self):
         bad = dict(self.meta, image_digest=image.digest(b"x"))
@@ -1407,13 +1413,13 @@ with patch.object(engine.os, "replace", side_effect=lambda *_: os._exit(91)):
             saved.rename(incoming)
         self.install()
 
-    def test_incoming_uses_java_cd_account(self):
+    def test_incoming_uses_hit_account(self):
         lookup = Mock(pw_uid=self.owner)
         with patch.object(engine.pwd, "getpwnam", return_value=lookup) as getpwnam:
             self.install_default()
-        getpwnam.assert_called_once_with("java-cd")
-        with patch.object(engine.pwd, "getpwnam", side_effect=KeyError("java-cd")):
-            self.assertRaisesRegex(ValueError, "java-cd account missing", self.install_default)
+        getpwnam.assert_called_once_with("hit")
+        with patch.object(engine.pwd, "getpwnam", side_effect=KeyError("hit")):
+            self.assertRaisesRegex(ValueError, "hit account missing", self.install_default)
         self.assertEqual((self.cd / "incoming").stat().st_uid, self.owner)
 
     def test_unsafe_module_search_path_rejected(self):

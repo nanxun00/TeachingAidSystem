@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 umask 077
-[ "$#" -eq 2 ] && [ "$(/usr/bin/id -u)" = 0 ] && [ "${SUDO_USER:-}" = java-cd ] || exit 64
+[ "$#" -eq 2 ] && [ "$(/usr/bin/id -u)" = 0 ] && [ "${SUDO_USER:-}" = hit ] || exit 64
 cd /opt/teaching-aid/java-backend/cd
 # Verify the fixed root-owned path and the files loaded before engine.py can run
 # its own standard-library bootstrap. Inline Python keeps the checks independent

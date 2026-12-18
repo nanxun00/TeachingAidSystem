@@ -85,9 +85,9 @@ def installation(cd=CD, owner=0, data_owner=10001, incoming_owner=None, top=None
         _trusted_dir(cd / name, owner, mode=0o700)
     if incoming_owner is None:
         try:
-            incoming_owner = pwd.getpwnam("java-cd").pw_uid
+            incoming_owner = pwd.getpwnam("hit").pw_uid
         except KeyError:
-            raise ValueError("java-cd account missing") from None
+            raise ValueError("hit account missing") from None
     incoming = (cd / "incoming").lstat()
     _require(stat.S_ISDIR(incoming.st_mode) and not stat.S_ISLNK(incoming.st_mode)
              and incoming.st_uid == incoming_owner
