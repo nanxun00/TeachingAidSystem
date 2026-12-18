@@ -12,8 +12,8 @@ from pathlib import Path
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from image import TYPES, digest, pack
-from protocol import (DIGEST, IMAGE, NAMESPACE, TARGET, approved, canonical, checksum,
-                      require, send, validate_ids)
+from protocol import (DIGEST, IMAGE, NAMESPACE, REPOSITORY, REPOSITORY_ID, TARGET, approved,
+                      canonical, checksum, require, send, task_identity, validate_ids)
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = IMAGE.split("/", 1)[1]
@@ -28,7 +28,7 @@ class RegistryRedirect(HTTPRedirectHandler):
         return redirected
 
 
-def prepare(folder, sha, task, expected, actor, password):
+def prepare(folder, sha, task, expected, actor, password, repository_id=REPOSITORY_ID):
     validate_ids(sha, task)
     require(re.fullmatch(DIGEST, expected), "missing published digest")
     auth = base64.b64encode(f"{actor}:{password}".encode()).decode()
@@ -52,12 +52,14 @@ def prepare(folder, sha, task, expected, actor, password):
     created = pack(folder / "image.pack", raw, expected, sha, lambda d: get("blobs/" + d))
     with (folder / "allowed-versions").open("xb") as out:
         subprocess.run(["git", "rev-list", sha], stdout=out, check=True)
-    write_manifest(folder, sha, task, expected, created)
+    write_manifest(folder, sha, task, expected, created, repository_id)
 
 
-def write_manifest(folder, sha, task, expected, created):
-    meta = dict(TARGET, commit_sha=sha, deployment_id=task, image_digest=expected,
-                build_time=created, approved=approved(HERE, HERE.parent / "compose.yaml"),
+def write_manifest(folder, sha, task, expected, created, repository_id=REPOSITORY_ID):
+    from protocol import signature_window
+    meta = dict(TARGET, repository_id=repository_id, **task_identity(task), commit_sha=sha,
+                deployment_id=task, image_digest=expected, build_time=created, **signature_window(),
+                approved=approved(HERE, HERE.parent / "compose.yaml"),
                 files={n: checksum(folder / n) for n in ("image.pack", "allowed-versions")})
     (folder / "manifest.json").write_bytes(canonical(meta))
 
@@ -110,13 +112,18 @@ def main(mode):
     sha = env["GITHUB_SHA"]
     task = f"gha-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}"
     validate_ids(sha, task)
-    require(env["GITHUB_REPOSITORY"] == "nanxun00/TeachingAidSystem"
+    require(env["JAVA_CD_ENABLED"] == "true"
+            and env["GITHUB_REPOSITORY"] == REPOSITORY
+            and env["GITHUB_REPOSITORY_ID"] == REPOSITORY_ID
             and env["GITHUB_EVENT_NAME"] == "push" and env["GITHUB_REF"] == "refs/heads/main"
+            and env["GITHUB_WORKFLOW_REF"] == f"{REPOSITORY}/.github/workflows/java-image.yml@refs/heads/main"
+            and env["GITHUB_WORKFLOW_SHA"] == sha
             and env["RELEASE_SHA"] == sha and re.fullmatch(DIGEST, env["RELEASE_DIGEST"]),
             "untrusted release")
     folder = Path(env["RUNNER_TEMP"]) / task
     if mode == "prepare":
-        prepare(folder, sha, task, env["RELEASE_DIGEST"], env["GITHUB_ACTOR"], env.pop("GHCR_TOKEN"))
+        prepare(folder, sha, task, env["RELEASE_DIGEST"], env["GITHUB_ACTOR"], env.pop("GHCR_TOKEN"),
+                env["GITHUB_REPOSITORY_ID"])
     elif mode == "sign":
         sign(folder, env.pop("JAVA_DEPLOY_SIGNING_PRIVATE_KEY"))
     elif mode == "deliver":

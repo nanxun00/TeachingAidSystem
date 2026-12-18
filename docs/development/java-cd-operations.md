@@ -1,28 +1,65 @@
 # Java CD 运行与恢复手册
 
-> 2026-12-15 · 运行前核对[初始化清单](java-server-bootstrap.md)、[安全边界](java-cd-security.md)与[数据库审批](java-database-deployment-risk.md)。下列服务器步骤须另行授权。
+> 2026-12-17 · 运行前核对[初始化清单](java-server-bootstrap.md)、[安全边界](java-cd-security.md)与[数据库审批](java-database-deployment-risk.md)。下列服务器步骤须另行授权。
 
 ## 交付操作
 
-1. 管理员核对已安装脚本和批准模板、主机公钥、外部网络、应用配置与磁盘。仅首次安装需要 bootstrap.sha。后续版本须包含当前健康 SHA 的祖先证明。变更服务端脚本或模板时先独立审核、备份并安装同一提交的受信文件，确认旧版仍能按新配置启动。
-2. GitHub 审批人从同次 publish 记录核实主仓库 main、完整 SHA、linux/amd64 和 Digest，检查更新范围、数据兼容、备份和变更窗口。禁止跳过审批。无权读取环境策略、审批缺失、版本过期、标识不一致时停止。
-3. [部署入口](../../deploy/java-backend/cd/deploy.sh)调用[事务程序](../../deploy/java-backend/cd/engine.py)，在专用 deploy.lock 上非阻塞加锁。在 root 私有目录重新验签，拒绝已用 ID、重复 SHA、分叉、异项目容器和不健康的旧版。核实 Docker Compose 解析后的生产配置。加载镜像后必须能按仓库名及 Digest 查得本地镜像 ID。禁止现场构建、拉取或标签降级。
-4. 保存 releases/任务号下的四个已验文件和 logs/任务号.json。image.env 与 backups/image.env 为 JSON 状态，包含版本和本地镜像 ID。切换前写 pending.json，包含旧版快照。仅对 backend 执行 up --no-deps --no-build --pull never --force-recreate。全程不操作 Python。
+1. 管理员核对已安装脚本和批准模板、主机公钥、外部网络、应用配置与磁盘。仅首次安装需要 bootstrap.sha。后续版本须包含当前健康 SHA 的祖先证明。变更服务端脚本或模板时先独立审核、备份并安装同一提交的受信文件，确认旧版仍能按新配置启动。服务器端 `C/authorization.json` 初始不得创建（默认关闭），只在审批放行后按下方“服务器端部署授权启停与紧急停止”启用；`C` 下不得有 `__pycache__`、`.pyc`、额外 `.py` 或未知顶层条目，受信文件/状态文件须满足 root 属主、非符号链接、硬链接 1、无扩展 ACL 与规定权限，否则入口在加载项目模块前拒绝。
+2. GitHub 审批人从同次 publish 记录核实主仓库 main、完整 SHA、linux/amd64 和 Digest，检查更新范围、数据兼容、备份和变更窗口。禁止跳过审批。无权读取环境策略、审批缺失、版本过期、标识不一致时停止。环境审批后，release 作业在执行 prepare 前与交付前分别重查 `JAVA_CD_ENABLED=true`，`runner.py` 每次调用也校验该开关、仓库 ID、调用工作流、main 与发布输入；任一不满足即失败。
+3. [部署入口](../../deploy/java-backend/cd/deploy.sh)先以清空环境的内联纯标准库 Python 校验固定路径链与受信代码/配置，再以 `-I -B` 启动[事务程序](../../deploy/java-backend/cd/engine.py)；`engine.py` 在导入本地模块前再用标准库 `installation()` 复查安装文件、状态文件、`consumed/`、`incoming` 与业务目录边界。随后在专用 deploy.lock 上非阻塞加锁，在 root 私有目录重新验签（签名 60 分钟有效、容忍 60 秒时钟偏差；repository_id、workflow run/attempt、target_id 须与服务器可信常量及请求一致）。存在 pending.json 时**先恢复事务并返回失败，不检查授权、不消费新请求**；否则锁内先拒绝 releases 或 consumed 中已存在的任务，再检查服务器端授权（缺失、关闭、非法或权限异常均拒绝），然后才在发起任何 Docker 操作前把 consumed/任务号 消费记录（临时文件 fsync、原子替换、目录 fsync）持久化到 root:root 0700 的 consumed/ 目录；记录写入失败或权限异常时立即停止部署。随后拒绝重复 SHA、分叉、异项目容器和不健康的旧版。核实 Docker Compose 解析后的生产配置。消费前、镜像导入前、导入后、候选容器启动前与健康检查后提交前分别复查服务器授权；签名有效期在验签时、导入前、导入后与候选容器启动前复查。加载镜像后必须能按仓库名及 Digest 查得本地镜像 ID。禁止现场构建、拉取或标签降级。
+4. 保存 releases/任务号下的四个已验文件和 logs/任务号.json。image.env 与 backups/image.env 为 JSON 状态，包含版本和本地镜像 ID。切换前先原子持久化 pending.json（含旧版快照并 fsync 目录），随后才写 result 与删除首装 bootstrap.sha；成功/回滚/恢复删除 pending.json 时对目录 fsync。仅对 backend 执行 up --no-deps --no-build --pull never --force-recreate。全程不操作 Python。失败、回滚和恢复都不删除 consumed/ 记录。
 5. 检查镜像引用与 ID、Compose 归属、运行状态、重启次数和 Docker healthy。Docker 存活检查启动宽限 90 秒，每 15 秒检查一次，超时 5 秒，重试三次。部署使用约 180 秒轮询窗口，单次调用可跨过截止时间。宿主机分别 GET `http://127.0.0.1:18001/actuator/health/liveness` 和 `/actuator/health/readiness`，均需 200 且 JSON 仅含 status=UP。前者仅看 livenessState，后者还要求 readinessState、db、redis。AI 不在其中。
 6. 成功才原子写入健康状态、更新备份、记录上一版、清除事务并返回[精确回执](java-cd-protocol.md)。GitHub 必须同时取得零退出码和匹配回执。日志不得包含完整环境、令牌或凭据。
+
+## 服务器端部署授权启停与紧急停止
+
+服务器端授权独立于 GitHub 仓库变量 `JAVA_CD_ENABLED`，文件为 `/opt/teaching-aid/java-backend/cd/authorization.json`（root:root 0600）。默认不存在即关闭；必须同时满足 `JAVA_CD_ENABLED=true` 与服务器端 `{"enabled":true}` 才允许新部署。以下命令由 root 在可信控制台执行，写入同目录临时文件后原子替换并 `sync`（`.authorization.*` 临时名在受信清单允许范围内；残留时下次正常替换清理）。
+
+```bash
+cd /opt/teaching-aid/java-backend/cd
+
+# 启用（仅在 GitHub 审批、版本复核、服务器现场核对全部通过后）
+umask 077
+tmp="$(mktemp .authorization.XXXXXX)"
+printf '{"enabled":true}\n' > "$tmp"
+chown root:root "$tmp"
+chmod 600 "$tmp"
+mv -f "$tmp" authorization.json
+sync
+
+# 只读核对（不读取、不输出任何 Secret）
+stat -c '%U:%G %a %h %n' authorization.json
+python3 -I -B -c 'import json, pathlib; p = pathlib.Path("/opt/teaching-aid/java-backend/cd/authorization.json"); print(json.loads(p.read_bytes()))'
+
+# 撤销 / 紧急停止：原子写为关闭（或删除文件）；同时关闭 GitHub 仓库变量 JAVA_CD_ENABLED
+tmp="$(mktemp .authorization.XXXXXX)"
+printf '{"enabled":false}\n' > "$tmp"
+chown root:root "$tmp"
+chmod 600 "$tmp"
+mv -f "$tmp" authorization.json
+sync
+# 也可直接 rm -f authorization.json（缺失即关闭）；随后 sync
+```
+
+生效边界：
+
+- 撤销在**下一个服务器检查点**生效：新任务在消费记录写入前、镜像导入前、导入后、候选容器启动前、Docker 健康检查后提交前分别检查授权；已开始的事务在健康检查后提交前被撤销时按回滚路径恢复旧版并记录 `rolled_back`；签名有效期在验签时、导入前、导入后与候选容器启动前复查。
+- 已经在执行的 `docker` 命令（`image load`、`compose up`、健康探针轮询）不会被打断；撤销若发生在健康检查后的最后一次检查之后，事务可能继续完成提交；一旦 `image.env` 原子提交，该次事务视为已提交完成，不回滚已写入的健康版本，但后续任务仍被拒绝。
+- 撤销**不阻止** `pending.json` 已存在事务的恢复与回滚：恢复只依据磁盘事务状态，不检查授权开关或原签名有效期；触发恢复的新请求不被消费，恢复完成后返回失败。
+- 紧急停止应先同时撤销服务器授权并关闭 `JAVA_CD_ENABLED`，再核对 `pending.json`、`image.env`、容器与日志；不得删除 `consumed/`、`pending.json` 或伪造回执。
 
 ## 失败与中断
 
 | 现场 | 操作 |
 | --- | --- |
-| 验签、归属、锁、导入或配置失败 | 未进入切换，检查 Actions 失败步骤、受信文件、登记公钥和磁盘。导入失败可能遗留本地镜像。不要删除锁文件或覆盖状态 |
+| 可信加载、验签、身份、授权、归属、锁、消费记录、导入或配置失败 | 未进入切换，检查 Actions 失败步骤、受信文件属主/权限/符号链接/硬链接/ACL、`__pycache__` 与未知顶层条目、登记公钥、`authorization.json`、consumed/ 权限和磁盘。授权缺失/关闭/非法时不消费、不执行 Docker 导入与启动；消费记录写入失败时不会执行任何 Docker 操作；已写入的记录即使后续失败也保留。导入失败可能遗留本地镜像。不要删除锁文件、consumed/ 记录或覆盖状态 |
 | rolled_back | 候选启动失败、异常重启、unhealthy 或探针超时后，按旧版摘要重建并复验。此次任务仍失败。先排查配置和依赖，再审批新尝试 |
-| bootstrap_failed | 无健康上版，移除本次首装容器，保留证据。修复后须重新批准首装，不自动创建基线 |
-| rollback_failed 或 pending.json 存在 | 暂停队列。root 核对日志、旧镜像、本机数据和端口。修复根因后，下一个有效签名请求先恢复事务并返回失败，另行复核再提交。若已持久提交新版本则重新验证并补写记录。不得用删除 pending 或伪造回执解锁 |
+| bootstrap_failed | 无健康上版，移除本次首装容器并消费 `bootstrap.sha`，保留证据。修复后须重新批准首装，不自动创建基线 |
+| rollback_failed 或 pending.json 存在 | 暂停队列。root 核对日志、旧镜像、本机数据和端口。修复根因后，下一个有效签名请求先恢复事务并返回失败（恢复不要求原任务签名仍有效，也不要求服务器授权仍开启；不会撤销其消费记录；触发恢复的新请求不被消费），另行复核再提交。若已持久提交新版本则重新验证并补写记录。不得用删除 pending、删除 consumed/ 记录或伪造回执解锁 |
 | image.env 缺失 | 只在备份可解析、运行容器身份及探针符合时恢复。损坏、冲突或旧镜像缺失需人工核对。不要用 latest 重建 |
 | SSH 中断或回执不明 | 先按 deployment_id 核对服务器状态，避免重复发布。SIGKILL、断电和磁盘满可能需要人工清理暂存区，须确认锁和活动进程。不可假设已回滚 |
 
-回滚复用现行配置和持久化目录，不恢复数据库、文件或外部效果。保留已用任务目录用于防重放。容量治理需单独批准，并保留当前版本、旧版、待恢复事务及审计证据。
+回滚复用现行配置和持久化目录，不恢复数据库、文件或外部效果。releases/ 与 consumed/ 中的已用任务证据用于防重放，回滚与恢复均不撤销；失败任务的重试必须来自新的运行或运行尝试（新的 deployment_id）。Docker 导入后、pending.json 写入前中断可能留下已消费任务、空的 release 目录或本地镜像；首装事务在 journal 持久化后、候选启动前中断会由恢复删除残留 `bootstrap.sha` 并记录 `bootstrap_failed`，须人工核对后以新任务重试。硬中断可能在状态目录留下未完成的 `.atomic.*` 文件。仅允许 root 单链接、普通文件、0600 且无 ACL 的此类暂存文件留存，恢复只读取正式事务记录；由管理员在无活动部署时归档或清理。容量治理需单独批准，并保留当前版本、旧版、待恢复事务、消费记录及审计证据。
 
 ## 本地复验
 

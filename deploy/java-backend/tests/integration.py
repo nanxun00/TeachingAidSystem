@@ -1,4 +1,5 @@
 """Opt-in local Docker acceptance. No SSH server, sudo, production paths or real secrets."""
+import io
 import json
 import os
 import secrets
@@ -43,8 +44,10 @@ class ComposeAcceptance(unittest.TestCase):
         self.base = Path(self.tmp.name)
         self.cd = self.base / "cd"
         self.cd.mkdir()
-        for name in ("incoming", "logs", "backups", "releases"):
+        for name in ("incoming", "logs", "backups", "releases", "consumed"):
             (self.cd / name).mkdir()
+        (self.cd / "authorization.json").write_bytes(protocol.canonical({"enabled": True}))
+        (self.cd / "authorization.json").chmod(0o600)
         for name in protocol.CODE:
             shutil.copy(BASE / "cd" / name, self.cd / name)
         for name in ("compose.yaml", "release-compose.yaml"):
@@ -158,6 +161,15 @@ LABEL org.opencontainers.image.source={protocol.SOURCE} org.opencontainers.image
         sha = self.release(False)
         before = engine.record(self.cd / "image.env")
         self.assertEqual(before["commit_sha"], sha)
+        self.assertTrue((self.cd / "consumed" / "gha-1-1").is_file())
+        # A completed task stays consumed and must never be imported or started twice.
+        replay = io.BytesIO()
+        protocol.send(self.base / "gha-1-1", replay)
+        replay.seek(0)
+        with self.assertRaisesRegex(ValueError, "replayed"):
+            protocol.receive("submit " + sha + " gha-1-1", replay, self.cd,
+                             lambda cd, s, t, packet: engine.deploy(cd, self.engine, s, t, packet))
+        self.assertEqual(engine.record(self.cd / "image.env"), before)
         self.assertEqual(docker("port", self.engine.container, "8080/tcp"), "127.0.0.1:18001")
         self.assertEqual(docker("exec", self.engine.container, "id", "-u"), "10001")
         self.assertEqual(docker("exec", self.engine.container, "curl", "-fsS", "--max-time", "5",
@@ -169,6 +181,7 @@ LABEL org.opencontainers.image.source={protocol.SOURCE} org.opencontainers.image
             self.release(True, sha)
         self.assertEqual(json.loads((self.cd / "logs/gha-2-1.json").read_text())["result"], "rolled_back")
         self.assertEqual(engine.record(self.cd / "image.env"), before)
+        self.assertTrue((self.cd / "consumed" / "gha-2-1").is_file())
         self.engine.healthy(before)
         self.assertEqual(docker("inspect", "-f", "{{.Id}} {{.State.StartedAt}}", ai), started)
         self.assertEqual(docker("exec", self.engine.container, "curl", "-fsS", "--max-time", "5",
