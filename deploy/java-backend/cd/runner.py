@@ -86,7 +86,7 @@ def sign(folder, secret):
 
 def deliver(folder, sha, task, expected, host, port, user, known, secret):
     validate_ids(sha, task)
-    require(re.fullmatch(r"[a-zA-Z0-9:][a-zA-Z0-9.:-]*", host) and user == "java-cd"
+    require(re.fullmatch(r"[a-zA-Z0-9:][a-zA-Z0-9.:-]*", host) and user == "hit"
             and re.fullmatch("[1-9][0-9]{0,4}", port) and int(port) <= 65535, "invalid SSH endpoint")
     with identity(secret) as (key, fingerprint):
         require(fingerprint != (folder / "signing.fp").read_text(), "SSH and signing keys coincide")

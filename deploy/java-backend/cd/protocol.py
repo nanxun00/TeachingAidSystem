@@ -189,7 +189,7 @@ def verify(folder, cd, sha, task):
 
 
 def invoke(cd, sha, task, packet):
-    subprocess.run(["/usr/bin/sudo", "-n", str(cd / "deploy.sh"), sha, task],
+    subprocess.run(["/usr/bin/sudo", "-k", "-n", str(cd / "deploy.sh"), sha, task],
                    stdin=packet, check=True, timeout=1200)
 
 

@@ -19,36 +19,33 @@ def install():
             or os.listdir("/sys/class/net") != ["lo"]):
         raise RuntimeError("requires a fresh isolated fixture")
     os.umask(0o077)
-    run("useradd", "-M", "-s", "/bin/sh", "-p", "*", "java-cd")
-    run("install", "-d", "-m755", "/run/sshd", "/home/java-cd")
-    run("install", "-d", "-m750", "-g", "java-cd", CD.parent, CD, "/home/java-cd/.ssh")
+    run("useradd", "-u", "1002", "-G", "sudo", "-M", "-s", "/bin/sh", "-p", "*", "hit")
+    run("install", "-d", "-m755", "/run/sshd", "/home/hit")
+    run("install", "-d", "-m750", "-g", "hit", CD.parent, CD, "/home/hit/.ssh")
     run("install", "-d", "-m750", "-o10001", "-g10001", CD.parent / "data", CD.parent / "logs")
-    run("install", "-d", "-m700", "-o", "java-cd", "-g", "java-cd", CD / "incoming")
+    run("install", "-d", "-m700", "-o", "hit", "-g", "hit", CD / "incoming")
     for name in ("logs", "backups", "releases", "consumed"):
         (CD / name).mkdir()
-    run("install", "-g", "java-cd", "-m750", "cd/receive", "cd/deploy.sh", CD)
-    run("install", "-g", "java-cd", "-m640", "cd/protocol.py", "cd/engine.py", "cd/image.py", CD)
+    run("install", "-g", "hit", "-m750", "cd/receive", "cd/deploy.sh", CD)
+    run("install", "-g", "hit", "-m640", "cd/protocol.py", "cd/engine.py", "cd/image.py", CD)
     run("install", "-m600", "cd/database.py", "cd/database.sql", "cd/database.baseline", CD)
     for name in ("compose.yaml", "release-compose.yaml"):
         run("install", "-m600", "compose.yaml", CD / name)
     (CD / "target").write_text("teaching-aid-java\nbackend\n")
     (CD.parent / "java.env").touch()
     (CD / "authorization.json").write_bytes(fixture.p.canonical({"enabled": True}))
-    run("install", "-m440", "cd/java.sudoers", "/etc/sudoers.d/java-cd")
+    run("install", "-m440", "cd/java.sudoers", "/etc/sudoers.d/teaching-aid-java-cd")
     run("visudo", "-c")
     for key in ("host", "login"):
         run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key)
     Path("known").write_text("127.0.0.1 " + Path("host.pub").read_text())
     Path("authorized").write_text(f'restrict,command="{CD}/receive" ' + Path("login.pub").read_text())
-    run("install", "-m640", "-g", "java-cd", "authorized", "/home/java-cd/.ssh/authorized_keys")
+    run("install", "-m640", "-g", "hit", "authorized", "/home/hit/.ssh/authorized_keys")
     Path("config").write_text("""ListenAddress 127.0.0.1
 HostKey /fixture/host
 PasswordAuthentication no
 AuthenticationMethods publickey
-AllowUsers java-cd
-DisableForwarding yes
-PermitTTY no
-PermitUserRC no
+AllowUsers hit
 """)
     run("/usr/sbin/sshd", "-f", "/fixture/config")
 
@@ -60,7 +57,7 @@ class Ssh(unittest.TestCase):
         self.addCleanup(pkg.doCleanups)
         (CD / "allowed_signers").write_bytes(pkg.signers.read_bytes())
         client = ["ssh", "-F", "/dev/null", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
-                  "-oUserKnownHostsFile=/fixture/known", "-i", "login", "-T", "java-cd@127.0.0.1"]
+                  "-oUserKnownHostsFile=/fixture/known", "-i", "login", "-T", "hit@127.0.0.1"]
 
         def denied(command, packet, message):
             result = subprocess.run([*client, command], input=packet, capture_output=True, timeout=15)
@@ -88,7 +85,7 @@ class Ssh(unittest.TestCase):
         self.assertEqual((record.stat().st_uid, stat.S_IMODE(record.stat().st_mode)), (0, 0o600))
         # The unconsumed task may not be executed or imported a second time.
         denied(fixture.COMMAND, pkg.wire.getvalue(), b"deployment failed: ValueError")
-        self.assertNotEqual(subprocess.run(["runuser", "-u", "java-cd", "--", "cat", str(record)],
+        self.assertNotEqual(subprocess.run(["runuser", "-u", "hit", "--", "cat", str(record)],
                                            capture_output=True).returncode, 0)
         self.assertEqual((CD / "deploy.lock").stat().st_uid, 0)
         self.assertFalse((CD / "image.env").exists())
@@ -118,7 +115,7 @@ class Ssh(unittest.TestCase):
         denied(submit(new_task), packet, b"deployment failed: ValueError")
         self.assertFalse((CD / "consumed" / new_task).exists())
         os.chown(auth, 0, 0)
-        self.assertNotEqual(subprocess.run(["runuser", "-u", "java-cd", "--", "sh", "-c",
+        self.assertNotEqual(subprocess.run(["runuser", "-u", "hit", "--", "sh", "-c",
                                             "printf x > " + str(auth)], capture_output=True).returncode, 0)
         # Untrusted state files (including deploy.lock) are rejected by the engine bootstrap.
         (CD / "deploy.lock").chmod(0o644)
@@ -165,7 +162,7 @@ class Ssh(unittest.TestCase):
         self.assertTrue((CD / "consumed" / new_task).is_file())
         denied(submit(new_task), packet, b"deployment failed: ValueError")
 
-        # incoming must belong to java-cd, be exactly 0700 and have no extended ACL.
+        # incoming must belong to hit, be exactly 0700 and have no extended ACL.
         incoming = CD / "incoming"
         trusted_incoming = incoming.stat()
         extra = "gha-125-1"
@@ -175,7 +172,7 @@ class Ssh(unittest.TestCase):
             # Bypass receive so the root-side engine installation() check is exercised.
             return subprocess.run([str(CD / "deploy.sh"), fixture.SHA, task], input=payload,
                                   capture_output=True, timeout=15,
-                                  env={"SUDO_USER": "java-cd", "PATH": "/usr/bin:/bin"})
+                                  env={"SUDO_USER": "hit", "PATH": "/usr/bin:/bin"})
 
         os.chown(incoming, 10001, 10001)
         result = direct(extra, extra_packet)
@@ -198,13 +195,13 @@ class Ssh(unittest.TestCase):
         self.assertFalse((CD / "consumed" / extra).exists())
         incoming.unlink()
         saved_incoming.rename(incoming)
-        # Correct java-cd owner, 0700 and no ACL: the task consumes then stops at absent Docker.
+        # Correct hit owner, 0700 and no ACL: the task consumes then stops at absent Docker.
         denied(submit(extra), extra_packet, b"deployment failed: FileNotFoundError")
         self.assertTrue((CD / "consumed" / extra).is_file())
         denied(submit(extra), extra_packet, b"deployment failed: ValueError")
 
         for args in (["id"], [str(CD / "deploy.sh"), fixture.SHA, fixture.TASK, "extra"]):
-            result = subprocess.run(["runuser", "-u", "java-cd", "--", "sudo", "-n", *args],
+            result = subprocess.run(["runuser", "-u", "hit", "--", "sudo", "-n", *args],
                                     capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertNotEqual(result.returncode, 64)

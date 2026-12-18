@@ -2,7 +2,7 @@
 
 > 状态：Python 仓库审计已完成，Java 设计待管理员确认，本地脚本已实现，生产未启用 ｜ 2026-12-17 ｜ 对象：GitHub 维护者、服务器管理员和 Xshell 操作员
 
-**仅供后续授权窗口使用。** Python 审计基线为 GitHub [main 的 ca68bd8](https://github.com/nanxun00/TeachingAidSystem/tree/ca68bd88964e24e924a654e8e073ae631267e459)。下列 Java 清单对应[第二阶段实现](java-cd-architecture.md)。现场账号、权限、监听端口和配置均未知。
+**仅供后续授权窗口使用。** Python 审计基线为 GitHub [main 的 ca68bd8](https://github.com/nanxun00/TeachingAidSystem/tree/ca68bd88964e24e924a654e8e073ae631267e459)。下列 Java 清单对应[第二阶段实现](java-cd-architecture.md)。负责人提供的环境为 Ubuntu 24.04.4 LTS，hit UID 1002，属于 sudo 组。实际权限和配置待现场核验。
 
 ## 一、Python 现状审计
 
@@ -27,11 +27,11 @@ hit ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/python-service/cd/deploy.sh
 
 ## 二、Java 信任边界与 GitHub 清单
 
-建议独立 Linux 账号和同名私有组 `java-cd`，由管理员确认是否可创建。OpenSSH 签名主体固定为 `java-deploy`。若沿用 hit，同一 UID 的不同登录密钥会继承同一组文件、Docker 和 sudo 权限，不能据此声称身份隔离。若服务器不允许独立账号，停止初始化并重新评审。
+Java 与 Python 共用 hit。仅 Java SSH 公钥受专属 forced command 约束。签名主体固定为 `java-deploy`。同 UID 共享文件访问与 sudo 规则，其他 hit 会话也可调用入口或干扰 incoming。信任持有管理员权限的人员，见[剩余风险](java-cd-security.md)。
 
 | 用途 | 私钥归属 | 公钥去向 |
 | --- | --- | --- |
-| Java SSH 客户端认证 | `JAVA_DEPLOY_SSH_PRIVATE_KEY`，只供受限传输步骤 | 登录公钥 `java-login.pub` 仅登记到 java-cd 的 authorized_keys |
+| Java SSH 客户端认证 | `JAVA_DEPLOY_SSH_PRIVATE_KEY`，只供受限传输步骤 | 登录公钥 `java-login.pub` 仅登记到 hit 的 authorized_keys |
 | Java 发布清单签名 | `JAVA_DEPLOY_SIGNING_PRIVATE_KEY`，只供签名步骤 | 签名公钥 `java-signing.pub` 仅登记到 Java 的 allowed_signers |
 | 确认 SSH 服务器身份 | 主机私钥留在服务器，禁止获取 | 管理员从可信控制台核实已启用的主机公钥与 SHA256 指纹，完整条目进入 Java 自己的 known_hosts Secret |
 
@@ -45,7 +45,7 @@ hit ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/python-service/cd/deploy.sh
 | --- | --- |
 | `JAVA_DEPLOY_HOST` | 经确认的主机名或 IP，与主机公钥条目匹配 |
 | `JAVA_DEPLOY_PORT` | 实际 SSH 端口，1–65535，不能照抄 Python 示例 |
-| `JAVA_DEPLOY_USER` | 管理员批准的独立登录名，程序固定为 java-cd |
+| `JAVA_DEPLOY_USER` | 固定为 `hit`，由 runner 校验 |
 | `JAVA_DEPLOY_KNOWN_HOSTS` | 完整主机公钥行。默认端口用 `<host> <type> <base64>`，非默认用 `[<host>]:<port> <type> <base64>`。指纹字符串不能代替公钥行。 |
 | `JAVA_DEPLOY_SSH_PRIVATE_KEY` | 专用 SSH 登录私钥，按原多行格式保存 |
 | `JAVA_DEPLOY_SIGNING_PRIVATE_KEY` | 另一把专用 OpenSSH 签名私钥，按原多行格式保存 |
@@ -59,17 +59,16 @@ hit ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/python-service/cd/deploy.sh
 | 目录或文件 | 所有者 | 模式 | 创建者及用途 |
 | --- | --- | --- | --- |
 | `/`、`/opt`、`/opt/teaching-aid`、`/home` | root:root 或等效管理员控制 | 0755 参考 | root 只核实已有路径，不改 Python 共享父目录。存在非受信写权限则暂停 |
-| `/home/java-cd` | root:root | 0755 | root 建立专用家目录，账号不可改启动文件 |
-| `/home/java-cd/.ssh` | root:java-cd | 0750 | root 建立，只允许专用组遍历读取 |
-| `/home/java-cd/.ssh/authorized_keys` | root:java-cd | 0640 | root 安装，须确认 sshd 实际 AuthorizedKeysFile 和 StrictModes |
-| `J`、`C` | root:java-cd | 0750 | root 建立，java-cd 不可替换入口或配置 |
-| `C/receive`、`C/deploy.sh` | root:java-cd | 0750 | root 安装经审计的非特权接收器和受控入口 |
-| `C/protocol.py`、`C/engine.py`、`C/image.py` | root:java-cd | 0640 | root 安装同一提交的模块，保留 LF。runner.py 只在 Actions 使用 |
+| hit 家目录及 .ssh | 保留现场属主 | 核查 StrictModes | 不递归改权，检查 shell 启动文件 |
+| hit 的有效 authorized_keys | 保留原属主 | 禁止组和其他人写 | 仅追加独立受限公钥，保留原有行 |
+| `J`、`C` | root:hit | 0750 | root 建立，hit 不可替换入口或配置 |
+| `C/receive`、`C/deploy.sh` | root:hit | 0750 | root 安装经审计的非特权接收器和受控入口 |
+| `C/protocol.py`、`C/engine.py`、`C/image.py` | root:hit | 0640 | root 安装同一提交的模块，保留 LF。runner.py 只在 Actions 使用 |
 | `C/allowed_signers`、`C/target` | root:root | 0600 | root 安装独立验签文件及两行项目名、服务名 |
 | `C/compose.yaml`、`C/release-compose.yaml` | root:root | 0600 | root 安装生产生效配置与批准的发布模板，均来自同一份经批的 deploy/java-backend/compose.yaml |
 | `J/java.env` | root:root | 0600 | root 或受控配置系统注入 Java 应用运行参数 |
-| `C/incoming` | java-cd:java-cd | 0700 | root 初始化，接收器唯一可写的部署目录 |
-| `C/incoming/gha-<run_id>-<attempt>` 及上传文件 | java-cd:java-cd | 目录 0700，文件 0600 | 接收器独占创建，限额、限时、拒绝重名并清理 |
+| `C/incoming` | hit:hit | 0700 | root 初始化，接收器唯一可写的部署目录 |
+| `C/incoming/gha-<run_id>-<attempt>` 及上传文件 | hit:hit | 目录 0700，文件 0600 | 接收器独占创建，限额、限时、拒绝重名并清理 |
 | `C/.deploy.<随机值>` 及工作副本 | root:root | 目录 0700，文件 0600 | 受控入口创建，在同一文件系统内验签、校验和清理 |
 | `C/deploy.lock`、`C/image.env`、`C/backups/image.env`、`C/database.cnf` | root:root | 0600 | 受控入口或管理员创建；存在时入口校验 root 属主、常规文件、硬链接 1、无扩展 ACL、无组/其他权限。不得预填假状态；`database.cnf` 见数据库准入 |
 | `C/authorization.json` | root:root | 0600 | 管理员在审批放行后按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)原子创建/撤销的服务器端独立部署授权，内容固定为单行 canonical `{"enabled":true}`。默认不存在即关闭；缺失、关闭、非法内容或权限异常均拒绝新部署；不得预建为开启 |
@@ -88,9 +87,9 @@ hit ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/python-service/cd/deploy.sh
 
 ## 四、公钥格式、受控入口及 sudoers
 
-下列均为评审模板，尖括号内容无效。**只上传两份 Java 公钥**，通过可信管理通道交 root 校验并分别登记。不得追加到 hit 或 Python 的任何文件。
+下列均为评审模板，尖括号内容无效。**只上传两份 Java 公钥**，通过可信管理通道交 root 校验并分别登记。不得修改 Python 密钥行、签名文件或 sudoers。
 
-Java 专属 `/home/java-cd/.ssh/authorized_keys` 中的登录行如下。只允许固定接收器。检查无其他登录途径、可写 shell 启动文件、用户环境注入或等效旁路。[OpenSSH authorized_keys 选项](https://man.openbsd.org/sshd#AUTHORIZED_KEYS_FILE_FORMAT)
+先核对 hit 的实际 AuthorizedKeysFile、StrictModes 和全部登录来源。确认新公钥未在任何位置重复授权，再由管理员独占编辑，在现有文件末尾单独追加以下一行，保留管理会话供验证。不得覆盖文件或对整个 hit 使用 Match User ForceCommand。[OpenSSH 公钥选项](https://man.openbsd.org/sshd#AUTHORIZED_KEYS_FILE_FORMAT)
 
 ```text
 restrict,command="/opt/teaching-aid/java-backend/cd/receive" ssh-ed25519 <JAVA_LOGIN_PUBLIC_BASE64> java-login
@@ -109,10 +108,10 @@ ssh-keygen -Y verify -f /opt/teaching-aid/java-backend/cd/allowed_signers \
   -I java-deploy -n teaching-aid-java-deploy -s manifest.sig < manifest.json
 ```
 
-**最小 sudoers 候选**仅允许专用账号按约定传入两个参数。不得给 hit 增加授权。要求实际 sudo 实现支持参数正则，传统 sudo 自 1.9.10 起支持；其他实现另行验证。不支持时停止，禁止换成通配符。[sudoers 参数匹配](https://man7.org/linux/man-pages/man5/sudoers.5.html)
+**最小 sudoers 候选**仅为 hit 增加固定入口和双参数免密规则。既有 sudo 组和 Python 权限仍生效。要求实际 sudo 实现支持参数正则，传统 sudo 自 1.9.10 起支持；其他实现另行验证。不支持时停止，禁止换成通配符。[sudoers 参数匹配](https://man7.org/linux/man-pages/man5/sudoers.5.html)
 
 ```sudoers
-java-cd ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/java-backend/cd/deploy.sh ^[0-9a-f]{40}[[:blank:]]gha-[1-9][0-9]{0,19}-[1-9][0-9]{0,9}$
+hit ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/java-backend/cd/deploy.sh ^[0-9a-f]{40}[[:blank:]]gha-[1-9][0-9]{0,19}-[1-9][0-9]{0,9}$
 ```
 
 本规则仅拟安装在批准的目标主机。脚本还须复核准确参数个数、格式、调用者和路径；固定解释器、PATH、Docker socket、Compose 文件及项目，清除调用者的 Docker、Compose 和 shell 配置覆盖。不得授予 shell、任意 Docker、编辑器、复制命令、通用 sudo 或直接 socket 访问。[Docker 组具有 root 级权限](https://docs.docker.com/engine/install/linux-postinstall/)。本地传统 visudo 已解析最终候选文件，未检查目标机全局规则或生效权限。
@@ -120,8 +119,8 @@ java-cd ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/java-backend/cd/deploy.
 ### 受控安装与首装条件
 
 - 安装来源固定为待发布提交的 [cd 目录](../../deploy/java-backend/cd/)和[生产模板](../../deploy/java-backend/compose.yaml)。核对每份文件 SHA256，不能使用工作区临时副本或本地 Compose。C/target 恰好两行，第一行 `teaching-aid-java`，第二行 `backend`。服务器需提供 /usr/bin/python3 3.11+、/usr/bin/ssh-keygen、/usr/bin/sudo、/usr/bin/docker、系统 Compose 插件（支持 raw env_file）、本机 Docker socket 与支持离线按摘要定位的镜像存储。确认 linux/amd64、空闲磁盘、持久化、10001 映射与日志轮转。
-- root 先审核专属账号的 sshd 生效配置，再批准登录行。目标配置为 Match User java-cd 下的 AuthenticationMethods publickey、DisableForwarding yes、PermitTTY no、PermitUserRC no、ForceCommand /opt/teaching-aid/java-backend/cd/receive。禁用用户环境注入和额外认证入口。系统需允许 sshd 通过受控登录解释器启动固定命令，不能提供交互 shell。由管理员用 sshd -t 和 sshd -T -C 检查实际匹配，不得改动 Python 账号。
-- 按[协议](java-cd-protocol.md)限制单次请求。sudoers 仅采用[同版文件](../../deploy/java-backend/cd/java.sudoers)，先 visudo -cf 校验候选，再核对全局策略和 sudo -l -U java-cd。部署入口不读取用户指定的路径。root 加载项目代码前，`deploy.sh` 与 `engine.py` 会先后以纯标准库检查安装链、受信代码/配置、可选状态文件、`consumed/`、`incoming`（属主必须为 `java-cd`、精确 0700、无扩展 ACL）与业务 `data`/`logs` 边界；`C` 下不得存在 `__pycache__`、`.pyc`、额外 `.py` 或未知顶层条目，受信文件不得有组/其他写、硬链接或扩展 ACL。按表预建 root:root 0700 的 C/consumed；不要预先创建空 image.env、pending.json、消费记录或 `authorization.json`（默认关闭）。
+- root 核对 sshd 有效配置、shell 启动文件、AcceptEnv、PermitUserEnvironment 和其他公钥来源。若 Java 密钥可绕过固定入口、存在未受信启动脚本或环境注入，停止验收。仅在 Java 公钥行使用 restrict 和 command，保留 Python 与管理入口。
+- 按[协议](java-cd-protocol.md)限制单次请求。sudoers 仅采用[同版文件](../../deploy/java-backend/cd/java.sudoers)，先 visudo -cf 校验候选，再核对全局策略和 sudo -l -U hit。部署入口不读取用户指定的路径。root 加载项目代码前，`deploy.sh` 与 `engine.py` 会先后以纯标准库检查安装链、受信代码/配置、可选状态文件、`consumed/`、`incoming`（属主必须为 `hit`、精确 0700、无扩展 ACL）与业务 `data`/`logs` 边界；`C` 下不得存在 `__pycache__`、`.pyc`、额外 `.py` 或未知顶层条目，受信文件不得有组/其他写、硬链接或扩展 ACL。按表预建 root:root 0700 的 C/consumed；不要预先创建空 image.env、pending.json、消费记录或 `authorization.json`（默认关闭）。
 - 经网络负责人批准后预建外部网络 teaching-aid-ai。Python 加网需另行评审，禁止顺带执行。核对 127.0.0.1:18001 未占用、现有数据库地址和 Redis 隔离。完成[数据库签核](java-database-deployment-risk.md)后才可批准首装。
 - 首次发布须确认无同名容器、无现有版本、无未决事务。root 在审批放行前将从可信 publish 记录核验的单行 `<40位SHA> sha256:<64位摘要>` 写入 C/bootstrap.sha，仅对此组合生效。首装事务先持久化 `pending.json` 再删除 `bootstrap.sha`；进入切换前消耗授权，失败或恢复后不得自动重用，须重新检查现场并另行审批，禁止自动接管现有实例或伪造健康基线。
 - 服务器端授权与 GitHub `JAVA_CD_ENABLED` 必须同时为真才允许新部署。批准放行后由 root 按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)启用 `C/authorization.json`，并确认仓库变量与审批策略生效；紧急停止时先关闭服务器授权再关闭仓库变量。撤销只在下个服务器检查点生效，不终止已执行中的 Docker 命令，也不阻止已开始事务的恢复/回滚。
@@ -134,9 +133,9 @@ java-cd ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/java-backend/cd/deploy.
 | --- | --- | --- |
 | 1 | 管理员，经可信控制台 | 核对目标机、端口、已启用的主机公钥及指纹，通过独立渠道交付。Xshell 首次连接前核对指纹，变化时停止。不得仅凭网络扫描信任新密钥。 |
 | 2 | hit，限已有授权 | 可在已授权会话执行下方只读盘点，记录可见的版本、属主、端口占用和权限不足项。若有明确批准的交接区，可转交两份公钥及指纹。不得代建目录、改 SSH 文件、打开环境文件、提权或试部署。 |
-| 3 | root | 核实 java-cd 是否可用、家目录与 Shell、专用组、sshd 有效配置、ACL、sudo 实现和现有授权。确认 hit 或其他非受信用户无法替换 Java 路径。若共用主机且其他账号拥有 Docker 或 root 能力，需接受该主机级信任边界或另选主机。 |
+| 3 | root | 核实 hit 的 UID、家目录与 Shell、专用组、sshd 有效配置、ACL、sudo 实现和现有授权。确认非提权 hit 及其他用户无法替换 Java 路径。若共用主机且其他账号拥有 Docker 或 root 能力，需接受该主机级信任边界或另选主机。 |
 | 4 | root，脚本审核通过后 | 按表逐级建立缺失的 Java 专属目录，已有目录先比对。安装受控脚本、模板、环境文件和验签公钥。核实固定路径和权限后再登记受限登录公钥。不得覆盖既有文件或改变共享父目录。 |
-| 5 | root，授权批准后 | 用 visudo 校验候选及完整配置。通过权限列表核对只匹配合法双参数；单参数、额外参数、Python 入口和任意 Docker 均须拒绝。不得通过真实部署验证权限。 |
+| 5 | root，授权批准后 | 用 visudo 校验候选及完整配置。核对 Java 新增免密规则只匹配合法双参数，不授权 Python 入口、额外参数或任意 Docker。单独审查既有 Python 规则及 sudo 组权限。不得通过真实部署验证权限。 |
 | 6 | GitHub 管理员与 Java 维护者 | 双人复核六项名称、环境隔离、审批、轮换和撤销流程。先在隔离环境测试错误签名、错误主体或 namespace、Python 签名、调包、重放、并发与回退。通过前不启用生产 CD。 |
 | 7 | 管理员与 GitHub 管理员 | 审批放行后按运行手册原子启用 `C/authorization.json` 并确认 `JAVA_CD_ENABLED=true`；紧急停止先撤销服务器授权再关闭仓库变量。确认可信加载检查（属主/权限/符号链接/硬链接/ACL/字节码缓存/未知条目）通过；不得删除 `pending.json` 或 `consumed/` 解锁。 |
 
@@ -144,8 +143,8 @@ hit 后续可用的只读检查示例，不列出密钥或环境文件内容。
 
 ```bash
 id
-getent passwd java-cd
-getent group java-cd
+getent passwd hit
+getent group hit
 ssh -V
 sudo -V
 namei -l /opt/teaching-aid/java-backend/cd
@@ -155,7 +154,60 @@ ss -ltn 'sport = :18001'
 
 ## 六、管理员签核前的未决事项
 
-- [ ] 确认专用账号、组、主机隔离、SSH 地址端口、主机指纹、强制命令可行性及目标机 OpenSSH、sudo、Docker Compose 版本。
+- [ ] 确认共享 hit 账号、同名私有组、主机隔离、SSH 地址端口、主机指纹、强制命令可行性及目标机 OpenSSH、sudo、Docker Compose 版本。
 - [ ] 确认两份 Java 公钥指纹、密钥托管和轮换责任人，核对 java-production 的分支与审批策略、Secrets 作用域、GHCR 读取权限和 Runner 到服务器的网络路径。
 - [ ] 按最终提交逐项核对文件流、参数、锁、路径、权限和 sudoers。确认现有服务、卷、备份、首装、回退和故障演练计划。
 - [ ] 另行审核[迁移风险](java-migration-audit.md)、[本地定时任务副作用与存储路径](java-docker.md)。禁用 Liquibase 和 SnailJob 仍无法阻止应用内日志清理及公告任务。未经批准不连接生产库、不启动生产容器。
+
+## 七、hit 首装命令（仅供授权窗口使用）
+
+先由 root 检查。将客户端地址和主机名设为真实验收来源，逐一检查可能命中的 Match 规则。若 hit 私有组、UID、父目录、已有免密权限或登录路径不符合预期，停止。不得对现有安装执行首装命令。
+
+```bash
+id hit
+sudo -l -U hit
+sshd -t
+sshd -T -C "user=hit,host=${CLIENT_HOST:?},addr=${CLIENT_IP:?}" |
+  grep -E 'authorizedkeys|strictmodes|forcecommand|permituser|acceptenv'
+namei -l /opt/teaching-aid
+getfacl -p / /opt /opt/teaching-aid
+docker compose version
+```
+
+从 root 控制的同版审核副本 deploy/java-backend 目录执行。另备 root 专属 /root/java-approved 目录，含已核验的 allowed_signers、java.env 和 database.cnf。不要从 hit 可写位置安装。以下 Bash 块不登记登录密钥，不启用授权。
+
+```bash
+(
+set -eu
+umask 077
+J=/opt/teaching-aid/java-backend
+C=$J/cd
+S=/etc/sudoers.d/teaching-aid-java-cd
+A=/root/java-approved
+test "$(id -u)" = 0
+test "$(id -u hit)" = 1002
+test "$(id -gn hit)" = hit
+test -d /opt/teaching-aid
+test ! -e "$S" && test ! -L "$S" || exit 1
+visudo -cf cd/java.sudoers
+mkdir "$J"
+chgrp hit "$J"
+chmod 0750 "$J"
+install -d -g hit -m 0750 "$C"
+install -d -o hit -g hit -m 0700 "$C/incoming"
+install -d -m 0700 "$C"/{backups,logs,releases,consumed}
+install -d -o 10001 -g 10001 -m 0750 "$J"/{data,logs}
+install -g hit -m 0750 cd/{receive,deploy.sh} "$C/"
+install -g hit -m 0640 cd/{protocol,engine,image}.py "$C/"
+install -m 0600 cd/database.{py,sql,baseline} compose.yaml "$A"/{database.cnf,allowed_signers} "$C/"
+install -m 0600 compose.yaml "$C/release-compose.yaml"
+install -m 0600 "$A/java.env" "$J/"
+printf '%s\n' teaching-aid-java backend > "$C/target"
+getfacl -Rp "$J"
+install -m 0440 cd/java.sudoers "$S"
+visudo -c
+sudo -l -U hit
+)
+```
+
+复核权限及 ACL 后，按第四节逐行登记 Java 登录公钥。仅当实际路径确认是 /home/hit/.ssh/authorized_keys 且已存在时，管理员可用受信编辑器打开 `/home/hit/.ssh/authorized_keys` 追加。检查原有行未改变，验证 Java 密钥不能执行 id 或建立转发，保留管理会话直至确认其他入口可用。不得在此次初始化创建 bootstrap.sha 或 authorization.json。
