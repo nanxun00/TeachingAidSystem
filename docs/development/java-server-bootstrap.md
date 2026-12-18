@@ -1,6 +1,6 @@
 # Java CD 服务器初始化与独立部署身份
 
-> 状态：Python 仓库审计已完成，Java 设计待管理员确认，本地脚本已实现，生产未启用 ｜ 2026-12-15 ｜ 对象：GitHub 维护者、服务器管理员和 Xshell 操作员
+> 状态：Python 仓库审计已完成，Java 设计待管理员确认，本地脚本已实现，生产未启用 ｜ 2026-12-17 ｜ 对象：GitHub 维护者、服务器管理员和 Xshell 操作员
 
 **仅供后续授权窗口使用。** Python 审计基线为 GitHub [main 的 ca68bd8](https://github.com/nanxun00/TeachingAidSystem/tree/ca68bd88964e24e924a654e8e073ae631267e459)。下列 Java 清单对应[第二阶段实现](java-cd-architecture.md)。现场账号、权限、监听端口和配置均未知。
 
@@ -71,11 +71,13 @@ hit ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/python-service/cd/deploy.sh
 | `C/incoming` | java-cd:java-cd | 0700 | root 初始化，接收器唯一可写的部署目录 |
 | `C/incoming/gha-<run_id>-<attempt>` 及上传文件 | java-cd:java-cd | 目录 0700，文件 0600 | 接收器独占创建，限额、限时、拒绝重名并清理 |
 | `C/.deploy.<随机值>` 及工作副本 | root:root | 目录 0700，文件 0600 | 受控入口创建，在同一文件系统内验签、校验和清理 |
-| `C/deploy.lock`、`C/image.env` | root:root | 0600 | 受控入口创建独立锁和原子版本记录，不预填假版本 |
+| `C/deploy.lock`、`C/image.env`、`C/backups/image.env`、`C/database.cnf` | root:root | 0600 | 受控入口或管理员创建；存在时入口校验 root 属主、常规文件、硬链接 1、无扩展 ACL、无组/其他权限。不得预填假状态；`database.cnf` 见数据库准入 |
+| `C/authorization.json` | root:root | 0600 | 管理员在审批放行后按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)原子创建/撤销的服务器端独立部署授权，内容固定为单行 canonical `{"enabled":true}`。默认不存在即关闭；缺失、关闭、非法内容或权限异常均拒绝新部署；不得预建为开启 |
 | `/etc/sudoers.d` | root:root | 0750 或系统安全默认值 | root 核实 include 及父目录，不更改系统默认权限 |
 | `/etc/sudoers.d/teaching-aid-java-cd` | root:root | 0440 | 最终审查通过后仅由 root 安装 |
-| `C/releases`、`C/backups`、`C/logs` | root:root | 0700 | root 建立。任务子目录 0700，包、版本备份与任务结果 0600，由入口写入 |
-| `C/pending.json`、`C/bootstrap.sha` | root:root | 0600 | 前者由入口维护，后者仅限管理员批准首次部署后创建 |
+| `C/releases`、`C/backups`、`C/logs`、`C/consumed` | root:root | 0700 | root 建立。任务子目录 0700，包、版本备份、消费记录与任务结果 0600，由入口写入。`consumed/` 是防重放消费记录目录，缺少、非目录、符号链接或非 0700 时入口拒绝部署 |
+| `C/pending.json`、`C/bootstrap.sha` | root:root | 0600 | 前者由入口维护，后者仅限管理员批准首次部署后创建；存在时同样接受 root 属主、常规文件、硬链接 1、无 ACL、无组/其他权限检查，不得预填假状态 |
+| `C/consumed/<deployment_id>` | root:root | 0600 | 入口在导入 Docker 镜像前原子写入的永久消费记录；失败、回滚、恢复均不删除，重试须使用新的 deployment_id |
 | `J/data`、`J/logs` 分别绑定 `/app/data/file`、`/app/logs` | 10001:10001 | 0750 | 后续由管理员验证容器内权限；不手改 Docker 数据目录，不挂载 Python 卷 |
 
 生产应用文件 `J/java.env` 依据[变量模板](../../deploy/java-backend/java.env.example)和[入口校验](../../deploy/java-backend/check-env.sh)配置，使用 raw 单行值，禁止 shell source 或将模板空值直接上线。包括独立 MySQL、Redis、JWT 双密钥、字段加密材料、HTTPS Origin、AI 地址、日志与无效调度占位值。两组 profile 为 prod，固定 `SERVER_PORT=8080`、`SPRING_LIQUIBASE_ENABLED=false`、`SNAIL_JOB_ENABLED=false`、`DEBUG=false`、`LOGGING_FILE_PATH=/app/logs`。不得混入 CD 私钥。设置 `AI_PYTHON_URL=http://teaching-aid-python:8000`。生产 Compose 用 J 作为 --project-directory，读取 ./java.env，禁用隐式 .env，使用 `--env-file /dev/null`，不额外创建 compose.env。image.env 为 JSON，记录 Git SHA、注册表 digest、本地镜像 ID、任务号、时间和结果，禁止 source。
@@ -119,9 +121,10 @@ java-cd ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/java-backend/cd/deploy.
 
 - 安装来源固定为待发布提交的 [cd 目录](../../deploy/java-backend/cd/)和[生产模板](../../deploy/java-backend/compose.yaml)。核对每份文件 SHA256，不能使用工作区临时副本或本地 Compose。C/target 恰好两行，第一行 `teaching-aid-java`，第二行 `backend`。服务器需提供 /usr/bin/python3 3.11+、/usr/bin/ssh-keygen、/usr/bin/sudo、/usr/bin/docker、系统 Compose 插件（支持 raw env_file）、本机 Docker socket 与支持离线按摘要定位的镜像存储。确认 linux/amd64、空闲磁盘、持久化、10001 映射与日志轮转。
 - root 先审核专属账号的 sshd 生效配置，再批准登录行。目标配置为 Match User java-cd 下的 AuthenticationMethods publickey、DisableForwarding yes、PermitTTY no、PermitUserRC no、ForceCommand /opt/teaching-aid/java-backend/cd/receive。禁用用户环境注入和额外认证入口。系统需允许 sshd 通过受控登录解释器启动固定命令，不能提供交互 shell。由管理员用 sshd -t 和 sshd -T -C 检查实际匹配，不得改动 Python 账号。
-- 按[协议](java-cd-protocol.md)限制单次请求。sudoers 仅采用[同版文件](../../deploy/java-backend/cd/java.sudoers)，先 visudo -cf 校验候选，再核对全局策略和 sudo -l -U java-cd。部署入口不读取用户指定的路径。不要预先创建空 image.env 或 pending.json。
+- 按[协议](java-cd-protocol.md)限制单次请求。sudoers 仅采用[同版文件](../../deploy/java-backend/cd/java.sudoers)，先 visudo -cf 校验候选，再核对全局策略和 sudo -l -U java-cd。部署入口不读取用户指定的路径。root 加载项目代码前，`deploy.sh` 与 `engine.py` 会先后以纯标准库检查安装链、受信代码/配置、可选状态文件、`consumed/`、`incoming`（属主必须为 `java-cd`、精确 0700、无扩展 ACL）与业务 `data`/`logs` 边界；`C` 下不得存在 `__pycache__`、`.pyc`、额外 `.py` 或未知顶层条目，受信文件不得有组/其他写、硬链接或扩展 ACL。按表预建 root:root 0700 的 C/consumed；不要预先创建空 image.env、pending.json、消费记录或 `authorization.json`（默认关闭）。
 - 经网络负责人批准后预建外部网络 teaching-aid-ai。Python 加网需另行评审，禁止顺带执行。核对 127.0.0.1:18001 未占用、现有数据库地址和 Redis 隔离。完成[数据库签核](java-database-deployment-risk.md)后才可批准首装。
-- 首次发布须确认无同名容器、无现有版本、无未决事务。root 在审批放行前将从可信 publish 记录核验的单行 `<40位SHA> sha256:<64位摘要>` 写入 C/bootstrap.sha，仅对此组合生效。进入切换前消耗授权。失败后重新检查现场并另行审批，禁止自动接管现有实例或伪造健康基线。
+- 首次发布须确认无同名容器、无现有版本、无未决事务。root 在审批放行前将从可信 publish 记录核验的单行 `<40位SHA> sha256:<64位摘要>` 写入 C/bootstrap.sha，仅对此组合生效。首装事务先持久化 `pending.json` 再删除 `bootstrap.sha`；进入切换前消耗授权，失败或恢复后不得自动重用，须重新检查现场并另行审批，禁止自动接管现有实例或伪造健康基线。
+- 服务器端授权与 GitHub `JAVA_CD_ENABLED` 必须同时为真才允许新部署。批准放行后由 root 按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)启用 `C/authorization.json`，并确认仓库变量与审批策略生效；紧急停止时先关闭服务器授权再关闭仓库变量。撤销只在下个服务器检查点生效，不终止已执行中的 Docker 命令，也不阻止已开始事务的恢复/回滚。
 
 ## 五、Xshell 交接清单
 
@@ -135,6 +138,7 @@ java-cd ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/java-backend/cd/deploy.
 | 4 | root，脚本审核通过后 | 按表逐级建立缺失的 Java 专属目录，已有目录先比对。安装受控脚本、模板、环境文件和验签公钥。核实固定路径和权限后再登记受限登录公钥。不得覆盖既有文件或改变共享父目录。 |
 | 5 | root，授权批准后 | 用 visudo 校验候选及完整配置。通过权限列表核对只匹配合法双参数；单参数、额外参数、Python 入口和任意 Docker 均须拒绝。不得通过真实部署验证权限。 |
 | 6 | GitHub 管理员与 Java 维护者 | 双人复核六项名称、环境隔离、审批、轮换和撤销流程。先在隔离环境测试错误签名、错误主体或 namespace、Python 签名、调包、重放、并发与回退。通过前不启用生产 CD。 |
+| 7 | 管理员与 GitHub 管理员 | 审批放行后按运行手册原子启用 `C/authorization.json` 并确认 `JAVA_CD_ENABLED=true`；紧急停止先撤销服务器授权再关闭仓库变量。确认可信加载检查（属主/权限/符号链接/硬链接/ACL/字节码缓存/未知条目）通过；不得删除 `pending.json` 或 `consumed/` 解锁。 |
 
 hit 后续可用的只读检查示例，不列出密钥或环境文件内容。
 

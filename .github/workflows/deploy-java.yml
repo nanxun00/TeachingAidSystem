@@ -35,6 +35,7 @@ jobs:
           set -euo pipefail
           [[ "$ENABLED" == true && "$GITHUB_EVENT_NAME" == push ]]
           [[ "$GITHUB_REPOSITORY" == nanxun00/TeachingAidSystem && "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$GITHUB_REPOSITORY_ID" == "1460018098" ]]
           [[ "$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/java-image.yml@refs/heads/main" ]]
           [[ "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" && "$RELEASE_SHA" == "$GITHUB_SHA" ]]
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ && "$RELEASE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -57,6 +58,8 @@ jobs:
     concurrency:
       group: teaching-aid-java-production
       cancel-in-progress: false
+    env:
+      JAVA_CD_ENABLED: ${{ vars.JAVA_CD_ENABLED }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -67,6 +70,7 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          test "$JAVA_CD_ENABLED" = true
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(bash .github/scripts/check-version.sh java "$GITHUB_SHA")" = current=true
           python3 -B deploy/java-backend/cd/runner.py prepare
@@ -75,7 +79,9 @@ jobs:
           JAVA_DEPLOY_SIGNING_PRIVATE_KEY: ${{ secrets.JAVA_DEPLOY_SIGNING_PRIVATE_KEY }}
         run: python3 -B deploy/java-backend/cd/runner.py sign
       - name: Recheck Java changes before delivery
-        run: test "$(bash .github/scripts/check-version.sh java "$GITHUB_SHA")" = current=true
+        run: |
+          test "$JAVA_CD_ENABLED" = true
+          test "$(bash .github/scripts/check-version.sh java "$GITHUB_SHA")" = current=true
       - name: Deliver and require verified receipt
         env:
           JAVA_DEPLOY_HOST: ${{ secrets.JAVA_DEPLOY_HOST }}

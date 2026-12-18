@@ -1,10 +1,13 @@
 """Privileged deployment transaction. Entrypoint is deploy.sh, never the uploaded code."""
+import errno
 import fcntl
 import http.client
 import json
 import os
+import pwd
 import re
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -12,16 +15,140 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+# Fixed root-owned installation. Only the standard library may be imported until
+# installation() has verified the path, project modules, templates and state.
+CD = Path("/opt/teaching-aid/java-backend/cd")
+PROJECT = "teaching-aid-java"
+CONTAINER = "teaching-aid-java-backend"
+INSTALLED_CODE = ("deploy.sh", "engine.py", "protocol.py", "image.py", "receive",
+                  "database.py", "database.sql", "database.baseline")
+INSTALLED_FILES = INSTALLED_CODE + ("allowed_signers", "target", "compose.yaml", "release-compose.yaml")
+STATE_FILES = ("deploy.lock", "pending.json", "image.env", "backups/image.env", "bootstrap.sha",
+               "database.cnf")
+AUTHORIZATION = "authorization.json"
+
+
+def _require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def _no_acl(path):
+    for name in ("system.posix_acl_access", "system.posix_acl_default"):
+        try:
+            os.getxattr(path, name, follow_symlinks=False)
+        except OSError as error:
+            if error.errno in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP):
+                continue
+            raise
+        raise ValueError("extended ACL on trusted path")
+
+
+def _trusted_dir(path, owner, mode=None):
+    st = path.lstat()
+    _require(stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode)
+             and st.st_uid == owner and not st.st_mode & 0o022, "untrusted installation")
+    if mode is not None:
+        _require(stat.S_IMODE(st.st_mode) == mode, "untrusted installation")
+    _no_acl(path)
+
+
+def _trusted_file(path, owner, private=False, mode=None):
+    st = path.lstat()
+    _require(stat.S_ISREG(st.st_mode) and not stat.S_ISLNK(st.st_mode)
+             and st.st_uid == owner and st.st_nlink == 1, "untrusted installation")
+    if mode is not None:
+        _require(stat.S_IMODE(st.st_mode) == mode, "untrusted installation")
+    else:
+        _require(not st.st_mode & (0o077 if private else 0o022), "untrusted installation")
+    _no_acl(path)
+
+
+def _check_search_path(cd):
+    for entry in sys.path:
+        _require(bool(entry) and Path(entry).is_absolute(), "unsafe module search path")
+        resolved = Path(entry).resolve()
+        _require(resolved != cd and cd not in resolved.parents, "unsafe module search path")
+
+
+def installation(cd=CD, owner=0, data_owner=10001, incoming_owner=None, top=None):
+    """Verify the root-owned installation using only the standard library."""
+    chain = [cd, *cd.parents]
+    if top is not None:
+        _require(top in chain, "invalid trust root")
+        chain = chain[:chain.index(top) + 1]
+    for path in reversed(chain):
+        _trusted_dir(path, owner)
+    for name in INSTALLED_FILES:
+        _trusted_file(cd / name, owner)
+    for name in ("releases", "backups", "logs", "consumed"):
+        _trusted_dir(cd / name, owner, mode=0o700)
+    if incoming_owner is None:
+        try:
+            incoming_owner = pwd.getpwnam("java-cd").pw_uid
+        except KeyError:
+            raise ValueError("java-cd account missing") from None
+    incoming = (cd / "incoming").lstat()
+    _require(stat.S_ISDIR(incoming.st_mode) and not stat.S_ISLNK(incoming.st_mode)
+             and incoming.st_uid == incoming_owner
+             and stat.S_IMODE(incoming.st_mode) == 0o700, "untrusted installation")
+    _no_acl(cd / "incoming")
+    for name in STATE_FILES:
+        path = cd / name
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        _trusted_file(path, owner, private=True)
+    _trusted_file(cd.parent / "java.env", owner, private=True)
+    for name in ("data", "logs"):
+        path = cd.parent / name
+        st = path.lstat()
+        _require(stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode)
+                 and st.st_uid == data_owner, "invalid data or log mount")
+    _require((cd / "target").read_text().splitlines() == [PROJECT, "backend"], "wrong target")
+    allowed = set(INSTALLED_FILES) | {"releases", "backups", "logs", "consumed", "incoming",
+                                      "deploy.lock", "pending.json", "image.env", "bootstrap.sha",
+                                      "database.cnf", AUTHORIZATION}
+    for entry in cd.iterdir():
+        name = entry.name
+        if name in allowed:
+            continue
+        if re.fullmatch(r"\.deploy\.[A-Za-z0-9_]+", name):
+            st = entry.lstat()
+            _require(stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode)
+                     and st.st_uid == owner and stat.S_IMODE(st.st_mode) == 0o700,
+                     "untrusted installation")
+            continue
+        # A hard interruption before os.replace can leave a private staging file.
+        # Keep it inert so installation checks cannot prevent journal recovery.
+        if re.fullmatch(r"\.(?:authorization|atomic)\.[A-Za-z0-9_]+", name):
+            _trusted_file(entry, owner, mode=0o600)
+            continue
+        raise ValueError("unexpected installation entry")
+
+
 if __name__ == "__main__":
-    sys.path.insert(0, "/opt/teaching-aid/java-backend/cd")
+    try:
+        os.umask(0o077)
+        sys.dont_write_bytecode = True
+        _check_search_path(CD)
+        installation(CD)
+        sys.path.insert(0, str(CD))
+    except Exception as error:
+        sys.exit("Java deployment failed: " + type(error).__name__)
 
 import database
 from image import oci_archive
-from protocol import (CD, CODE, DIGEST, IMAGE, SHA, canonical, interrupted, require,
-                      unpack, validate_ids, verify)
+from protocol import (DIGEST, IMAGE, SHA, canonical, interrupted, require,
+                      unpack, validate_ids, validate_window, verify)
 
-PROJECT = "teaching-aid-java"
-CONTAINER = "teaching-aid-java-backend"
+
+def loaded_from(cd):
+    for name in ("protocol", "image", "database"):
+        module = sys.modules.get(name)
+        require(module is not None and getattr(module, "__file__", None)
+                and Path(module.__file__) == cd / (name + ".py"), "untrusted module source")
 
 
 def now():
@@ -29,11 +156,34 @@ def now():
 
 
 def atomic(path, data):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-        tmp.write(canonical(data))
-        tmp.flush()
-        os.fsync(tmp.fileno())
-    os.replace(tmp.name, path)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".atomic.", delete=False) as handle:
+            tmp = handle.name
+            handle.write(canonical(data))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+        tmp = None
+    finally:
+        if tmp is not None:
+            try:
+                Path(tmp).unlink(missing_ok=True)
+            except OSError:
+                pass
+    fd = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def durable_unlink(path, missing_ok=False):
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        if not missing_ok:
+            raise
     fd = os.open(path.parent, os.O_DIRECTORY)
     try:
         os.fsync(fd)
@@ -51,19 +201,59 @@ def record(path):
     return data
 
 
-def trusted(cd):
-    for path in [*cd.parents, cd, *(cd / n for n in (*CODE, "target", "allowed_signers", "compose.yaml",
-                                                    "release-compose.yaml", "releases", "backups", "logs")),
-                 cd.parent / "java.env"]:
+def consumption(cd, task):
+    """Return the durable consumption marker for task, or None when unconsumed."""
+    folder = cd / "consumed"
+    st = folder.lstat()
+    require(stat.S_ISDIR(st.st_mode) and stat.S_IMODE(st.st_mode) == 0o700
+            and st.st_uid == os.geteuid(), "unsafe consumption directory")
+    path = folder / task
+    try:
+        entry = path.lstat()
+    except FileNotFoundError:
+        return None
+    require(stat.S_ISREG(entry.st_mode) and stat.S_IMODE(entry.st_mode) == 0o600
+            and entry.st_uid == st.st_uid and entry.st_nlink == 1, "unsafe consumption record")
+    try:
+        _no_acl(path)
+    except ValueError:
+        raise ValueError("unsafe consumption record") from None
+    return path
+
+
+def require_authorized(cd):
+    """Default-closed root-managed switch. Missing, disabled or unsafe means refuse."""
+    path = cd / AUTHORIZATION
+    try:
         st = path.lstat()
-        require(not path.is_symlink() and st.st_uid == 0 and not st.st_mode & 0o022,
-                "untrusted installation")
-    require((cd / "target").read_text().splitlines() == [PROJECT, "backend"], "wrong target")
-    require((cd.parent / "java.env").stat().st_mode & 0o077 == 0, "unsafe application environment")
-    for name in ("data", "logs"):
-        path = cd.parent / name
-        require(not path.is_symlink() and path.is_dir() and path.stat().st_uid == 10001,
-                "invalid data or log mount")
+    except FileNotFoundError:
+        raise ValueError("deployment authorization missing") from None
+    require(stat.S_ISREG(st.st_mode) and not stat.S_ISLNK(st.st_mode)
+            and st.st_uid == os.geteuid() and st.st_nlink == 1
+            and stat.S_IMODE(st.st_mode) == 0o600, "unsafe deployment authorization")
+    try:
+        _no_acl(path)
+    except ValueError:
+        raise ValueError("unsafe deployment authorization") from None
+    raw = path.read_bytes()
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise ValueError("invalid deployment authorization") from None
+    require(isinstance(data, dict) and set(data) == {"enabled"}
+            and isinstance(data["enabled"], bool) and raw == canonical(data),
+            "invalid deployment authorization")
+    require(data["enabled"] is True, "deployment authorization disabled")
+
+
+def consume(cd, meta, sha, task):
+    """Persist the single-use marker before any Docker operation. Called under deploy.lock."""
+    require(consumption(cd, task) is None, "replayed deployment ID")
+    atomic(cd / "consumed" / task, dict(
+        deployment_id=task, commit_sha=sha, image_digest=meta["image_digest"],
+        repository_id=meta["repository_id"], workflow_run_id=meta["workflow_run_id"],
+        workflow_run_attempt=meta["workflow_run_attempt"], target_id=meta["target_id"],
+        consumed_at=now()))
 
 
 def probe(name, timeout):
@@ -163,28 +353,49 @@ class Docker:
 def recover(cd, docker):
     journal = cd / "pending.json"
     txn = json.loads(journal.read_bytes())
+    validate_ids(txn["commit_sha"], txn["deployment_id"])
     previous = txn["previous"]
     result = cd / "logs" / (txn["deployment_id"] + ".json")
     current = record(cd / "image.env")
+
     if current and current["deployment_id"] == txn["deployment_id"]:
-        # Commit was durable before an interruption during final bookkeeping.
-        docker.healthy(current)
-        atomic(cd / "backups/image.env", current)
-        atomic(result, dict(current, previous=previous))
-    else:
         try:
-            if previous:
-                docker.config(previous)
-                docker.up(previous)
-                docker.healthy(previous)
-                atomic(cd / "image.env", previous)
-            elif docker.live():
+            docker.healthy(current)
+        except Exception:
+            # The committed candidate is no longer healthy.
+            # Continue with rollback to the previous version.
+            pass
+        else:
+            if previous is None:
+                durable_unlink(cd / "bootstrap.sha", missing_ok=True)
+            atomic(cd / "backups/image.env", current)
+            atomic(result, dict(current, previous=previous))
+            durable_unlink(journal)
+            return
+
+    try:
+        if previous:
+            docker.config(previous)
+            docker.up(previous)
+            docker.healthy(previous)
+            atomic(cd / "image.env", previous)
+            atomic(cd / "backups/image.env", previous)
+        else:
+            if docker.live():
                 docker.compose(txn, "rm", "--stop", "--force", "backend")
-        except BaseException:
-            atomic(result, dict(txn, result="rollback_failed", finished=now()))
-            raise
-        atomic(result, dict(txn, result="rolled_back" if previous else "bootstrap_failed", finished=now()))
-    journal.unlink()
+            durable_unlink(cd / "image.env", missing_ok=True)
+            durable_unlink(cd / "backups/image.env", missing_ok=True)
+            durable_unlink(cd / "bootstrap.sha", missing_ok=True)
+    except BaseException:
+        atomic(result, dict(txn, result="rollback_failed", finished=now()))
+        raise
+
+    atomic(result, dict(
+        txn,
+        result="rolled_back" if previous else "bootstrap_failed",
+        finished=now()
+    ))
+    durable_unlink(journal)
 
 
 def deploy(cd, docker, sha, task, stream):
@@ -205,26 +416,43 @@ def deploy(cd, docker, sha, task, stream):
             if journal.exists():
                 recover(cd, docker)
                 raise RuntimeError("interrupted deployment reconciled; review and retry")
-            require(not release.exists(), "replayed deployment ID")
+            require(not release.exists() and consumption(cd, task) is None,
+                    "replayed deployment ID")
+            # Server-side authorization is independent of GitHub and is checked
+            # before the task is consumed or any Docker state is touched.
+            require_authorized(cd)
             previous = record(state)
+            restore = False
             if previous is None and backup.exists():
                 previous = record(backup)
-                docker.healthy(previous)
-                atomic(state, previous)
+                restore = True
             if previous:
                 require(previous["commit_sha"] in ancestors[1:] and sha != previous["commit_sha"],
                         "duplicate, stale or divergent release")
+            else:
+                permit = cd / "bootstrap.sha"
+                require(not permit.is_symlink()
+                        and permit.read_text().strip() == sha + " " + meta["image_digest"],
+                        "first deployment requires explicit pinned authorization")
+            # The task is durably consumed before any Docker state is touched, so an
+            # interrupted or failed attempt can never be executed twice.
+            consume(cd, meta, sha, task)
+            if restore:
+                docker.healthy(previous)
+                atomic(state, previous)
+            if previous:
                 docker.healthy(previous)
                 require(docker.image_id(previous) == previous["image_id"], "rollback image unavailable")
             else:
-                permit = cd / "bootstrap.sha"
-                require(not docker.live() and not permit.is_symlink()
-                        and permit.read_text().strip() == sha + " " + meta["image_digest"],
-                        "first deployment requires explicit pinned authorization")
+                require(not docker.live(), "unexpected container before first deployment")
             docker.admit(meta)
             archive = work / "image.tar"
             oci_archive(work, meta, archive)
+            validate_window(meta)
+            require_authorized(cd)
             image_id = docker.load(archive, meta)
+            validate_window(meta)
+            require_authorized(cd)
             release.mkdir(mode=0o700)
             for file in ("manifest.json", "manifest.sig", "allowed-versions", "image.pack"):
                 os.rename(work / file, release / file)
@@ -233,19 +461,27 @@ def deploy(cd, docker, sha, task, stream):
             result = cd / "logs" / (task + ".json")
             if previous:
                 atomic(backup, previous)
-            else:
-                permit.unlink()
-            atomic(result, txn)
+            # The journal is durable before any irreversible container change and
+            # before the one-shot bootstrap authorization is consumed.
             atomic(journal, txn)
+            if previous:
+                atomic(result, txn)
+            else:
+                durable_unlink(permit)
+                atomic(result, txn)
             try:
+                validate_window(meta)
+                require_authorized(cd)
                 docker.up(txn)
                 docker.healthy(txn)
+                # Last authorization checkpoint before the durable commit.
+                require_authorized(cd)
                 current = dict(txn, finished=now(), result="healthy")
                 del current["previous"]
                 atomic(state, current)
                 atomic(backup, current)
                 atomic(result, dict(current, previous=previous))
-                journal.unlink()
+                durable_unlink(journal)
             except BaseException:
                 handlers = {sig: signal.signal(sig, signal.SIG_IGN)
                             for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)}
@@ -265,7 +501,7 @@ if __name__ == "__main__":
         signal.signal(signum, interrupted)
     try:
         require(os.geteuid() == 0 and len(sys.argv) == 3, "invalid execution context")
-        trusted(CD)
+        loaded_from(CD)
         deploy(CD, Docker(CD), sys.argv[1], sys.argv[2], sys.stdin.buffer)
     except Exception as error:
         detail = str(error) if isinstance(error, ValueError) and str(error).startswith("database admission ") else ""

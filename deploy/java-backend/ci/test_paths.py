@@ -82,6 +82,30 @@ class TriggerTests(unittest.TestCase):
         self.assertEqual(job["if"], "github.event_name == 'push' && "
                          "github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main'")
 
+    def test_java_identity_binding(self):
+        cd = workflow("deploy-java")
+        self.assertEqual(list(cd["on"]), ["workflow_call"])
+        authorize = cd["jobs"]["authorize"]["steps"][0]["run"]
+        for required in ('"$GITHUB_REPOSITORY" == nanxun00/TeachingAidSystem',
+                         '"$GITHUB_REPOSITORY_ID" == "1460018098"',
+                         '"$GITHUB_REF" == refs/heads/main',
+                         '"$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/java-image.yml@refs/heads/main"',
+                         '"$ENABLED" == true',
+                         'required_reviewers',
+                         'prevent_self_review == true',
+                         'branch_policies[0].name == "main"'):
+            self.assertIn(required, authorize)
+        release = cd["jobs"]["release"]
+        self.assertEqual(release["env"]["JAVA_CD_ENABLED"], "${{ vars.JAVA_CD_ENABLED }}")
+        steps = {step.get("name"): step for step in release["steps"]}
+        self.assertIn('test "$JAVA_CD_ENABLED" = true',
+                      steps["Verify main ancestry and export the exact published image"]["run"])
+        self.assertIn('test "$JAVA_CD_ENABLED" = true',
+                      steps["Recheck Java changes before delivery"]["run"])
+        for step in release["steps"]:
+            self.assertNotIn("pull_request", step.get("if", ""))
+        self.assertNotIn("environment", cd["jobs"]["authorize"])
+
 
 if __name__ == "__main__":
     unittest.main()

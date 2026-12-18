@@ -18,17 +18,17 @@ flowchart TD
   J --> K[签名并复查版本]
   K --> L[固定主机 SSH 传输]
   L --> M[受限接收器和固定 sudo 入口]
-  M --> N[独占锁 验签 摘要 版本检查]
-  N --> O[离线导入并按 Digest 启动]
+  M --> N[可信加载 独占锁 验签 身份/时间窗 授权 消费]
+  N --> O[离线导入并按 Digest 启动（导入/启动/提交前复查授权）]
   O --> P{身份和两项探针通过}
   P -->|成功| Q[原子提交状态并返回回执]
-  P -->|失败| R[恢复并复验上版或清理首装]
+  P -->|失败| R[恢复并复验上版或清理首装（不依赖授权开启与原签名有效）]
   R --> S[任务失败并记录结果]
 ```
 
 [Java image](../../.github/workflows/java-image.yml) 保留 PR、main 路径过滤及手动验证。新增 deploy-java.yml 进入 Java 过滤范围。PR、手动运行、跳过发布或无摘要均不交付。只传同一次 publish 的 sha 和 digest 给[可复用部署工作流](../../.github/workflows/deploy-java.yml)。不下载其他运行的产物，不继承整组 Secrets。Python 部署仍只跟随 Python image。共享版本脚本或 .gitattributes 改动可触发两套 CI。
 
-仓库变量 `JAVA_CD_ENABLED` 缺省关闭。开关仅在管理员完成全部验收后设为 `true`。主仓库 push、main、调用方工作流路径及 SHA、Environment 审批策略都必须通过。部署组 `teaching-aid-java-production` 不取消运行中的任务。GitHub 排队不保证每个提交都部署，审批后和发送前都要求候选仍在 main 历史上且未被 Java 变更取代。
+仓库变量 `JAVA_CD_ENABLED` 缺省关闭。开关仅在管理员完成全部验收后设为 `true`。主仓库 push、main、调用方工作流路径及 SHA、Environment 审批策略都必须通过；审批后的 release 作业与每次 runner 调用还会重查 `JAVA_CD_ENABLED`。服务器另有独立 root 管理授权 `authorization.json`（默认关闭），两者同时满足才允许新部署，启停与撤销边界见[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)。部署组 `teaching-aid-java-production` 不取消运行中的任务。GitHub 排队不保证每个提交都部署，审批后和发送前都要求候选仍在 main 历史上且未被 Java 变更取代。
 
 ## 运行目标
 
