@@ -15,7 +15,7 @@ services:
     volumes:
       - ./data:/app/data/file
       - ./logs:/app/logs
-    networks: [default, ai]
+    networks: [default, ai, redis]
     mem_limit: 2g
     cpus: 2.0
     restart: "on-failure:3"
@@ -35,3 +35,6 @@ networks:
   ai:
     external: true
     name: teaching-aid-ai
+  redis:
+    external: true
+    name: teaching-aid-java-redis

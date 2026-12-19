@@ -44,7 +44,9 @@ Java 使用项目 `teaching-aid-java`、服务 `backend`、容器 `teaching-aid-
 
 ## 互通方案及未执行的改动
 
-[Python 模板](../../deploy/python-service/compose.yaml) 的 python-service 未显式定义网络，使用所属 Compose 默认网络。实际项目名、现场网络和别名未检查。Java 保留自己的默认网络，同时要求管理员预建专用外部网络 `teaching-aid-ai`。生产 `AI_PYTHON_URL=http://teaching-aid-python:8000`。容器内回环只访问自身，不能填宿主机的 18000。
+[Python 模板](../../deploy/python-service/compose.yaml) 的 python-service 未显式定义网络，使用所属 Compose 默认网络。实际项目名、现场网络和别名未检查。Java 保留自己的默认网络，另接入两个已存在的外部网络。AI 流量走 `teaching-aid-ai`，Redis 流量走 `teaching-aid-java-redis`。生产 `AI_PYTHON_URL=http://teaching-aid-python:8000`。容器内回环只访问自身，不能填宿主机的 18000。
+
+Java 通过外部网络内的 DNS 名 `teaching-aid-redis:6379` 访问独立 Redis，密码仅从服务器 java.env 注入。Java Compose 不管理 Redis 容器和这两个外部网络的生命周期，Python 无需接入 Redis 网络。见[服务器核验步骤](java-server-bootstrap.md#独立-redis-网络)。
 
 待 Python 负责人批准后，在其独立变更中保留 default 并额外连接下列网络。这里只展示拟合并的字段。
 

@@ -123,9 +123,31 @@ hit ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/java-backend/cd/deploy.sh ^
 - 安装来源固定为待发布提交的 [cd 目录](../../deploy/java-backend/cd/)和[生产模板](../../deploy/java-backend/compose.yaml)。核对每份文件 SHA256，不能使用工作区临时副本或本地 Compose。C/target 恰好两行，第一行 `teaching-aid-java`，第二行 `backend`。服务器需提供 /usr/bin/python3 3.11+、/usr/bin/ssh-keygen、/usr/bin/sudo、/usr/bin/docker、系统 Compose 插件（支持 raw env_file）、本机 Docker socket 与支持离线按摘要定位的镜像存储。确认 linux/amd64、空闲磁盘、持久化、10001 映射与日志轮转。
 - root 核对 sshd 有效配置、shell 启动文件、AcceptEnv、PermitUserEnvironment 和其他公钥来源。若 Java 密钥可绕过固定入口、存在未受信启动脚本或环境注入，停止验收。仅在 Java 公钥行使用 restrict 和 command，保留 Python 与管理入口。
 - 按[协议](java-cd-protocol.md)限制单次请求。sudoers 仅采用[同版文件](../../deploy/java-backend/cd/java.sudoers)，先 visudo -cf 校验候选，再核对全局策略和 sudo -l -U hit。部署入口不读取用户指定的路径。root 加载项目代码前，`deploy.sh` 与 `engine.py` 会先后以纯标准库检查安装链、受信代码/配置、可选状态文件、`consumed/`、`incoming`（属主必须为 `hit`、精确 0700、无扩展 ACL）与业务 `data`/`logs` 边界；`C` 下不得存在 `__pycache__`、`.pyc`、额外 `.py` 或未知顶层条目，受信文件不得有组/其他写、硬链接或扩展 ACL。按表预建 root:root 0700 的 C/consumed；不要预先创建空 image.env、pending.json、消费记录或 `authorization.json`（默认关闭）。
-- 经网络负责人批准后预建外部网络 teaching-aid-ai。Python 加网需另行评审，禁止顺带执行。核对 127.0.0.1:18001 未占用、现有数据库地址和 Redis 隔离。完成[数据库签核](java-database-deployment-risk.md)后才可批准首装。
+- 核实外部网络 teaching-aid-ai 和[独立 Redis 网络](#独立-redis-网络)均已就绪。Python 加网需另行评审，禁止顺带执行。核对 127.0.0.1:18001 未占用、现有数据库地址和 Redis 隔离。完成[数据库签核](java-database-deployment-risk.md)后才可批准首装。
 - 首次发布须确认无同名容器、无现有版本、无未决事务。root 在审批放行前将从可信 publish 记录核验的单行 `<40位SHA> sha256:<64位摘要>` 写入 C/bootstrap.sha，仅对此组合生效。首装事务先持久化 `pending.json` 再删除 `bootstrap.sha`；进入切换前消耗授权，失败或恢复后不得自动重用，须重新检查现场并另行审批，禁止自动接管现有实例或伪造健康基线。
 - 服务器端授权与 GitHub `JAVA_CD_ENABLED` 必须同时为真才允许新部署。批准放行后由 root 按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)启用 `C/authorization.json`，并确认仓库变量与审批策略生效；紧急停止时先关闭服务器授权再关闭仓库变量。撤销只在下个服务器检查点生效，不终止已执行中的 Docker 命令，也不阻止已开始事务的恢复/回滚。
+
+### 独立 Redis 网络
+
+由管理员在授权窗口核验已有资源。以下命令只展示网络成员、端口和文件摘要，不打印环境内容。
+
+```bash
+docker network inspect teaching-aid-ai teaching-aid-java-redis --format '{{.Name}} {{range .Containers}}{{.Name}} {{end}}'
+docker port teaching-aid-redis
+```
+
+- Redis 应在 `teaching-aid-java-redis`，可通过 `teaching-aid-redis` 解析，端口映射输出应为空。确认无同名 DNS 别名。网络不存在或成员不符时先停止，不创建第二个 Redis，不把 Python 加入 Redis 网络。
+- 核对 `J/java.env` 中 `REDIS_HOST=teaching-aid-redis`、`REDIS_PORT=6379`、分配的 `REDIS_DB` 和已配置的 `REDIS_PWD`。密码仅在 root 管理的 0600 文件中维护，不放入 Compose 或命令行。
+- 关闭部署授权，确认无未决事务后，在 C 外备份现有模板。将批准发布 SHA 的 `deploy/java-backend/compose.yaml` 原样安装为 `C/compose.yaml` 和 `C/release-compose.yaml`（root:root 0600）。分别与发布源文件核对 SHA256。签名清单绑定批准模板摘要，生效模板也必须完全一致。禁止手工追加网络或只替换一份。镜像回滚仍使用当前安装模板及外部网络，确认旧版也能使用同一 Redis 配置。
+- 经签名流程部署后，用下列命令检查 Java 同时连接项目默认网络、AI 网络和 Redis 网络，DNS 可解析且就绪探针为 UP。容器已存在时仅替换文件不会改变其网络，应由部署流程完成容器更新。
+
+```bash
+cd /opt/teaching-aid/java-backend/cd
+sha256sum compose.yaml release-compose.yaml
+docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' teaching-aid-java-backend
+docker exec teaching-aid-java-backend getent hosts teaching-aid-redis
+curl -fsS --max-time 10 http://127.0.0.1:18001/actuator/health/readiness
+```
 
 ## 五、Xshell 交接清单
 
