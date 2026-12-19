@@ -29,12 +29,12 @@ else
   export VITE_API_BASE_URL=
 fi
 
-config_hash=$(printf '%s\0' / /api false false "$VITE_CLIENT_ID" "$VITE_API_BASE_URL" | sha256sum)
+config_hash=$(printf '%s\0' / /api false false "$VITE_CLIENT_ID" "$VITE_API_BASE_URL" "${VITE_LOGIN_PUBLIC_KEY:-}" | sha256sum)
 config_hash=${config_hash%% *}
 
 docker buildx build --platform linux/amd64 --load --provenance=false \
   --file deploy/frontend/Dockerfile --tag "$VUE_CANDIDATE_IMAGE" \
-  --build-arg VITE_CLIENT_ID --build-arg VITE_API_BASE_URL \
+  --build-arg VITE_CLIENT_ID --build-arg VITE_LOGIN_PUBLIC_KEY --build-arg VITE_API_BASE_URL \
   --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
   --label "org.opencontainers.image.revision=$GITHUB_SHA" \
   --label "io.teaching-aid.vue.configuration-sha256=$config_hash" .

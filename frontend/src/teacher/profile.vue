@@ -7,7 +7,6 @@
         <div class="tag tag-green" style="margin-top:8px">{{ user.role || '教师' }}</div>
         <div class="hr"></div>
         <button class="btn" style="width:100%;margin-bottom:8px" @click="router.push('/teacher/index')">返回工作台</button>
-        <button class="btn" style="width:100%" @click="logout">退出登录</button>
       </div></div>
       <div class="card"><div class="card-head"><span class="card-title">基本信息</span></div><div class="card-body">
         <div class="grid g2" style="gap:14px">
@@ -60,7 +59,6 @@ const save = async () => {
     user.gender = form.gender
   } catch (e: any) { err.value = e?.message || '保存失败' }
 }
-const logout = () => { eduApi.teacherLogout(); router.push('/teacher/login') }
 </script>
 
 <style scoped>

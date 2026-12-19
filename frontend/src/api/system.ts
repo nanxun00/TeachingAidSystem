@@ -3,16 +3,19 @@ import JSEncrypt from 'jsencrypt'
 
 type AnyObj = Record<string, any>
 
-const RSA_PUBLIC_KEY = 'MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBAM51dgYtMyF+tTQt80sfFOpSV27a7t9uaUVeFrdGiVxscuizE7H8SMntYqfn9lp8a5GH5P1/GGehVjUD2gF/4kcCAwEAAQ=='
+const RSA_PUBLIC_KEY = import.meta.env.VITE_LOGIN_PUBLIC_KEY || 'MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBAM51dgYtMyF+tTQt80sfFOpSV27a7t9uaUVeFrdGiVxscuizE7H8SMntYqfn9lp8a5GH5P1/GGehVjUD2gF/4kcCAwEAAQ=='
 
 export const encryptPassword = (raw: string): string => {
   const encrypt = new JSEncrypt()
   encrypt.setPublicKey(RSA_PUBLIC_KEY)
-  return encrypt.encrypt(raw) || raw
+  const encrypted = encrypt.encrypt(raw)
+  if (!encrypted) throw new Error('登录公钥无效或密码过长')
+  return encrypted
 }
 
 /* ============ 认证与验证码 ============ */
 export const adminLogin = (body: AnyObj) => post<AnyObj>('/auth/login', body)
+export const adminRefresh = () => post<{ accessToken: string }>('/auth/refresh')
 export const adminLogout = () => post<void>('/auth/logout')
 export const getUserInfo = () => get<AnyObj>('/auth/user/info')
 /** 真实图形验证码（后端 /captcha/image，受 LOGIN_CAPTCHA_ENABLED 控制） */
