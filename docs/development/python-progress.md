@@ -460,3 +460,15 @@ Document 仍未完成 PDF、进一步重复内容/页眉页脚清洗、旧格式
 - 测试：新增 `tests/test_question_ai_llm.py` 9 项、`tests/test_grading_ai_llm.py` 6 项，全部用替身，不访问网络。全量 `uv run --locked pytest -q` 为 345 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
 - 文档：`CONTRACTS.md` 新增 §10 模型接入（超时、重试、输出校验、失败处理、数据最小化、同步/异步）。
 - 负责人确认（2026-12-15）：① 正式出题失败**不回退 Mock**，有限重试后仍失败就提示教师「本次出题失败，请重试或手动出题」，不返回看着成功、实际未按本次要求生成的题；Mock 只用于测试与明确标注的演示。② 评语可回退规则模板：分数本就由评分规则算出，模型只润色评语，模型挂了分数不变。③ 评语提示词是否带作答原文仍待确认（当前不带）。
+
+## 2026-12-16 · B 模块接口契约对齐
+
+分支 `docs/python-knowledge-graph-interfaces`，基线 `f93c153`（`main`）。响应团队"接口契约对齐"要求，交付 B 模块的接口清单、Mock 样例与跨模块契约测试；未修改任何公共 Schema 或 A/C/D 代码。
+
+- 新增 `python-service/docs/features/knowledge-graph/INTERFACES.md`：核心 Schema 与枚举、`KnowledgeGraphService` 全部公开方法的入参/必填/默认/返回、字段语义与 ID 来源、图谱版本与空值规则、异常与权限边界、A/B/C/D/Java/Agent 连接关系与映射、12 段 JSON 样例索引、12 项公共契约新增/调整提案（含兼容方案）、待确认清单。
+- 新增 `python-service/docs/fixtures/knowledge-graph.json`：由真实 Service 生成（非手写），含 `aToB_documentChunk`、`bSourceReference`、`bToC_knowledgePoint`、`bToC_knowledgeRelation`、`bToC_matchResult`、`bToD_pathReport`、`bToD_subgraph`、`bToAgent_graphEvidence`、`bToFrontend_knowledgeGraphView`、`javaToB_updatePointCommand`、`bToJava_graphRevision` 共 11 段样例；生成器 `python-service/tests/knowledge_graph/interface_fixture.py` 可用 `python -m tests.knowledge_graph.interface_fixture` 重新生成。
+- 新增 `python-service/tests/contract/test_knowledge_graph_interfaces.py`：27 项跨模块契约测试，覆盖样例与生成器一致性、A 公开/模块扩展 Chunk 被 B 消费、A 的 `RetrievalEvidence` 原样透传、B→C 字段与状态映射、B→D 关系投影/方向/先修归因链路、`CONTAINS` 缺口固定、Java 六类命令 JSON 形状、修订前后快照、Agent 方法与默认安全、前端视图字段、常见异常类型。
+- `README.md`、`CONTRACTS.md` 增加指向 INTERFACES 的入口并更新测试状态说明；无功能代码改动。
+- 对齐发现的差异（均未擅自改公共契约，建议见 INTERFACES.md §8）：① C 用 `kpId`/`chapterPath` 与另一套状态枚举，需映射（C 侧已实现，B 侧契约测试同步固定）；② D 的 `KnowledgeRelationInput.relationType` 只接受 `PREREQUISITE/RELATED/PARALLEL`，不接受 B 的 `CONTAINS`；③ D 的输入是 5 字段投影，B 的完整关系对象需投影后传入（`extra=forbid`）；④ 已用真实链路验证 B 的先修关系方向与 D 的 `LearningService` 先修归因一致（`possibleUpstreamCause=true`）；⑤ A 的扩展 Chunk 可直接交给 B，B 只读取公共字段；⑥ B 的 `find_evidence(retrieval_evidences=...)` 原样透传 A 的公开 `RetrievalEvidence`。
+- 验证（本地 Python 3.14 + 同版本约束依赖，无 uv/3.12）：`tests/knowledge_graph` + 两个图谱契约测试文件共 214 项通过（本次新增 27 项）；全仓未跑（本机缺少 A 模块新依赖），以 CI 为准。
+- 待负责人确认：知识点/关系 ID 规则冻结、B↔C 字段与状态枚举是否统一、D 是否消费 `CONTAINS` 及由谁做投影、公共 `python-data.md` 是否补充 B 扩展字段与 `GraphEvidence`/`KnowledgeGraphView`、HTTP 路由与异步任务归属、Neo4j 依赖与实例。
