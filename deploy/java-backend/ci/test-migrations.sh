@@ -31,7 +31,7 @@ database() {
   [[ -z $container ]] || docker rm -fv "$container" >/dev/null
   container=
   container=$(docker run -d --network "$network" --network-alias mysql --tmpfs /var/lib/mysql \
-    -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD -e MYSQL_DATABASE=fixture -e MYSQL_USER=fixture mysql:8.0.46)
+    -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD -e MYSQL_DATABASE=fixture -e MYSQL_USER=fixture mysql:8.0.46 --skip-ssl)
   for attempt in {1..90}; do
     if sql -e 'SELECT 1' >/dev/null 2>&1; then
       docker exec -e MYSQL_ROOT_PASSWORD -e READER_PASSWORD "$container" sh -ec '
@@ -39,7 +39,8 @@ database() {
           MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot
       '
       [[ $(sql -e 'SELECT VERSION()') == 8.0.46 ]]
-      echo 'PASS MySQL 8.0.46'
+      [[ $(sql -e 'SELECT @@have_ssl') == DISABLED ]]
+      echo 'PASS MySQL 8.0.46 without TLS'
       return
     fi
     sleep 1
@@ -48,7 +49,7 @@ database() {
 }
 sql() {
   docker exec -e MYSQL_PASSWORD -i "$container" sh -ec \
-    'MYSQL_PWD=$MYSQL_PASSWORD exec mysql -h127.0.0.1 -ufixture -N -B fixture "$@"' sql "$@"
+    'MYSQL_PWD=$MYSQL_PASSWORD exec mysql --ssl-mode=DISABLED --get-server-public-key -h127.0.0.1 -ufixture -N -B fixture "$@"' sql "$@"
 }
 migrate() {
   docker run --rm --network "$network" -e FIXTURE_PASSWORD -v "$tmp:/fixture:ro" \

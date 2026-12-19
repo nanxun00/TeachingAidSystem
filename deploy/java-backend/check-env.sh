@@ -12,6 +12,7 @@ done
 [[ ${DEBUG:-} == false && ${CONTINEW_STARTER_LOG_INCLUDES:-} == DESCRIPTION,MODULE,IP_ADDRESS,BROWSER,OS ]] || reject logging
 [[ ${SPRING_LIQUIBASE_ENABLED:-} == false ]] || reject Liquibase
 [[ ${SNAIL_JOB_ENABLED:-} == false ]] || reject SnailJob
+[[ $DB_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && $DB_NAME =~ ^[a-zA-Z0-9_]+$ ]] || reject database
 [[ $DB_USER != root && $REDIS_DB =~ ^[0-9]+$ ]] || reject database
 for key in DB_PORT REDIS_PORT SERVER_PORT; do
   [[ ${!key:-} =~ ^[0-9]{1,5}$ ]] || reject "$key"
@@ -32,6 +33,7 @@ esac
 [[ $SERVER_PORT == 8080 && ${LOGGING_FILE_PATH:-} == /app/logs ]] || reject container
 for key in JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS SPRING_APPLICATION_JSON \
   SPRING_CONFIG_LOCATION SPRING_CONFIG_ADDITIONAL_LOCATION SPRING_CONFIG_IMPORT \
-  SPRING_CONFIG_NAME SPRING_PROFILES_INCLUDE LOGGING_CONFIG; do
+  SPRING_CONFIG_NAME SPRING_PROFILES_INCLUDE LOGGING_CONFIG \
+  SPRING_DATASOURCE_URL SPRING_DATASOURCE_HIKARI_JDBC_URL SPRING_LIQUIBASE_URL; do
   [[ -z ${!key:-} ]] || reject "$key"
 done

@@ -39,7 +39,8 @@ trap 'exit 130' INT TERM
 while IFS='=' read -r key value; do
   [[ $key =~ ^[A-Z_]+$ ]] || continue
   case $key in
-    APPLICATION_URL) value=https://ui.invalid ;;
+    JAVA_DEPLOY_MODE) value=http-demo ;;
+    APPLICATION_URL) value=http://ui.invalid:5005 ;;
     AI_PYTHON_URL) value=http://ai.invalid ;;
     DB_HOST) value=mysql ;;
     DB_NAME|DB_USER) value=fixture ;;
@@ -67,6 +68,15 @@ wait_ready() {
   python3 test-health.py
 }
 wait_ready
+# The fixture supports TLS. Check the actual demo pool, not just the JDBC URL.
+cipher_length=$(compose_ci exec -T mysql sh -ec 'MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot -N -B' <<'SQL'
+SELECT MAX(LENGTH(s.VARIABLE_VALUE))
+FROM performance_schema.threads t JOIN performance_schema.status_by_thread s USING (THREAD_ID)
+WHERE t.PROCESSLIST_USER = 'fixture' AND s.VARIABLE_NAME = 'Ssl_cipher';
+SQL
+)
+[[ $cipher_length == 0 ]]
+echo 'PASS HTTP demo JDBC sessions use non-TLS transport'
 compose_ci stop redis
 python3 test-health.py --down
 compose_ci start redis
