@@ -268,6 +268,17 @@ def probe(name, timeout):
         conn.close()
 
 
+def validate_origin(env):
+    mode = env.get("JAVA_DEPLOY_MODE", "https")
+    host = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:[.][a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*"
+    url = env.get("APPLICATION_URL", "")
+    if mode == "http-demo":
+        require(re.fullmatch(rf"http://{host}:5005", url), "invalid HTTP demo origin")
+    else:
+        match = re.fullmatch(rf"https://{host}(?::([1-9][0-9]{{0,4}}))?", url)
+        require(mode == "https" and match and int(match[1] or 443) <= 65535, "invalid HTTPS origin")
+
+
 class Docker:
     def __init__(self, cd, project=PROJECT, container=CONTAINER):
         self.cd, self.project, self.container = cd, project, container
@@ -292,6 +303,7 @@ class Docker:
         service = cfg["services"]["backend"]
         port, = service["ports"]
         env = service["environment"]
+        validate_origin(env)
         require(set(cfg["services"]) == {"backend"} and cfg["name"] == self.project
                 and service["image"] == IMAGE + "@" + version["image_digest"]
                 and service["container_name"] == self.container and service["pull_policy"] == "never"

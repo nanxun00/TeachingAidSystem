@@ -79,7 +79,7 @@ Java 与 Python 共用 hit。仅 Java SSH 公钥受专属 forced command 约束�
 | `C/consumed/<deployment_id>` | root:root | 0600 | 入口在导入 Docker 镜像前原子写入的永久消费记录；失败、回滚、恢复均不删除，重试须使用新的 deployment_id |
 | `J/data`、`J/logs` 分别绑定 `/app/data/file`、`/app/logs` | 10001:10001 | 0750 | 后续由管理员验证容器内权限；不手改 Docker 数据目录，不挂载 Python 卷 |
 
-生产应用文件 `J/java.env` 依据[变量模板](../../deploy/java-backend/java.env.example)和[入口校验](../../deploy/java-backend/check-env.sh)配置，使用 raw 单行值，禁止 shell source 或将模板空值直接上线。包括独立 MySQL、Redis、JWT 双密钥、字段加密材料、HTTPS Origin、AI 地址、日志与无效调度占位值。两组 profile 为 prod，固定 `SERVER_PORT=8080`、`SPRING_LIQUIBASE_ENABLED=false`、`SNAIL_JOB_ENABLED=false`、`DEBUG=false`、`LOGGING_FILE_PATH=/app/logs`。不得混入 CD 私钥。设置 `AI_PYTHON_URL=http://teaching-aid-python:8000`。生产 Compose 用 J 作为 --project-directory，读取 ./java.env，禁用隐式 .env，使用 `--env-file /dev/null`，不额外创建 compose.env。image.env 为 JSON，记录 Git SHA、注册表 digest、本地镜像 ID、任务号、时间和结果，禁止 source。
+生产应用文件 `J/java.env` 依据[变量模板](../../deploy/java-backend/java.env.example)和[入口校验](../../deploy/java-backend/check-env.sh)配置，使用 raw 单行值，禁止 shell source 或将模板空值直接上线。包括独立 MySQL、Redis、JWT 双密钥、字段加密材料、HTTPS Origin（[受控演示例外](#http-受控演示)）、AI 地址、日志与无效调度占位值。两组 profile 为 prod，固定 `SERVER_PORT=8080`、`SPRING_LIQUIBASE_ENABLED=false`、`SNAIL_JOB_ENABLED=false`、`DEBUG=false`、`LOGGING_FILE_PATH=/app/logs`。不得混入 CD 私钥。设置 `AI_PYTHON_URL=http://teaching-aid-python:8000`。生产 Compose 用 J 作为 --project-directory，读取 ./java.env，禁用隐式 .env，使用 `--env-file /dev/null`，不额外创建 compose.env。image.env 为 JSON，记录 Git SHA、注册表 digest、本地镜像 ID、任务号、时间和结果，禁止 source。
 
 ### 数据库准入文件
 
@@ -213,3 +213,28 @@ sudo -l -U hit
 ```
 
 复核权限及 ACL 后，按第四节逐行登记 Java 登录公钥。仅当实际路径确认是 /home/hit/.ssh/authorized_keys 且已存在时，管理员可用受信编辑器打开 `/home/hit/.ssh/authorized_keys` 追加。检查原有行未改变，验证 Java 密钥不能执行 id 或建立转发，保留管理会话直至确认其他入口可用。不得在此次初始化创建 bootstrap.sha 或 authorization.json。
+
+## HTTP 受控演示
+
+**仅限隔离网络、合成数据和测试账号。禁止真实敏感数据、公网正式用户登录。** HTTP 允许链路上的人读取或修改页面、口令和令牌。登录公钥加密无法保证页面本身可信。管理员必须先限制 5005 的监听地址与访问来源，确认公网不可达，使用独立演示主机名、数据库、Redis 和令牌密钥。Cookie 不按端口隔离。无法限制访问则保持 HTTPS 并停止演示部署。
+
+### 变更与发布顺序
+
+1. 保持部署授权关闭，确认无 pending 事务。以 #27 为起点，只需由 root 更新 `C/engine.py`（root:hit 0640，无 ACL），备份放在 C 外。与批准 SHA 的代码核对 SHA256，签名清单自动绑定新摘要。首次安装仍按上文安装同一版所有文件。保留 MySQL 8.0.46 准入、原数据库文件、SSH、sudoers、签名及状态记录。
+2. 在 `J/java.env` 中明确设置下列两行，替换成浏览器实际使用的小写 DNS 名或 IPv4 地址，禁止通配符、路径、结尾斜杠和查询串。不要改为 dev profile。Java 容器入口和 CD 都校验该组合。仅更改 URL 无法启用 HTTP。
+
+   ```dotenv
+   JAVA_DEPLOY_MODE=http-demo
+   APPLICATION_URL=http://demo.internal:5005
+   ```
+
+3. 发布前配置 Vue 的两个公开仓库变量。`VUE_RELEASE_CLIENT_ID` 对应已启用的 PC/ACCOUNT、COOKIE 客户端，`VUE_LOGIN_PUBLIC_KEY` 为匹配 Java `FIELD_ENCRYPT_PRIVATE_KEY` 的 RSA 公钥（与 `FIELD_ENCRYPT_PUBLIC_KEY` 一致，单行 SPKI DER 的 Base64）。变量由构建步骤传入 `VITE_LOGIN_PUBLIC_KEY` 并纳入镜像配置摘要。不设置时沿用旧前端公钥，不能保证匹配现场。绝不把私钥传入 Vue。更改公钥须重建 Vue 镜像。
+4. 复用项目 Nginx 原有 5005 server 及[现有路由](../../deploy/frontend/cd/gateway.locations.conf)，不要创建第二个监听或覆盖其他虚拟主机。检查 server_name 和来源限制，保留 Host（含端口）、X-Forwarded-Proto 以及浏览器 Origin，禁止伪造 Origin 或重写 Cookie。根路径到 `127.0.0.1:18002`，`/api/` 去前缀到 `127.0.0.1:18001/`。不公开 Actuator。若确需调整站点，由管理员先 `nginx -t` 再按现场方式重载。当前登录不使用 WebSocket。Java 的 `/websocket` 和 CORS、Cookie 共用 application.url 来源限制，现有网关没有 WebSocket Upgrade 路由，不应视为已支持 WebSocket 代理。
+5. 按原审批顺序核对 Java、Vue 新镜像和签名，再分别部署。切换前确认回退版本支持目标模式。旧版 Java 拒绝 HTTP 配置，不能依赖镜像回滚恢复外部 java.env。已上线 HTTPS 的站点不要直接就地降级。
+
+### 验收与退出
+
+- 从允许的客户端打开 5005，用临时账号登录。管理端调用 `/api/auth/login`，Access Token 由 Vue 按角色保存并作为 Bearer 发送。检查 `/api/auth/user/info`，点击“续期”调用 `/api/auth/refresh`，确认 Access Token 和 HttpOnly Cookie 均轮换。点击“退出”调用 `/api/auth/logout` 并确认 Cookie 到期、对应本地令牌删除。其他 Origin 的续期和退出应被拒绝。不要保存含令牌的截图或请求日志。
+- 教师和学生分别用 `/api/edu/auth/` 和 `/api/edu/student/auth/` 下的 login、refresh 和 logout。使用当前有效的 Sa-Token 手动续期，不依赖管理端 Cookie。学生在个人空间操作。过期后需重新登录。
+- 管理端演示 Cookie 为 `demo_refresh_token`，HttpOnly、SameSite=Lax、Path=/，无 Secure。默认或显式 `JAVA_DEPLOY_MODE=https` 必须配精确 HTTPS Origin，使用 `__Host-refresh_token`、Secure、HttpOnly、SameSite=Lax、Path=/。两种模式都保留来源校验。禁止通过客户端请求头切换模式。
+- 演示结束撤销测试会话、关闭 5005 的 HTTP 入口，清理测试浏览器数据。正式上线使用独立 HTTPS 站点与凭据，恢复 HTTPS 配置并重建容器，重新执行登录、续期、跨站拒绝和退出验收。

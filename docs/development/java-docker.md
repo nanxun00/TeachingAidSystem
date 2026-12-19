@@ -43,7 +43,8 @@ docker compose -f compose.local.yaml down
 |---|---|
 |DB_HOST、DB_PORT、DB_NAME、DB_USER、DB_PWD|外部 MySQL，默认端口 3306，禁止 root|
 |REDIS_HOST、REDIS_PORT、REDIS_DB、REDIS_PWD|专用 Redis，默认端口 6379|
-|APPLICATION_URL、AI_PYTHON_URL|HTTPS 前端 Origin、容器可访问的测试 AI 地址。探针不访问 AI|
+|JAVA_DEPLOY_MODE、APPLICATION_URL|默认 `https`，填写精确的 HTTPS Origin。仅[隔离演示](java-server-bootstrap.md#http-受控演示)可显式选 `http-demo` 并填写 `http://demo.internal:5005`。|
+|AI_PYTHON_URL|容器可访问的测试 AI 地址。探针不访问 AI|
 |ACCESS_TOKEN_JWT_SECRET、REFRESH_TOKEN_SECRET|各自独立的高熵密钥，至少 32 字符|
 |FIELD_ENCRYPT_PASSWORD、FIELD_ENCRYPT_PUBLIC_KEY、FIELD_ENCRYPT_PRIVATE_KEY|测试库匹配的 AES 密码和 RSA 密钥对，保持稳定|
 |SCHEDULE_PASSWORD、SCHEDULE_TOKEN|仅为占位符解析注入独立无效随机值，调度地址保留回环|

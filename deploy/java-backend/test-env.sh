@@ -22,6 +22,16 @@ export ACCESS_TOKEN_JWT_SECRET REFRESH_TOKEN_SECRET
 ACCESS_TOKEN_JWT_SECRET=$(openssl rand -hex 24)
 REFRESH_TOKEN_SECRET=$(openssl rand -hex 24)
 bash check-env.sh
+env -u JAVA_DEPLOY_MODE bash check-env.sh
+env JAVA_DEPLOY_MODE=http-demo APPLICATION_URL=http://demo.internal:5005 bash check-env.sh
+reject env -u JAVA_DEPLOY_MODE APPLICATION_URL=http://demo.internal:5005
+reject env JAVA_DEPLOY_MODE=
+reject env JAVA_DEPLOY_MODE=demo
+reject env APPLICATION_URL=https://demo.internal:65536
+for url in https://demo.internal:5005 http://demo.internal http://demo.internal:8080 \
+  http://demo.internal:5005/ http://user@demo.internal:5005 'http://*.internal:5005'; do
+  reject env JAVA_DEPLOY_MODE=http-demo APPLICATION_URL="$url"
+done
 for key in DB_PWD REDIS_PWD FIELD_ENCRYPT_PASSWORD FIELD_ENCRYPT_PUBLIC_KEY FIELD_ENCRYPT_PRIVATE_KEY \
   ACCESS_TOKEN_JWT_SECRET REFRESH_TOKEN_SECRET SPRING_PROFILES_ACTIVE APPLICATION_URL SCHEDULE_PASSWORD; do
   reject env -u "$key"

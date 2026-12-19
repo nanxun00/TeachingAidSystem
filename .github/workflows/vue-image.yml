@@ -61,6 +61,7 @@ jobs:
         id: build
         env:
           VUE_PUBLISH_REQUESTED: ${{ github.event_name == 'push' && github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main' && vars.VUE_IMAGE_PUBLISH_ENABLED == 'true' }}
+          VITE_LOGIN_PUBLIC_KEY: ${{ vars.VUE_LOGIN_PUBLIC_KEY }}
           VUE_RELEASE_CLIENT_ID: ${{ vars.VUE_RELEASE_CLIENT_ID }}
           VUE_RELEASE_API_DOC_BASE_URL: ${{ vars.VUE_RELEASE_API_DOC_BASE_URL }}
         run: bash deploy/frontend/ci/build-image.sh

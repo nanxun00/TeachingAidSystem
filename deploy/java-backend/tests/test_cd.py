@@ -1064,6 +1064,19 @@ class Package(unittest.TestCase):
 
 
 class Configuration(unittest.TestCase):
+    def test_transport_requires_explicit_demo_origin(self):
+        engine.validate_origin({"APPLICATION_URL": "https://ui.invalid"})
+        engine.validate_origin({"JAVA_DEPLOY_MODE": "https", "APPLICATION_URL": "https://ui.invalid:8443"})
+        demo = {"JAVA_DEPLOY_MODE": "http-demo", "APPLICATION_URL": "http://demo.internal:5005"}
+        engine.validate_origin(demo)
+        for mode in ("", "https", "demo"):
+            self.assertRaises(ValueError, engine.validate_origin, dict(demo, JAVA_DEPLOY_MODE=mode))
+        self.assertRaises(ValueError, engine.validate_origin, {"APPLICATION_URL": demo["APPLICATION_URL"]})
+        for origin in ("http://demo.internal:8080", "https://demo.internal:5005", "http://*:5005",
+                       "http://user@demo.internal:5005", "http://demo.internal:5005/", "http://x:5005?q"):
+            self.assertRaises(ValueError, engine.validate_origin, dict(demo, APPLICATION_URL=origin))
+        self.assertRaises(ValueError, engine.validate_origin, {"APPLICATION_URL": "https://ui.invalid:65536"})
+
     def test_migration_guards(self):
         prod = BASE.parents[1] / "java-backend/continew-server/src/main/resources/config/application-prod.yml"
         self.assertRegex(prod.read_text(), r"spring\.liquibase:\s*#[^\n]*\s+enabled: false")

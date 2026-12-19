@@ -12,6 +12,7 @@ COPY frontend/public ./public
 COPY frontend/src ./src
 
 ARG VITE_CLIENT_ID=local-container-demo
+ARG VITE_LOGIN_PUBLIC_KEY=
 ARG VITE_API_BASE_URL=
 ENV VITE_BASE=/ VITE_API_PREFIX=/api VITE_BUILD_MOCK=false VITE_OPEN_DEVTOOLS=false
 RUN test -n "$VITE_CLIENT_ID" && pnpm build
