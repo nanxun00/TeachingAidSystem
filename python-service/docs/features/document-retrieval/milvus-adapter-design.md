@@ -1,52 +1,157 @@
 # Milvus Adapter Design
 
-> 状态：Fake Client 契约通过，正式适配待联调 ｜ 更新：2026-12-13
+> 状态：真实 PyMilvus 适配器已实现；容器集成测试需额外提供 Milvus 环境
+> 更新：2026-12-19 ｜ 公共契约：未修改
 
-## 目标
+## 1. 目标
 
-Milvus 适配器实现现有 `RetrievalIndex` 边界，保持 BM25、RRF、Rerank 和 Document 激活流程不变。部署模式、版本、集合命名、分区/分片参数、资源规格和连接凭据尚未确认，因此本阶段不写入正式适配器或猜测环境值。
+Milvus 适配器负责真实向量写入、发布、查询、重建和删除；BM25、RRF、Rerank
+和 Document Chunk Set 激活流程保持不变。
 
-## 边界
+生产地址、版本、Token、数据库名、集合前缀和索引参数全部由调用方注入，
+代码不写死部署值。
 
-- Retrieval 只依赖注入的 Milvus Client，不导入 Document Repository。
-- 每个索引仍绑定 `chunkSetId`、`chunkConfigHash`、`indexVersion`、Embedding 模型版本和向量维度。
-- 文档主键使用 `chunkId`；查询过滤至少包含租户、课程和资源授权范围。
-- Embedding 在写入前由 `EmbeddingGateway` 生成；模型或维度变化必须重建，不能原地混写。
-- BM25 是否也迁移到 Milvus 全文能力属于后续对比项；当前保持独立内存 BM25 通道，避免把 RRF 与向量库操作混淆。
+## 2. 实现结构
 
-## 构建与激活
+### `PyMilvusClient`
 
-1. 通过 Document 公共 Service 读取目标 Chunk Set 快照。
-2. 在新集合版本或 staging 前缀中写入 Chunk、向量和索引描述。
-3. 校验 Chunk 数、模型版本、维度、抽样召回和过滤条件。
-4. 校验失败时删除 staging 数据并保持 Document 当前 Active Set 不变。
-5. 校验成功后调用 Document 公共 `activate_chunk_set`。
-6. 激活后的清理采用延迟删除，避免进行中的请求失去索引。
+位置：
 
-## 搜索
+`app/modules/knowledge_engine/retrieval/milvus_pymilvus.py`
 
-- Dense 通道执行向量 Top-K，返回 `ScoredChunk`，与 BM25 通道保持相同内部边界。
-- Retrieval Service 在授权过滤后执行 RRF；Milvus 分数不直接作为融合权重。
-- Rerank 是独立的后置可选阶段，不由 Milvus 集合参数隐式启用。
+职责：
 
-## Fake Client 契约
+- 使用官方 `pymilvus.MilvusClient`。
+- 创建带 `chunk_id` 主键、向量字段、资源/版本/Chunk Set metadata 和
+  `chunk_json` 的 collection。
+- 支持 collection 存在检查、upsert、flush、分页读取、统计和删除。
+- 支持 alias 查询、创建、切换和删除。
+- 支持按 `course_id` 过滤的向量搜索。
+- SDK/网络异常统一映射为 `DependencyUnavailableError`。
+- 不记录 Token、密码或完整请求正文。
 
-`MilvusIndexPublisher` 通过注入的 `MilvusClient` 固定以下行为：
+### `MilvusIndexPublisher`
 
-- `stage` 只创建 staging 集合和写入向量，不切换 alias。
-- `promote` 校验 Chunk 数、Chunk Set、模型版本、向量维度、有限数值和 Chunk ID 唯一性。
-- staging 校验失败时删除 staging，当前 alias 保持不变。
-- 如果 staging 后 alias 已被其他流程修改，拒绝 promotion。
-- `rollback` 将 alias 切回此前集合；首次发布可回退到无 alias。
-- `delete` 拒绝删除当前 alias 指向的 active 集合。
-- staging、alias 和集合名称全部由调用方传入，不写死正式部署参数。
+保留原有 staging 发布边界：
 
-契约测试见 `python-service/tests/test_retrieval_milvus_contract.py`。
+1. 在新 collection 写入向量。
+2. 校验数量、Chunk Set、模型版本、维度和 Chunk ID。
+3. 校验成功后切换 alias。
+4. 校验失败删除 staging，当前 alias 不变。
+5. 支持回滚和禁止删除当前 active collection。
 
-## 待确认
+### `MilvusVectorIndex`
 
-- Milvus 版本、部署模式和连接配置。
-- 集合/数据库命名策略、租户隔离方式和资源权限过滤字段。
-- 索引类型参数、分片/分区、一致性级别和超时。
-- staging/active 别名或元数据激活方案。
-- 大规模删除、模型切换和回滚的运维窗口。
+位置：
+
+`app/modules/knowledge_engine/retrieval/milvus_vector_index.py`
+
+实现 `RetrievalIndex`：
+
+- `build/update/rebuild/delete/validate/search`
+- 每个 Chunk Set 使用由 `collection_prefix + chunkSetId` 派生的安全 collection 名。
+- Search 只返回当前课程 Chunk，仍需经过 Retrieval Service 的资源授权过滤。
+- `chunk_json` 是索引派生数据，不是 Document 权威存储。
+
+## 3. 向量字段
+
+collection 保存：
+
+- `chunk_id`：主键
+- `vector`：稠密向量
+- `course_id`
+- `resource_id`
+- `resource_version`
+- `resource_version_type`：区分整数版本和字符串版本
+- `chunk_set_id`
+- `chunk_config_hash`
+- `embedding_model_version`
+- `chunk_json`：用于从向量命中恢复标准 A 模块 Chunk
+
+资源版本先转字符串保存，同时保存原始类型，读取时恢复 `"03"` 与 `3`
+的类型差异。
+
+## 4. 默认与配置
+
+`PyMilvusClient` 支持配置：
+
+- `uri`
+- `token`
+- `db_name`
+- `timeout`
+- `metric_type`，默认 `COSINE`
+- `index_type`，默认 `HNSW`
+- `index_params`，默认 `M=16, efConstruction=200`
+- `search_params`，默认 `ef=64`
+- `query_page_size`
+
+这些默认值只用于适配器运行；生产环境必须使用部署配置覆盖。
+
+## 5. 单元测试
+
+不需要 Milvus 服务：
+
+```powershell
+uv run --locked pytest -q `
+  tests/test_retrieval_milvus_contract.py `
+  tests/test_retrieval_milvus_pymilvus_adapter.py
+```
+
+覆盖：
+
+- `pymilvus` 真实 Schema/IndexParams 构建
+- collection 字段和 HNSW 参数
+- upsert/fetch 与版本类型恢复
+- alias 创建、切换、回滚和删除保护
+- MilvusVectorIndex build/search/validate/delete
+
+## 6. 真实容器集成测试
+
+集成测试：
+
+`tests/integration/test_retrieval_milvus.py`
+
+测试环境提供三个镜像环境变量后启动：
+
+```powershell
+$env:MILVUS_IMAGE = "<approved-milvus-image>"
+$env:MILVUS_ETCD_IMAGE = "<approved-etcd-image>"
+$env:MILVUS_MINIO_IMAGE = "<approved-minio-image>"
+docker compose -f tests/integration/compose.milvus.yaml up -d --wait
+```
+
+运行真实集成测试：
+
+```powershell
+$env:TEST_MILVUS_URI = "http://127.0.0.1:19530"
+$env:TEST_MILVUS_TOKEN = ""
+$env:TEST_MILVUS_DATABASE = ""
+uv run --locked pytest -q tests/integration/test_retrieval_milvus.py
+```
+
+停止测试容器：
+
+```powershell
+docker compose -f tests/integration/compose.milvus.yaml down -v
+```
+
+未设置 `TEST_MILVUS_URI` 时，集成测试明确跳过，不会伪装成通过。
+
+## 7. 容器测试验收内容
+
+- staging 写入过程中 alias 保持指向旧 collection。
+- promote 后 alias 切换到新 collection。
+- rollback 后 alias 恢复旧 collection。
+- staging 可单独删除，active collection 受保护。
+- `MilvusVectorIndex` 能完成 build、validate、按课程 search 和 delete。
+- 查询返回的 `DocumentChunk`、资源版本和 courseId 保持一致。
+
+## 8. 生产联调前仍需提供
+
+- 经确认的 Milvus 版本和部署模式
+- 服务 URI、Token、数据库名
+- collection 前缀
+- 索引类型及参数
+- 超时和资源规格
+
+这些值通过环境变量、部署配置或密钥管理注入，不写入公共契约或仓库。

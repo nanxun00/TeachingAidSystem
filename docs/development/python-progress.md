@@ -460,3 +460,24 @@ Document 仍未完成 PDF、进一步重复内容/页眉页脚清洗、旧格式
 - 测试：新增 `tests/test_question_ai_llm.py` 9 项、`tests/test_grading_ai_llm.py` 6 项，全部用替身，不访问网络。全量 `uv run --locked pytest -q` 为 345 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
 - 文档：`CONTRACTS.md` 新增 §10 模型接入（超时、重试、输出校验、失败处理、数据最小化、同步/异步）。
 - 负责人确认（2026-12-15）：① 正式出题失败**不回退 Mock**，有限重试后仍失败就提示教师「本次出题失败，请重试或手动出题」，不返回看着成功、实际未按本次要求生成的题；Mock 只用于测试与明确标注的演示。② 评语可回退规则模板：分数本就由评分规则算出，模型只润色评语，模型挂了分数不变。③ 评语提示词是否带作答原文仍待确认（当前不带）。
+
+## 2026-12-19 · A 模块真实 Milvus 适配
+
+分支 `feature/python-milvus-adapter`，基线 `4776d74`，公共契约未修改：
+
+- 锁定 `pymilvus==2.6.19`，版本约束 `pymilvus>=2.5,<3.0`。
+- 新增 `PyMilvusClient`：通过官方 SDK 创建 Schema/HNSW collection、
+  upsert、分页读取、统计、alias 管理和按课程过滤的向量搜索，异常映射为
+  `DependencyUnavailableError`。
+- 新增 `MilvusVectorIndex`，实现 `RetrievalIndex` 的
+  build/update/rebuild/delete/validate/search。
+- 保留 `MilvusIndexPublisher` 的 staging、校验、alias 切换、回滚和删除保护。
+- `pymilvus` 延迟导入，避免导入 Retrieval 模块时自动加载 `.env` 污染环境变量。
+- 新增真实容器集成测试和 `tests/integration/compose.milvus.yaml`；测试环境通过
+  `TEST_MILVUS_URI`、`TEST_MILVUS_TOKEN`、`TEST_MILVUS_DATABASE` 注入，
+  未配置时明确跳过。
+- 当前开发机没有 Docker/WSL，尚未执行真实 Milvus 容器集成；只完成单元测试和
+  真实 SDK 离线 Schema/IndexParams 验证。
+
+验证：Milvus 专项 `8 passed, 2 skipped`；全量 `630 passed, 10 skipped`
+（8 项 PostgreSQL 与 2 项 Milvus 环境测试未配置）。
