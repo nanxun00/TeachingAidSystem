@@ -81,7 +81,8 @@ volumes:
         values = dict(line.split("=", 1) for line in (BASE / "java.env.example").read_text().splitlines()
                       if line and not line.startswith("#"))
         values.update(DB_HOST="mysql", DB_NAME="fixture", DB_USER="fixture", REDIS_HOST="teaching-aid-redis",
-                      APPLICATION_URL="https://ui.invalid", AI_PYTHON_URL="http://teaching-aid-python:8000")
+                      JAVA_DEPLOY_MODE="http-demo", APPLICATION_URL="http://ui.invalid:5005",
+                      AI_PYTHON_URL="http://teaching-aid-python:8000")
         values = {k: v or secrets.token_hex(32) for k, v in values.items()}
         (self.base / "java.env").write_text("".join(f"{k}={v}\n" for k, v in values.items()))
         self.addCleanup(self.engine.compose, {"image_digest": "sha256:" + "0"*64}, "down", "-v")

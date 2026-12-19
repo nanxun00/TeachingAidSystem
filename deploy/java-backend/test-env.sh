@@ -42,6 +42,11 @@ reject env DEBUG=true
 reject env CONTINEW_STARTER_LOG_INCLUDES=REQUEST_BODY
 reject env DB_USER=root
 reject env DB_PORT=65536
+reject env DB_HOST='mysql/other?sslMode=DISABLED'
+reject env DB_NAME='fixture?sslMode=DISABLED'
+reject env SPRING_DATASOURCE_URL=jdbc:mysql://other/db
+reject env SPRING_DATASOURCE_HIKARI_JDBC_URL=jdbc:mysql://other/db
+reject env SPRING_LIQUIBASE_URL=jdbc:mysql://other/db
 reject env SERVER_PORT=18000
 reject env SERVER_PORT=18001
 reject env JAVA_TOOL_OPTIONS=-Xmx8g

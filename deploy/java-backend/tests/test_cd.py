@@ -1073,6 +1073,53 @@ class Package(unittest.TestCase):
         self.assertRaisesRegex(ValueError, "replayed", self.deploy)
 
 
+class DatabaseTransport(unittest.TestCase):
+    reader = "[client]\nuser=reader\npassword=fixture-only\n"
+    ca = "ssl-ca=/etc/mysql/ca.pem\n"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cd = Path(tmp.name)
+        for name in ("database.sql", "database.baseline"):
+            shutil.copy(BASE / "cd" / name, self.cd)
+        self.env = dict(DB_HOST="10.0.0.8", DB_PORT="5001", DB_NAME="fixture", DB_USER="app")
+
+    def check(self, config, mode=None, status=0):
+        (self.cd / "database.cnf").write_text(config)
+        env = dict(self.env)
+        if mode is not None:
+            env["JAVA_DEPLOY_MODE"] = mode
+        result = subprocess.CompletedProcess([], status, (self.cd / "database.baseline").read_text())
+        with patch.object(Path, "lstat", return_value=Mock(st_uid=0, st_mode=0o100600)), \
+                patch.object(subprocess, "run", return_value=result) as run:
+            engine.database.check(self.cd, env)
+            run.assert_called_once()
+            return run.call_args.args[0]
+
+    def test_only_explicit_demo_can_connect_without_ca(self):
+        for config in (self.reader, self.reader + self.ca):
+            args = self.check(config, "http-demo")
+            self.assertIn("--ssl-mode=DISABLED", args)
+            self.assertIn("--get-server-public-key", args)
+            self.assertIn("--host=10.0.0.8", args)
+            self.assertIn("--port=5001", args)
+        for mode in (None, "https"):
+            self.assertRaises(ValueError, self.check, self.reader, mode)
+            args = self.check(self.reader + self.ca, mode)
+            self.assertIn("--ssl-mode=VERIFY_IDENTITY", args)
+            self.assertNotIn("--ssl-mode=DISABLED", args)
+            self.assertRaisesRegex(ValueError, "query failed", self.check, self.reader + self.ca, mode, 1)
+        for mode in ("", "demo", "HTTP-DEMO"):
+            self.assertRaises(ValueError, self.check, self.reader + self.ca, mode)
+
+    def test_demo_still_requires_separate_reader_and_strict_options(self):
+        for config in (self.reader.replace("reader", "root"), self.reader.replace("reader", "app"),
+                       self.reader + "user=other", self.reader + "ssl-mode=DISABLED",
+                       self.reader + "ssl-ca=relative", self.reader.replace("fixture-only", "")):
+            self.assertRaises(ValueError, self.check, config, "http-demo")
+
+
 class Configuration(unittest.TestCase):
     def test_transport_requires_explicit_demo_origin(self):
         engine.validate_origin({"APPLICATION_URL": "https://ui.invalid"})
