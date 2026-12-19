@@ -65,7 +65,7 @@ sync
 
 ## 本地复验
 
-从仓库根在独立 Linux Docker 测试主机运行。需 Python 3.11+、OpenSSH、Bash、Docker Compose、支持 OCI 离线摘要的镜像存储、空闲 18001。路径单测另需 PyYAML。预备 mysql:8.4、redis:7-alpine、python:3.12-slim。SSH 测试构建阶段需 Debian 软件源，执行阶段无外部网络。
+从仓库根在独立 Linux Docker 测试主机运行。需 Python 3.11+、OpenSSH、Bash、Docker Compose、支持 OCI 离线摘要的镜像存储、空闲 18001。路径单测另需 PyYAML。预备 mysql:8.0.46、redis:7-alpine、python:3.12-slim。SSH 测试构建阶段需 Debian 软件源，执行阶段无外部网络。
 
 ```bash
 python3 -B -m unittest discover -s deploy/java-backend/tests -v

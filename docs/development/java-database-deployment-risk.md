@@ -40,8 +40,15 @@
 
 1. DBA 从待发布 Git SHA 取 `db/changelog/db.changelog-master.yaml` 和完整 SQL 目录。以实际生产库的脱敏副本验证备份恢复和旧版读写，核对历史校验和及待执行 SQL。Liquibase 使用与应用依赖相同的版本。按 `validate`、`status --verbose`、`update-sql`、DBA 复核、`update` 的顺序执行。通过受控配置提供 JDBC URL 和迁移账号。使用默认上下文。禁止执行 `legacy-cleanup`，除非另行评审其影响并获专项批准。
 2. `legacy-cleanup` 保留历史 ID、作者、路径和 SQL 正文。它隔离旧菜单及角色清理、访客删除、公告清空、演示媒体覆盖、生产清理和删表。原混合迁移中的性别列改由独立、带列存在前置条件的 changeset 补齐。兼容已迁移旧库的字段检查由准入基线补上。系统初始 seed 仍包含示例数据、默认账号和存储配置，需在交付前审核。直接导入未知存量表结构可能发生冲突。
-3. 部署主机安装 MySQL 8.4 客户端，用 root 拥有的 0600 文件 `cd/database.cnf` 保存三项配置。四行依次为 `[client]`、`user=<独立账号>`、`password=<密码>` 和 `ssl-ca=<受信CA文件绝对路径>`。只授权查询本 schema 的元数据与迁移记录，按需对准入基线中的对象授权读取。禁用 DDL、DML 和授权能力。限制 TCP 来源。域名和端口取生产 Compose 实际解析的 DB_HOST、DB_PORT、DB_NAME，必须与应用连接到同一个 MySQL 实例。连接用 TLS 主机身份校验。生产证书、DNS 和最小权限实际授权需在服务器验收时核对。
+3. 部署主机使用 Oracle MySQL 8.0.46 或原有 8.4 客户端，用 root 拥有的 0600 文件 `cd/database.cnf` 保存三项配置。四行依次为 `[client]`、`user=<独立账号>`、`password=<密码>` 和 `ssl-ca=<受信CA文件绝对路径>`。隔离测试授予目标 schema 的 REFERENCES 以读取元数据，仅对 DATABASECHANGELOG 和 DATABASECHANGELOGLOCK 授予 SELECT，禁止读取业务表数据。禁用 DDL、DML 和授权能力。限制 TCP 来源。域名和端口取生产 Compose 实际解析的 DB_HOST、DB_PORT、DB_NAME，必须与应用连接到同一个 MySQL 实例。连接用 TLS 主机身份校验。生产证书、DNS 和最小权限实际授权需在服务器验收时核对。
 4. CD 验签后，用该账号执行签名绑定的 `database.sql`。SQL 在只读事务中收集 MySQL 版本、锁、变更历史、表和视图类型、字段类型及可空性、索引和约束。与从 MySQL 8.4 真实迁移导出的 `database.baseline` 比较，允许向后兼容的额外对象。要求每项必需 changeset 存在且 checksum 精确匹配。错误、缺少可信文件、未准备数据库或锁占用会停止候选镜像导入和容器切换。CI 对空库快照做精确比对，新增默认 changeset 时必须审查并更新基线。
 5. 迁移期间暂停生产部署，避免准入查询之后仍有并发变更。管理员审核兼容性后再放行部署。准入规则检查已声明结构和迁移元数据，不能验证真实业务数据是否正确或记录曾否被手工伪造。保持应用自动迁移关闭。应用回滚只恢复镜像。破坏性或新旧版本不兼容的数据库变更须另行制定恢复窗口和经过演练的恢复方案。
 
 隔离验收使用 `5ff3dab` 的原始资源构造历史库。真实生产可能有不同的路径、校验和、字符集或不完整的 DDL。发现差异时保留原记录和备份，禁止通配 checksum、自动清锁或通过标记已运行来覆盖问题。
+
+## MySQL 8.0.46 首次接入
+
+- 支持 MySQL 8.0.46 和原有 8.4.x，拒绝其他 8.0 补丁版本及 MariaDB。CI 使用独立 mysql:8.0.46 临时库，执行空库、重复、历史升级与拒绝用例。保留原有 791 行结构与校验和基线。历史文档中的 8.4 测试结果仍指原测试环境。
+- 8.0.46 客户端不识别 `--no-login-paths`。固定 `--defaults-file` 并在受控环境中将 [MYSQL_TEST_LOGIN_FILE](https://dev.mysql.com/doc/refman/8.0/en/environment-variables.html) 指向不可创建的路径，避免加载个人登录配置。保留 TCP 和 VERIFY_IDENTITY。
+- 现场共享实例为容器 `mysql`，宿主机映射端口 5001。若走宿主机映射，在 Java 的 java.env 配置 `DB_PORT=5001`。DB_HOST 必须同时可由宿主机和 Java 容器访问并匹配服务端证书，不能直接套用回环地址或 CI 服务名。先核实绑定地址、路由、CA 和证书名称。任一不满足则暂停，禁止关闭 TLS 校验或改变共享实例。CI 内部直连 3306，不发布数据库端口。
+- 仅使用管理员已批准的独立业务库和独立账号，按上文流程在隔离副本验证。共享实例未经授权不得建库、改权限、执行迁移或更换证书。若没有已就绪的库和授权，保持部署关闭。

@@ -42,11 +42,15 @@ def check(cd, env):
             and re.fullmatch(r"[a-zA-Z0-9_]+", env["DB_NAME"])
             and re.fullmatch(r"[0-9]{1,5}", env["DB_PORT"])
             and 0 < int(env["DB_PORT"]) <= 65535, "database admission target is invalid")
+    # 8.0 lacks --no-login-paths. Direct the implicit login file to a
+    # non-existent child of a device, independent of root's home directory.
     result = subprocess.run(
-        ["/usr/bin/mysql", f"--defaults-file={path}", "--no-login-paths", "--protocol=TCP",
+        ["/usr/bin/mysql", f"--defaults-file={path}", "--protocol=TCP",
          "--ssl-mode=VERIFY_IDENTITY", "--connect-timeout=8", "--batch", "--skip-column-names",
          "--host=" + env["DB_HOST"], "--port=" + env["DB_PORT"], "--database=" + env["DB_NAME"]],
-        env={"PATH": "/usr/bin:/bin", "HOME": "/root"}, input=(cd / "database.sql").read_text(),
+        env={"PATH": "/usr/bin:/bin", "HOME": "/dev/null",
+             "MYSQL_TEST_LOGIN_FILE": "/dev/null/.mylogin.cnf"},
+        input=(cd / "database.sql").read_text(),
         timeout=30, capture_output=True, text=True, check=False)
     require(result.returncode == 0, "database admission query failed (connection, TLS, objects or permissions)")
     compare((cd / "database.baseline").read_text(), result.stdout)

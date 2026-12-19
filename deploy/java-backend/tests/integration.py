@@ -86,7 +86,7 @@ volumes:
             docker("run", "--pull=never", "-d", "--name", self.name + "-" + alias,
                    "--label", "jcd-test=" + self.name, "--network", self.name, "--network-alias", alias,
                    *(v for key in env for v in ("-e", key)), *args, env={**os.environ, **env})
-        service("mysql", "--tmpfs", "/var/lib/mysql", "mysql:8.4", MYSQL_DATABASE="fixture",
+        service("mysql", "--tmpfs", "/var/lib/mysql", "mysql:8.0.46", MYSQL_DATABASE="fixture",
                 MYSQL_USER="fixture", MYSQL_PASSWORD=values["DB_PWD"], MYSQL_ROOT_PASSWORD=secrets.token_hex(32))
         service("redis", "redis:7-alpine", "sh", "-ec", 'exec redis-server --requirepass "$PASS" --save ""',
                 PASS=values["REDIS_PWD"])

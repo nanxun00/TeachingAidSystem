@@ -1,6 +1,6 @@
 -- Read-only admission contract for the selected database.
 START TRANSACTION READ ONLY;
-SELECT 'mysql-supported' WHERE VERSION() REGEXP '^8[.]4[.][0-9]+(-[^ ]+)?$' AND VERSION() NOT LIKE '%MariaDB%';
+SELECT 'mysql-supported' WHERE VERSION() REGEXP '^8[.](0[.]46|4[.][0-9]+)(-[^ ]+)?$' AND VERSION() NOT LIKE '%MariaDB%';
 SELECT 'migration-unlocked' FROM DATABASECHANGELOGLOCK
  WHERE ID = 1 AND LOCKED = 0 AND (SELECT COUNT(*) FROM DATABASECHANGELOGLOCK) = 1;
 SELECT 'migration-history-valid' WHERE NOT EXISTS (
