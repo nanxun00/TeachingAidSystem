@@ -210,6 +210,16 @@ class Package(unittest.TestCase):
             self.assertRaises(ValueError, self.verify)
             file.write_bytes(saved)
 
+    def test_redis_network_must_match_signed_template(self):
+        for name in ("compose.yaml", "release-compose.yaml"):
+            path = self.cd / name
+            original = path.read_bytes()
+            changed = original.replace(b"teaching-aid-java-redis", b"wrong-redis-network")
+            self.assertNotEqual(original, changed)
+            path.write_bytes(changed)
+            self.assertRaises(ValueError, self.verify)
+            path.write_bytes(original)
+
     def test_reject_other_ssh_users_before_key_access(self):
         for user in ("java-cd", "root"):
             self.assertRaisesRegex(ValueError, "invalid SSH endpoint", runner.deliver, self.folder,
@@ -1089,7 +1099,10 @@ class Configuration(unittest.TestCase):
         text = (BASE / "compose.yaml").read_text()
         self.assertIn('ports: ["127.0.0.1:18001:8080"]', text)
         self.assertEqual(text.count("ports:"), 1)
-        self.assertIn("name: teaching-aid-ai", text)
+        self.assertIn("networks: [default, ai, redis]", text)
+        for key, name in (("ai", "teaching-aid-ai"), ("redis", "teaching-aid-java-redis")):
+            self.assertIn(f"  {key}:\n    external: true\n    name: {name}\n", text)
+        self.assertNotIn("6379:", text)
         self.assertNotIn("127.0.0.1:18000", text)
 
 

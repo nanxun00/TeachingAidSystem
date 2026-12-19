@@ -81,7 +81,7 @@ python3 -B deploy/java-backend/tests/integration.py "$image" -v
 docker image rm "$image"
 ```
 
-[离线测试](../../deploy/java-backend/tests/test_cd.py)使用临时签名和模拟 Docker 故障。[SSH 测试](../../deploy/java-backend/tests/ssh.sh)只在断网容器内运行 sshd、sudo 与真实入口，期望在缺少 Docker 时安全失败。[Compose 集成](../../deploy/java-backend/tests/integration.py)直接衔接接收器与部署事务，替换 sudo 调用，使用随机项目、网络、容器、命名卷和本地合成版本。保留真实导入、端口、健康检查和镜像切换逻辑。没有将宿主 Docker socket 交给 SSH 测试容器。
+[离线测试](../../deploy/java-backend/tests/test_cd.py)使用临时签名和模拟 Docker 故障。[SSH 测试](../../deploy/java-backend/tests/ssh.sh)只在断网容器内运行 sshd、sudo 与真实入口，期望在缺少 Docker 时安全失败。[Compose 集成](../../deploy/java-backend/tests/integration.py)直接衔接接收器与部署事务，替换 sudo 调用，使用随机项目、网络、容器、命名卷和本地合成版本。保留真实导入、端口、健康检查和镜像切换逻辑。没有将宿主 Docker socket 交给 SSH 测试容器。集成测试用随机命名的两张独立外部网络模拟 AI 和 Redis，验证 Redis 无宿主端口、未认证 PING 被拒绝、认证 PING 成功。首次部署和回滚后均检查 Java 的三个网络及 Redis DNS，并核实 Redis 和 Python 测试容器没有重启。
 
 ## 第二阶段本地验收记录
 
