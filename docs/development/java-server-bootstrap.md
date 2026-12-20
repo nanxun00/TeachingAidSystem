@@ -39,7 +39,7 @@ Java 与 Python 共用 hit。仅 Java SSH 公钥受专属 forced command 约束�
 
 ### GitHub 管理员待办
 
-在仓库 Settings → Environments 规划 **java-production**，仅允许 Branch `main`，不添加同名 Tag 规则。必须设置独立审批人并禁用自审，核实实际可用的保护规则。仅在该环境配置下表六项，不复用 Python Secret，不向仓库级和组织级复制同名值。部署前的无环境作业应仅检查同名项是否意外可见并在发现时阻断。必须设置自定义分支策略且只有 main，关闭管理员绕过。仓库变量 JAVA_CD_ENABLED 保持未设置或 false，全部签核后才可设 true。当前阶段不创建环境、不写入任何值。[GitHub 环境保护说明](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+在仓库 Settings → Environments 规划 **java-production**，仅允许 Branch `main`，不添加同名 Tag 规则。选择 Selected branches and tags，仅添加 Branch main。自动部署不设置 Required reviewers、等待计时器或其他需人工放行的规则。仅在该环境配置下表六项，不复用 Python Secret，不向仓库级和组织级复制同名值。部署前的无环境作业应仅检查同名项是否意外可见并在发现时阻断。关闭管理员绕过。首装合并前先将仓库变量 JAVA_CD_ENABLED 设为 false，按[首装顺序](java-cd-operations.md#首次部署)准备授权后再开启。[GitHub 环境保护说明](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
 | Environment Secret | 预期内容 |
 | --- | --- |
@@ -71,7 +71,7 @@ Java 与 Python 共用 hit。仅 Java SSH 公钥受专属 forced command 约束�
 | `C/incoming/gha-<run_id>-<attempt>` 及上传文件 | hit:hit | 目录 0700，文件 0600 | 接收器独占创建，限额、限时、拒绝重名并清理 |
 | `C/.deploy.<随机值>` 及工作副本 | root:root | 目录 0700，文件 0600 | 受控入口创建，在同一文件系统内验签、校验和清理 |
 | `C/deploy.lock`、`C/image.env`、`C/backups/image.env`、`C/database.cnf` | root:root | 0600 | 受控入口或管理员创建；存在时入口校验 root 属主、常规文件、硬链接 1、无扩展 ACL、无组/其他权限。不得预填假状态；`database.cnf` 见数据库准入 |
-| `C/authorization.json` | root:root | 0600 | 管理员在审批放行后按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)原子创建/撤销的服务器端独立部署授权，内容固定为单行 canonical `{"enabled":true}`。默认不存在即关闭；缺失、关闭、非法内容或权限异常均拒绝新部署；不得预建为开启 |
+| `C/authorization.json` | root:root | 0600 | 管理员在首装版本核准后按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)原子创建/撤销的服务器端独立部署授权，内容固定为单行 canonical `{"enabled":true}`。默认不存在即关闭；缺失、关闭、非法内容或权限异常均拒绝新部署；不得预建为开启 |
 | `/etc/sudoers.d` | root:root | 0750 或系统安全默认值 | root 核实 include 及父目录，不更改系统默认权限 |
 | `/etc/sudoers.d/teaching-aid-java-cd` | root:root | 0440 | 最终审查通过后仅由 root 安装 |
 | `C/releases`、`C/backups`、`C/logs`、`C/consumed` | root:root | 0700 | root 建立。任务子目录 0700，包、版本备份、消费记录与任务结果 0600，由入口写入。`consumed/` 是防重放消费记录目录，缺少、非目录、符号链接或非 0700 时入口拒绝部署 |
@@ -124,8 +124,8 @@ hit ALL=(root) NOPASSWD: NOSETENV: /opt/teaching-aid/java-backend/cd/deploy.sh ^
 - root 核对 sshd 有效配置、shell 启动文件、AcceptEnv、PermitUserEnvironment 和其他公钥来源。若 Java 密钥可绕过固定入口、存在未受信启动脚本或环境注入，停止验收。仅在 Java 公钥行使用 restrict 和 command，保留 Python 与管理入口。
 - 按[协议](java-cd-protocol.md)限制单次请求。sudoers 仅采用[同版文件](../../deploy/java-backend/cd/java.sudoers)，先 visudo -cf 校验候选，再核对全局策略和 sudo -l -U hit。部署入口不读取用户指定的路径。root 加载项目代码前，`deploy.sh` 与 `engine.py` 会先后以纯标准库检查安装链、受信代码/配置、可选状态文件、`consumed/`、`incoming`（属主必须为 `hit`、精确 0700、无扩展 ACL）与业务 `data`/`logs` 边界；`C` 下不得存在 `__pycache__`、`.pyc`、额外 `.py` 或未知顶层条目，受信文件不得有组/其他写、硬链接或扩展 ACL。按表预建 root:root 0700 的 C/consumed；不要预先创建空 image.env、pending.json、消费记录或 `authorization.json`（默认关闭）。
 - 核实外部网络 teaching-aid-ai 和[独立 Redis 网络](#独立-redis-网络)均已就绪。Python 加网需另行评审，禁止顺带执行。核对 127.0.0.1:18001 未占用、现有数据库地址和 Redis 隔离。完成[数据库签核](java-database-deployment-risk.md)后才可批准首装。
-- 首次发布须确认无同名容器、无现有版本、无未决事务。root 在审批放行前将从可信 publish 记录核验的单行 `<40位SHA> sha256:<64位摘要>` 写入 C/bootstrap.sha，仅对此组合生效。首装事务先持久化 `pending.json` 再删除 `bootstrap.sha`；进入切换前消耗授权，失败或恢复后不得自动重用，须重新检查现场并另行审批，禁止自动接管现有实例或伪造健康基线。
-- 服务器端授权与 GitHub `JAVA_CD_ENABLED` 必须同时为真才允许新部署。批准放行后由 root 按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)启用 `C/authorization.json`，并确认仓库变量与审批策略生效；紧急停止时先关闭服务器授权再关闭仓库变量。撤销只在下个服务器检查点生效，不终止已执行中的 Docker 命令，也不阻止已开始事务的恢复/回滚。
+- 首次发布须确认无同名容器、无现有版本、无未决事务。root 在开启 JAVA_CD_ENABLED 前将从可信 publish 记录核验的单行 `<40位SHA> sha256:<64位摘要>` 写入 C/bootstrap.sha，仅对此组合生效。首装事务先持久化 `pending.json` 再删除 `bootstrap.sha`；进入切换前消耗授权，失败或恢复后不得自动重用，须重新检查现场并另行审批，禁止自动接管现有实例或伪造健康基线。
+- 服务器端授权与 GitHub `JAVA_CD_ENABLED` 必须同时为真才允许新部署。批准放行后由 root 按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)启用 `C/authorization.json`，并确认仓库变量与分支策略生效；紧急停止时先关闭服务器授权再关闭仓库变量。撤销只在下个服务器检查点生效，不终止已执行中的 Docker 命令，也不阻止已开始事务的恢复/回滚。
 
 ### 独立 Redis 网络
 
@@ -160,8 +160,8 @@ curl -fsS --max-time 10 http://127.0.0.1:18001/actuator/health/readiness
 | 3 | root | 核实 hit 的 UID、家目录与 Shell、专用组、sshd 有效配置、ACL、sudo 实现和现有授权。确认非提权 hit 及其他用户无法替换 Java 路径。若共用主机且其他账号拥有 Docker 或 root 能力，需接受该主机级信任边界或另选主机。 |
 | 4 | root，脚本审核通过后 | 按表逐级建立缺失的 Java 专属目录，已有目录先比对。安装受控脚本、模板、环境文件和验签公钥。核实固定路径和权限后再登记受限登录公钥。不得覆盖既有文件或改变共享父目录。 |
 | 5 | root，授权批准后 | 用 visudo 校验候选及完整配置。核对 Java 新增免密规则只匹配合法双参数，不授权 Python 入口、额外参数或任意 Docker。单独审查既有 Python 规则及 sudo 组权限。不得通过真实部署验证权限。 |
-| 6 | GitHub 管理员与 Java 维护者 | 双人复核六项名称、环境隔离、审批、轮换和撤销流程。先在隔离环境测试错误签名、错误主体或 namespace、Python 签名、调包、重放、并发与回退。通过前不启用生产 CD。 |
-| 7 | 管理员与 GitHub 管理员 | 审批放行后按运行手册原子启用 `C/authorization.json` 并确认 `JAVA_CD_ENABLED=true`；紧急停止先撤销服务器授权再关闭仓库变量。确认可信加载检查（属主/权限/符号链接/硬链接/ACL/字节码缓存/未知条目）通过；不得删除 `pending.json` 或 `consumed/` 解锁。 |
+| 6 | GitHub 管理员与 Java 维护者 | 双人复核六项名称、环境隔离、分支限制、轮换和撤销流程。先在隔离环境测试错误签名、错误主体或 namespace、Python 签名、调包、重放、并发与回退。通过前不启用生产 CD。 |
+| 7 | 管理员与 GitHub 管理员 | 首装版本核准后按运行手册原子启用 `C/authorization.json` 并确认 `JAVA_CD_ENABLED=true`；紧急停止先撤销服务器授权再关闭仓库变量。确认可信加载检查（属主/权限/符号链接/硬链接/ACL/字节码缓存/未知条目）通过；不得删除 `pending.json` 或 `consumed/` 解锁。 |
 
 hit 后续可用的只读检查示例，不列出密钥或环境文件内容。
 
@@ -179,7 +179,7 @@ ss -ltn 'sport = :18001'
 ## 六、管理员签核前的未决事项
 
 - [ ] 确认共享 hit 账号、同名私有组、主机隔离、SSH 地址端口、主机指纹、强制命令可行性及目标机 OpenSSH、sudo、Docker Compose 版本。
-- [ ] 确认两份 Java 公钥指纹、密钥托管和轮换责任人，核对 java-production 的分支与审批策略、Secrets 作用域、GHCR 读取权限和 Runner 到服务器的网络路径。
+- [ ] 确认两份 Java 公钥指纹、密钥托管和轮换责任人，核对 java-production 的分支与代码审核策略、Secrets 作用域、GHCR 读取权限和 Runner 到服务器的网络路径。
 - [ ] 按最终提交逐项核对文件流、参数、锁、路径、权限和 sudoers。确认现有服务、卷、备份、首装、回退和故障演练计划。
 - [ ] 另行审核[迁移风险](java-migration-audit.md)、[本地定时任务副作用与存储路径](java-docker.md)。禁用 Liquibase 和 SnailJob 仍无法阻止应用内日志清理及公告任务。未经批准不连接生产库、不启动生产容器。
 
@@ -252,7 +252,7 @@ sudo -l -U hit
 
 3. 发布前配置 Vue 的两个公开仓库变量。`VUE_RELEASE_CLIENT_ID` 对应已启用的 PC/ACCOUNT、COOKIE 客户端，`VUE_LOGIN_PUBLIC_KEY` 为匹配 Java `FIELD_ENCRYPT_PRIVATE_KEY` 的 RSA 公钥（与 `FIELD_ENCRYPT_PUBLIC_KEY` 一致，单行 SPKI DER 的 Base64）。变量由构建步骤传入 `VITE_LOGIN_PUBLIC_KEY` 并纳入镜像配置摘要。不设置时沿用旧前端公钥，不能保证匹配现场。绝不把私钥传入 Vue。更改公钥须重建 Vue 镜像。
 4. 复用项目 Nginx 原有 5005 server 及[现有路由](../../deploy/frontend/cd/gateway.locations.conf)，不要创建第二个监听或覆盖其他虚拟主机。检查 server_name 和来源限制，保留 Host（含端口）、X-Forwarded-Proto 以及浏览器 Origin，禁止伪造 Origin 或重写 Cookie。根路径到 `127.0.0.1:18002`，`/api/` 去前缀到 `127.0.0.1:18001/`。不公开 Actuator。若确需调整站点，由管理员先 `nginx -t` 再按现场方式重载。当前登录不使用 WebSocket。Java 的 `/websocket` 和 CORS、Cookie 共用 application.url 来源限制，现有网关没有 WebSocket Upgrade 路由，不应视为已支持 WebSocket 代理。
-5. 按原审批顺序核对 Java、Vue 新镜像和签名，再分别部署。切换前确认回退版本支持目标模式。旧版 Java 拒绝 HTTP 配置，不能依赖镜像回滚恢复外部 java.env。已上线 HTTPS 的站点不要直接就地降级。
+5. 分别核对 Java 自动部署和 Vue 审批部署的镜像与签名。切换前确认回退版本支持目标模式。旧版 Java 拒绝 HTTP 配置，不能依赖镜像回滚恢复外部 java.env。已上线 HTTPS 的站点不要直接就地降级。
 
 ### 验收与退出
 

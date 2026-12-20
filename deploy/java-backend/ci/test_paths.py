@@ -91,10 +91,14 @@ class TriggerTests(unittest.TestCase):
                          '"$GITHUB_REF" == refs/heads/main',
                          '"$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/java-image.yml@refs/heads/main"',
                          '"$ENABLED" == true',
-                         'required_reviewers',
-                         'prevent_self_review == true',
-                         'branch_policies[0].name == "main"'):
+                         '.name == "java-production"',
+                         '.deployment_branch_policy.custom_branch_policies == true',
+                         '.total_count == 1',
+                         '.branch_policies[0].name == "main"',
+                         '.branch_policies[0].type == "branch"'):
             self.assertIn(required, authorize)
+        self.assertNotIn("required_reviewers", authorize)
+        self.assertNotIn("prevent_self_review", authorize)
         release = cd["jobs"]["release"]
         self.assertEqual(release["env"]["JAVA_CD_ENABLED"], "${{ vars.JAVA_CD_ENABLED }}")
         steps = {step.get("name"): step for step in release["steps"]}
