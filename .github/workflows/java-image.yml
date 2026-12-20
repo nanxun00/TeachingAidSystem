@@ -158,6 +158,13 @@ jobs:
       contents: read
       packages: read
     uses: ./.github/workflows/deploy-java.yml
+    secrets:
+      JAVA_DEPLOY_HOST: ${{ secrets.JAVA_DEPLOY_HOST }}
+      JAVA_DEPLOY_PORT: ${{ secrets.JAVA_DEPLOY_PORT }}
+      JAVA_DEPLOY_USER: ${{ secrets.JAVA_DEPLOY_USER }}
+      JAVA_DEPLOY_KNOWN_HOSTS: ${{ secrets.JAVA_DEPLOY_KNOWN_HOSTS }}
+      JAVA_DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.JAVA_DEPLOY_SSH_PRIVATE_KEY }}
+      JAVA_DEPLOY_SIGNING_PRIVATE_KEY: ${{ secrets.JAVA_DEPLOY_SIGNING_PRIVATE_KEY }}
     with:
       sha: ${{ needs.publish.outputs.sha }}
       digest: ${{ needs.publish.outputs.digest }}
