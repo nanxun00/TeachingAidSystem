@@ -1,0 +1,373 @@
+/* ==========================================================================
+   教学辅助系统 · 基础设计变量与组件样式
+   --------------------------------------------------------------------------
+   用途：前台（学生/教师）与后台（管理员）共用同一套视觉语言。
+   用法：
+     1. 在页面 <head> 引入本文件；
+     2. 需要换主色时，只改下面「品牌色」5 个变量，全站按钮/链接/选中态自动跟随；
+     3. 组件类名统一以 ds- 开头，避免与业务样式冲突。
+   约定：
+     · 间距一律 4 的倍数（--sp-*）；
+     · 圆角三档：4 / 6 / 8，卡片用 8，控件用 6；
+     · 阴影只用 4 档，不用毛玻璃、不用彩色阴影；
+     · 颜色只用语义色，不直接写十六进制。
+   ========================================================================== */
+
+:root{
+  /* ---------- 品牌色（换主题只改这 5 个） ---------- */
+  /* 紫色主题（对齐墨刀 K098/K128 样本，与小程序统一） */
+  --brand-700:#6d28d9;
+  --brand-600:#7c3aed;
+  --brand-500:#8b5cf6;
+  --brand-100:#ede9fe;
+  --brand-50:#f5f3ff;
+
+  /* ---------- 语义色 ---------- */
+  --success-600:#067647; --success-200:#abefc6; --success-50:#ecfdf3;
+  --warning-600:#b54708; --warning-200:#fedf89; --warning-50:#fffaeb;
+  --danger-600:#b42318;  --danger-200:#fecdca;  --danger-50:#fef3f2;
+
+  /* ---------- 中性色 ---------- */
+  --gray-900:#101828; --gray-700:#344054; --gray-600:#475467; --gray-500:#667085;
+  --gray-400:#98a2b3; --gray-300:#d0d5dd; --gray-200:#e4e7ec; --gray-100:#f2f4f7;
+  --gray-50:#f9fafb;  --white:#fff;
+
+  /* ---------- 语义映射（组件只用这一层） ---------- */
+  --text-1:var(--gray-900);
+  --text-2:var(--gray-500);
+  --text-3:var(--gray-400);
+  --text-invert:#fff;
+  --border:var(--gray-200);
+  --border-strong:var(--gray-300);
+  --bg-page:var(--gray-100);
+  --bg-card:var(--white);
+  --bg-muted:var(--gray-50);
+  --bg-hover:var(--gray-50);
+
+  /* ---------- 侧栏（深色，后台专用） ---------- */
+  --nav-bg:#1b2433;
+  --nav-text:#b6c2d4;
+  --nav-text-active:#fff;
+  --nav-hover-bg:#243044;
+  --nav-active-bg:#2a3a52;
+  --nav-line:rgba(255,255,255,.08);
+
+  /* ---------- 字号与行高 ---------- */
+  --font-xs:12px; --font-sm:13px; --font-md:14px;
+  --font-lg:16px; --font-xl:18px; --font-2xl:20px; --font-3xl:24px;
+  --lh-tight:1.35; --lh-normal:1.55;
+
+  /* ---------- 间距（4 基数） ---------- */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px;
+  --sp-5:20px; --sp-6:24px; --sp-8:32px; --sp-10:40px;
+
+  /* ---------- 圆角 ---------- */
+  --r-sm:4px; --r-md:6px; --r-lg:8px; --r-full:999px;
+
+  /* ---------- 阴影 ---------- */
+  --shadow-xs:0 1px 2px rgba(16,24,40,.05);
+  --shadow-sm:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.10);
+  --shadow-md:0 4px 8px -2px rgba(16,24,40,.10),0 2px 4px -2px rgba(16,24,40,.06);
+  --shadow-lg:0 12px 16px -4px rgba(16,24,40,.08),0 4px 6px -2px rgba(16,24,40,.03);
+
+  /* ---------- 控件尺寸 ---------- */
+  --control-h:38px;
+  --control-h-sm:32px;
+
+  --font-family:"Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif;
+}
+
+/* 主题预设：需要紫色系时给 <body> 加 class="theme-purple" */
+.theme-purple{
+  --brand-700:#6d28d9;
+  --brand-600:#7c3aed;
+  --brand-500:#8b5cf6;
+  --brand-100:#ede9fe;
+  --brand-50:#f5f3ff;
+}
+
+/* ==========================================================================
+   基础重置
+   ========================================================================== */
+.ds-scope *,.ds-scope *::before,.ds-scope *::after{box-sizing:border-box}
+.ds-scope{
+  margin:0; color:var(--text-1); font-family:var(--font-family);
+  font-size:var(--font-md); line-height:var(--lh-normal);
+  background:var(--bg-page); -webkit-font-smoothing:antialiased;
+}
+
+/* ==========================================================================
+   1. 按钮
+   ========================================================================== */
+.ds-btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  height:var(--control-h); padding:0 18px; border-radius:var(--r-md);
+  border:1px solid var(--border-strong); background:var(--white);
+  color:var(--text-1); font-size:var(--font-md); font-family:inherit;
+  cursor:pointer; white-space:nowrap; transition:background .12s ease,border-color .12s ease;
+}
+.ds-btn:hover{background:var(--gray-50)}
+.ds-btn:active{background:var(--gray-100)}
+.ds-btn:focus-visible{outline:2px solid var(--brand-500); outline-offset:2px}
+
+.ds-btn--primary{background:var(--brand-600); border-color:var(--brand-600); color:var(--text-invert)}
+.ds-btn--primary:hover{background:var(--brand-700); border-color:var(--brand-700)}
+.ds-btn--primary:active{background:var(--brand-700)}
+
+.ds-btn--danger{color:var(--danger-600); border-color:var(--danger-200)}
+.ds-btn--danger:hover{background:var(--danger-50)}
+
+.ds-btn--text{border-color:transparent; background:transparent; color:var(--brand-600); padding:0 8px}
+.ds-btn--text:hover{background:var(--brand-50)}
+
+.ds-btn--sm{height:var(--control-h-sm); padding:0 14px; font-size:var(--font-sm)}
+.ds-btn--block{width:100%}
+
+.ds-btn[disabled],.ds-btn:disabled{
+  background:var(--gray-100); border-color:var(--border); color:var(--text-3); cursor:not-allowed;
+}
+.ds-btn--loading{position:relative; color:transparent !important}
+.ds-btn--loading::after{
+  content:""; position:absolute; width:14px; height:14px; border-radius:50%;
+  border:2px solid rgba(255,255,255,.45); border-top-color:#fff; animation:ds-spin .7s linear infinite;
+}
+@keyframes ds-spin{to{transform:rotate(360deg)}}
+
+/* ==========================================================================
+   2. 输入框 / 选择器 / 文本域
+   ========================================================================== */
+.ds-input,.ds-select,.ds-textarea{
+  width:100%; height:var(--control-h); padding:0 12px;
+  border:1px solid var(--border-strong); border-radius:var(--r-md);
+  background:var(--white); color:var(--text-1); font-size:var(--font-md); font-family:inherit;
+  transition:border-color .12s ease,box-shadow .12s ease;
+}
+.ds-textarea{height:auto; min-height:88px; padding:10px 12px; resize:vertical; line-height:var(--lh-normal)}
+.ds-input::placeholder,.ds-textarea::placeholder{color:var(--text-3)}
+.ds-input:focus,.ds-select:focus,.ds-textarea:focus{
+  outline:none; border-color:var(--brand-600); box-shadow:0 0 0 3px var(--brand-50);
+}
+.ds-input--error,.ds-input--error:focus{
+  border-color:var(--danger-600); box-shadow:0 0 0 3px var(--danger-50);
+}
+.ds-input:disabled,.ds-select:disabled{
+  background:var(--gray-100); color:var(--text-3); cursor:not-allowed;
+}
+.ds-input--sm{height:var(--control-h-sm); font-size:var(--font-sm)}
+
+/* ==========================================================================
+   3. 表单项
+   ========================================================================== */
+.ds-field{margin-bottom:var(--sp-4)}
+.ds-field__label{
+  display:block; margin-bottom:6px; font-size:var(--font-sm);
+  color:var(--text-1); font-weight:500;
+}
+.ds-field__label em{color:var(--danger-600); font-style:normal; margin-left:2px}
+.ds-field__help{margin-top:4px; font-size:var(--font-xs); color:var(--text-2)}
+.ds-field__error{margin-top:4px; font-size:var(--font-xs); color:var(--danger-600)}
+.ds-field--inline{display:flex; align-items:center; gap:var(--sp-3)}
+.ds-field--inline .ds-field__label{margin:0; flex:none; width:88px}
+
+/* ==========================================================================
+   4. 卡片
+   ========================================================================== */
+.ds-card{
+  background:var(--bg-card); border:1px solid var(--border);
+  border-radius:var(--r-lg); box-shadow:var(--shadow-xs);
+}
+.ds-card__head{
+  display:flex; align-items:center; justify-content:space-between;
+  height:46px; padding:0 var(--sp-4); border-bottom:1px solid var(--border);
+  font-size:var(--font-md); font-weight:600;
+}
+.ds-card__title{display:flex; align-items:center; gap:var(--sp-2)}
+.ds-card__body{padding:var(--sp-4)}
+.ds-card__foot{
+  padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border);
+  display:flex; justify-content:flex-end; gap:var(--sp-2);
+}
+
+/* ==========================================================================
+   5. 表格
+   ========================================================================== */
+.ds-table{width:100%; border-collapse:collapse; font-size:var(--font-sm)}
+.ds-table th{
+  height:38px; padding:0 var(--sp-3); text-align:left;
+  font-size:var(--font-xs); font-weight:600; color:var(--text-2);
+  background:var(--bg-muted); border-bottom:1px solid var(--border);
+  white-space:nowrap;
+}
+.ds-table td{
+  height:44px; padding:0 var(--sp-3); border-bottom:1px solid var(--gray-100);
+  color:var(--text-1); vertical-align:middle;
+}
+.ds-table tbody tr:last-child td{border-bottom:none}
+.ds-table tbody tr:hover td{background:var(--bg-hover)}
+.ds-table--compact td{height:38px}
+.ds-table .ds-num{font-variant-numeric:tabular-nums}
+.ds-table__actions{white-space:nowrap}
+.ds-table__actions .ds-btn--text{padding:0 6px; height:28px}
+
+/* ==========================================================================
+   6. 标签 / 状态
+   ========================================================================== */
+.ds-tag{
+  display:inline-flex; align-items:center; gap:4px;
+  height:22px; padding:0 8px; border-radius:var(--r-sm);
+  border:1px solid var(--border); background:var(--bg-muted);
+  font-size:var(--font-xs); color:var(--text-2); white-space:nowrap;
+}
+.ds-tag--success{background:var(--success-50); border-color:var(--success-200); color:var(--success-600)}
+.ds-tag--warning{background:var(--warning-50); border-color:var(--warning-200); color:var(--warning-600)}
+.ds-tag--danger{background:var(--danger-50); border-color:var(--danger-200); color:var(--danger-600)}
+.ds-tag--brand{background:var(--brand-50); border-color:var(--brand-100); color:var(--brand-600)}
+.ds-tag--dot::before{content:""; width:6px; height:6px; border-radius:50%; background:currentColor}
+
+/* ==========================================================================
+   7. 导航（侧栏 + 顶栏）
+   ========================================================================== */
+.ds-layout{display:flex; min-height:100%; background:var(--bg-page)}
+.ds-nav{
+  width:208px; flex:none; background:var(--nav-bg); color:var(--nav-text);
+  display:flex; flex-direction:column;
+}
+.ds-nav__brand{
+  height:56px; display:flex; align-items:center; gap:10px; padding:0 18px;
+  color:#fff; font-size:var(--font-md); font-weight:600; border-bottom:1px solid var(--nav-line);
+}
+.ds-nav__logo{
+  width:24px; height:24px; border-radius:var(--r-sm); background:var(--brand-600);
+  display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700;
+}
+.ds-nav__body{padding:var(--sp-2) 0; flex:1}
+.ds-nav__group{padding:14px 18px 6px; font-size:11px; color:#7d8aa0; letter-spacing:1px}
+.ds-nav__item{
+  display:flex; align-items:center; gap:10px; height:38px; padding:0 18px;
+  font-size:var(--font-sm); color:var(--nav-text); cursor:pointer;
+  border-left:2px solid transparent;
+}
+.ds-nav__item:hover{background:var(--nav-hover-bg); color:#fff}
+.ds-nav__item.is-active{
+  background:var(--nav-active-bg); color:var(--nav-text-active);
+  border-left-color:var(--brand-600); font-weight:600;
+}
+.ds-nav__foot{padding:12px 18px; font-size:var(--font-xs); color:#6b7a90; border-top:1px solid var(--nav-line)}
+
+.ds-main{flex:1; min-width:0; display:flex; flex-direction:column}
+.ds-topbar{
+  height:56px; display:flex; align-items:center; justify-content:space-between;
+  padding:0 22px; background:var(--white); border-bottom:1px solid var(--border);
+}
+.ds-crumb{font-size:var(--font-sm); color:var(--text-2)}
+.ds-crumb b{color:var(--text-1); font-weight:600}
+.ds-userbox{display:flex; align-items:center; gap:var(--sp-3); font-size:var(--font-sm); color:var(--text-2)}
+.ds-avatar{
+  width:28px; height:28px; border-radius:50%; background:var(--brand-50); color:var(--brand-600);
+  display:flex; align-items:center; justify-content:center; font-size:var(--font-xs); font-weight:600;
+}
+.ds-content{padding:var(--sp-5) 22px}
+
+/* ==========================================================================
+   8. 弹窗
+   ========================================================================== */
+.ds-modal-mask{
+  position:absolute; inset:0; background:rgba(16,24,40,.45);
+  display:flex; align-items:center; justify-content:center;
+}
+.ds-modal{
+  width:440px; background:var(--white); border-radius:var(--r-lg);
+  box-shadow:var(--shadow-lg); overflow:hidden;
+}
+.ds-modal__head{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:var(--sp-4); border-bottom:1px solid var(--border); font-weight:600;
+}
+.ds-modal__body{padding:var(--sp-4); font-size:var(--font-sm); color:var(--text-2)}
+.ds-modal__foot{
+  padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border);
+  display:flex; justify-content:flex-end; gap:var(--sp-2);
+}
+
+/* ==========================================================================
+   9. 空状态 / 分页 / 提示
+   ========================================================================== */
+.ds-empty{padding:var(--sp-10) var(--sp-4); text-align:center; color:var(--text-3); font-size:var(--font-sm)}
+.ds-empty__icon{
+  width:48px; height:48px; margin:0 auto var(--sp-3); border-radius:50%;
+  background:var(--bg-muted); display:flex; align-items:center; justify-content:center; color:var(--text-3);
+}
+.ds-empty__title{color:var(--text-1); font-size:var(--font-md); margin-bottom:4px}
+.ds-empty a{color:var(--brand-600); text-decoration:none}
+
+.ds-pagination{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:var(--sp-3) var(--sp-4); border-top:1px solid var(--border);
+  font-size:var(--font-sm); color:var(--text-2);
+}
+.ds-pagination__pages{display:flex; align-items:center; gap:var(--sp-1)}
+.ds-page{
+  min-width:30px; height:30px; padding:0 8px; border-radius:var(--r-sm);
+  border:1px solid var(--border); background:var(--white); color:var(--text-1);
+  font-size:var(--font-sm); cursor:pointer;
+}
+.ds-page:hover{background:var(--bg-hover)}
+.ds-page.is-active{background:var(--brand-600); border-color:var(--brand-600); color:#fff}
+
+/* ==========================================================================
+   10. 提示条
+   ========================================================================== */
+.ds-alert{
+  display:flex; gap:var(--sp-2); padding:var(--sp-3) var(--sp-4);
+  border-radius:var(--r-md); border:1px solid var(--brand-100);
+  background:var(--brand-50); color:var(--brand-700); font-size:var(--font-sm);
+}
+.ds-alert--warning{background:var(--warning-50); border-color:var(--warning-200); color:var(--warning-600)}
+.ds-alert--danger{background:var(--danger-50); border-color:var(--danger-200); color:var(--danger-600)}
+.ds-alert--success{background:var(--success-50); border-color:var(--success-200); color:var(--success-600)}
+
+/* ==========================================================================
+   11. 图标底块（彩色图标的标准用法）
+   --------------------------------------------------------------------------
+   说明：图标"上颜色"不要直接把线条涂成实心色，而是给图标一个浅色底块：
+     · 底块 36×36 / 圆角 8 / 底色用语义色 50 档
+     · 图标用语义色 600 档，线宽 1.6
+   好处：色块负责"区分模块"，图标负责"表达含义"，两者不抢。
+   ========================================================================== */
+.ds-icon-box{
+  width:36px; height:36px; flex:none; border-radius:var(--r-lg);
+  display:inline-flex; align-items:center; justify-content:center;
+}
+.ds-icon-box svg{width:20px; height:20px; stroke:currentColor; fill:none;
+  stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round}
+.ds-icon-box--sm{width:28px; height:28px; border-radius:var(--r-md)}
+.ds-icon-box--sm svg{width:16px; height:16px}
+.ds-icon-box--lg{width:44px; height:44px; border-radius:var(--r-lg)}
+.ds-icon-box--lg svg{width:24px; height:24px}
+
+.ds-icon-box--brand{background:var(--brand-50); color:var(--brand-600)}
+.ds-icon-box--success{background:var(--success-50); color:var(--success-600)}
+.ds-icon-box--warning{background:var(--warning-50); color:var(--warning-600)}
+.ds-icon-box--danger{background:var(--danger-50); color:var(--danger-600)}
+.ds-icon-box--neutral{background:var(--gray-100); color:var(--gray-600)}
+/* 状态色：只有 hover / 选中时才变成品牌实心，默认态一律用上面的浅色底 */
+.ds-icon-box--solid,
+.ds-icon-box.is-active{background:var(--brand-600); color:#fff}
+/* 可点击的图标入口：悬停时给一点反馈，点击后保持选中 */
+.ds-icon-box--interactive{cursor:pointer; transition:background .12s ease,color .12s ease}
+.ds-icon-box--interactive:hover{background:var(--brand-600); color:#fff}
+
+/* ==========================================================================
+   工具类
+   ========================================================================== */
+.ds-row{display:flex; align-items:center; gap:var(--sp-2)}
+.ds-row--between{justify-content:space-between}
+.ds-stack{display:flex; flex-direction:column; gap:var(--sp-3)}
+.ds-muted{color:var(--text-2)}
+.ds-faint{color:var(--text-3); font-size:var(--font-xs)}
+.ds-mb-2{margin-bottom:var(--sp-2)}
+.ds-mb-4{margin-bottom:var(--sp-4)}
+.ds-mb-5{margin-bottom:var(--sp-5)}
+.ds-gap-3{gap:var(--sp-3)}
+.ds-grid-2{display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-5)}
+.ds-grid-4{display:grid; grid-template-columns:repeat(4,1fr); gap:var(--sp-4)}

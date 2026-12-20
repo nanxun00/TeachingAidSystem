@@ -1,0 +1,132 @@
+/* 三端登录页统一外壳 —— 按课题组《管理员端评审稿 v0.4》
+   左侧 46%：校园实景照 + 深色遮罩 + 底部白字；右侧 54%：白色表单区。
+   全中文、无双语标签、无装饰同心圆、无网格底纹。 */
+.lu-page {
+  --lu-ink: var(--text-1); --lu-muted: var(--text-2); --lu-line: var(--border-strong);
+  --lu-blue: var(--brand-600); --lu-blue-dark: var(--brand-700); --lu-soft: var(--brand-50); --lu-red: var(--danger-600);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--lu-ink); font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+  position: relative;
+  min-height: 100vh; display: flex;
+  background: #1f2937 url("/login-campus.jpg") center / cover no-repeat fixed;
+}
+/* 统一柔和遮罩覆盖整页，消除左右分界线，同时保证左侧白字可读 */
+.lu-page::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(16,20,38,.52) 0%, rgba(16,20,38,.26) 42%, rgba(16,20,38,.12) 72%, rgba(16,20,38,.24) 100%);
+}
+*, *::before, *::after { box-sizing: border-box; }
+.lu-page svg { display: block; }
+.lu-card {
+  position: relative; z-index: 1;
+  width: 100%; min-height: 100vh; background: transparent;
+  display: grid; grid-template-columns: 46% 54%;
+}
+/* 左侧：同一张校园实景，品牌文字直接落在整页背景上 */
+.lu-brand {
+  position: relative; overflow: hidden;
+  background: transparent;
+}
+.lu-brand::before { content: none; }
+.lu-brand-in {
+  position: relative; z-index: 2; height: 100%; min-height: 100vh;
+  display: flex; flex-direction: column; justify-content: center;
+  padding: 44px 48px 44px 130px; color: #fff;
+}
+.hero-school { font-size: 30px; font-weight: 600; letter-spacing: 3px; opacity: .96; text-shadow: 0 2px 14px rgba(0,0,0,.3); }
+.lu-brand h1 { font-size: 30px; font-weight: 600; margin: 14px 0 0; letter-spacing: 1px; }
+.lu-brand h1 span { color: #fff; }
+/* 左侧两句主标语——撑住画面，白字加阴影保证任意背景下可读 */
+.hero-slogan { font-size: 40px; font-weight: 700; line-height: 1.32; letter-spacing: 1px; margin: 22px 0 20px; text-shadow: 0 2px 18px rgba(0,0,0,.32); }
+.hero-slogan em { font-style: normal; color: #fff; }
+.lu-brand .hero-sub { font-size: 13px; opacity: .82; }
+.lu-brand .hero-foot { margin-top: 40px; font-size: 12px; opacity: .7; }
+/* 兼容旧结构（若模板仍有 p / ul，保持可读，不参与新布局） */
+.lu-brand p { font-size: 13px; opacity: .82; line-height: 1.9; max-width: 300px; }
+.lu-brand ul { list-style: none; padding: 0; margin: 22px 0 0; }
+.lu-brand li { font-size: 12.5px; opacity: .82; margin: 8px 0; }
+.lu-brand li::before { content: '·'; margin-right: 9px; }
+/* 右侧：整片校园图 + 一个独立居中的登录小卡片（卡片本身半透明虚化，四周露出校园图，不突兀） */
+.lu-form {
+  position: relative; z-index: 1;
+  justify-self: center; align-self: center;
+  width: min(420px, 90%);
+  display: flex; flex-direction: column;
+  padding: 32px 34px 26px;
+  border-radius: 16px;
+  background: rgba(247,245,252,.86);
+  border: 1px solid rgba(255,255,255,.7);
+  box-shadow: 0 18px 60px rgba(20,16,44,.26);
+  backdrop-filter: blur(20px) saturate(.95);
+  -webkit-backdrop-filter: blur(20px) saturate(.95);
+}
+.lu-form > * { width: 100%; margin-left: 0; margin-right: 0; }
+.lu-form form { width: 100%; }
+/* 卡片头部：英文 Welcome + 主标题“教学辅助系统” */
+.lu-welcome { font-size: 13px; font-weight: 700; letter-spacing: 2.4px; color: var(--lu-blue); margin-bottom: 8px; }
+.lu-mark { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; }
+.lu-mark .logo {
+  width: 32px; height: 32px; border-radius: var(--r-md); background: var(--lu-blue);
+  display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 700;
+}
+.lu-mark span { font-size: 15px; font-weight: 600; color: var(--lu-ink); }
+.lu-quick { display: flex; align-items: center; margin-bottom: 18px; min-height: 26px; }
+.lu-back { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; font-size: 12.5px; font-weight: 600; color: var(--lu-muted); cursor: pointer; background: var(--gray-50); border: 1px solid var(--lu-line); border-radius: var(--r-md); transition: .16s; }
+.lu-back:hover { color: var(--lu-blue); border-color: var(--lu-blue); background: var(--lu-soft); }
+.lu-form h2 { font-size: 25px; font-weight: 700; margin: 0 0 6px; color: var(--lu-ink); letter-spacing: .5px; }
+.lu-form .lu-sub { font-size: 13px; color: var(--lu-muted); margin: 0 0 24px; }
+.lu-field { margin-bottom: 16px; }
+.lu-field label, .lu-form label.lu-label { display: block; font-size: 13px; color: var(--lu-ink); font-weight: 500; margin-bottom: 6px; }
+.lu-input-wrap {
+  display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px;
+  border: 1px solid rgba(100,116,139,.34); border-radius: 12px;
+  background: #fff; transition: .16s;
+}
+/* 覆盖浏览器自动填充的蓝色/黄色背景，保持与验证码框统一白底 */
+.lu-input:-webkit-autofill,
+.lu-input:-webkit-autofill:hover,
+.lu-input:-webkit-autofill:focus { -webkit-text-fill-color: var(--lu-ink); -webkit-box-shadow: 0 0 0 1000px #fff inset; box-shadow: 0 0 0 1000px #fff inset; transition: background-color 9999s ease-out 0s; }
+.lu-input-wrap:hover { border-color: rgba(124,58,237,.5); }
+.lu-input-wrap:focus-within { border-color: var(--lu-blue); background: #fff; box-shadow: 0 0 0 3px rgba(124,58,237,.12); }
+.lu-input-wrap.is-error { border-color: var(--lu-red); background: rgba(254,242,242,.8); }
+.lu-input-wrap svg { width: 18px; height: 18px; flex: none; color: #7c7191; stroke-width: 1.6; }
+.lu-input { flex: 1; min-width: 0; width: 100%; border: 0; background: transparent; height: 100%; padding: 0; font-size: 14px; color: var(--lu-ink); outline: none; font-family: inherit; }
+.lu-input::placeholder { color: #8b849b; }
+.lu-input:focus, .lu-input.is-error { border: 0; background: transparent; box-shadow: none; }
+.lu-field-err { display: block; font-size: 12px; color: var(--lu-red); margin-top: 5px; min-height: 14px; }
+.lu-captcha { display: flex; gap: 10px; align-items: center; }
+.lu-captcha .lu-input-wrap { flex: 1; min-width: 0; }
+.lu-captcha img, .lu-captcha canvas { width: 112px; height: 46px; flex: none; border: 1px solid rgba(100,116,139,.34); border-radius: 12px; background: #fff; cursor: pointer; object-fit: cover; transition: .16s; }
+.lu-captcha img:hover, .lu-captcha canvas:hover { border-color: var(--lu-blue); }
+.lu-row { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 22px; }
+.lu-links { margin: -2px 0 18px; }
+.lu-switch-row { display: flex; align-items: center; justify-content: center; gap: 22px; margin: 18px 0 4px; }
+.lu-switch-row a, .lu-switch-row .is-current { font-size: 13px; text-decoration: none; }
+.lu-switch-row a { color: var(--lu-blue); cursor: pointer; }
+.lu-switch-row a:hover { text-decoration: underline; }
+.lu-switch-row .is-current { color: var(--lu-ink); font-weight: 600; }
+.lu-tip { margin: -8px 0 14px; font-size: 12px; color: #7c7191; }
+.lu-row a { font-size: 13px; color: var(--lu-blue); text-decoration: none; cursor: pointer; }
+.lu-row a:hover { text-decoration: underline; }
+.lu-switch { display: inline-flex; gap: 12px; }
+.lu-chk { display: flex !important; align-items: center; gap: 6px; font-size: 13px !important; color: var(--lu-muted) !important; font-weight: 400 !important; margin: 0 !important; cursor: pointer; }
+.lu-chk input { accent-color: var(--lu-blue); }
+.lu-btn { width: 100%; height: 46px; border: none; border-radius: 12px; font-size: 15px; font-weight: 600; color: #fff; background: var(--lu-blue); transition: .16s; cursor: pointer; font-family: inherit; box-shadow: 0 8px 20px rgba(124,58,237,.2); }
+.lu-btn:hover { background: var(--lu-blue-dark); }
+.lu-btn:disabled { opacity: .6; cursor: not-allowed; }
+.lu-btn.is-loading { position: relative; padding-left: 34px; }
+.lu-btn.is-loading::before { content: ""; position: absolute; left: 14px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: lu-spin .7s linear infinite; }
+@keyframes lu-spin { to { transform: rotate(360deg); } }
+.lu-err { font-size: 12px; color: var(--lu-red); min-height: 18px; margin-bottom: 8px; }
+.lu-foot { text-align: center; font-size: 12px; color: var(--text-3); margin-top: 20px; }
+.lu-foot a { color: var(--lu-blue); cursor: pointer; }
+.lu-foot-links { display: flex; justify-content: center; gap: 18px; margin-top: 20px; font-size: 13px; }
+.lu-foot-links a { color: var(--lu-blue); cursor: pointer; }
+.lu-foot-links a:hover { text-decoration: underline; }
+
+@media (max-width: 760px) {
+  .lu-card { grid-template-columns: 1fr; }
+  .lu-brand-in { min-height: 200px; padding: 28px; justify-content: flex-end; }
+  .lu-brand h1 { font-size: 22px; }
+  .lu-form { padding: 32px 24px; }
+}
