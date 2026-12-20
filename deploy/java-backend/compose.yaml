@@ -1,7 +1,7 @@
 name: teaching-aid-java
 services:
   backend:
-    image: ghcr.io/nanxun00/teaching-aid-java@${JAVA_IMAGE_DIGEST:?verified digest required}
+    image: ${JAVA_IMAGE_REF:?verified immutable image reference required}
     pull_policy: never
     container_name: teaching-aid-java-backend
     user: "10001:10001"

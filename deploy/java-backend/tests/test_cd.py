@@ -47,6 +47,7 @@ class Package(unittest.TestCase):
         labels = {"org.opencontainers.image." + k: v for k, v in
                   dict(source=p.SOURCE, revision=SHA, version=SHA, title="teaching-aid-java").items()}
         config = p.canonical(dict(os="linux", architecture="amd64", created=TIME,
+                                  rootfs=dict(type="layers", diff_ids=[image.digest(b"layer")]),
                                   config={"User": "10001:10001", "Labels": labels}))
         blobs = {image.digest(b): b for b in (config, b"layer")}
         conf, layer = [dict(size=len(v), digest=k) for k, v in blobs.items()]
@@ -254,6 +255,33 @@ class Package(unittest.TestCase):
         with patch.object(runner.subprocess, "run", side_effect=local_only):
             self.assertRaisesRegex(ValueError, "receipt", runner.deliver, self.folder, SHA, TASK,
                                    self.digest, "local.invalid", "22", "hit", "", login)
+
+    def test_pinned_image_references(self):
+        manifest, config = self.digest, image.digest(b"config")
+        self.assertEqual(engine.image_ref(dict(image_digest=manifest)), p.IMAGE + "@" + manifest)
+        self.assertEqual(engine.image_ref(dict(image_digest=manifest, image_id=manifest,
+                                               config_digest=config)), p.IMAGE + "@" + manifest)
+        self.assertEqual(engine.image_ref(dict(image_digest=manifest, image_id=config,
+                                               config_digest=config)), config)
+        for version in (dict(image_digest="latest"),
+                        dict(image_digest=manifest, image_id="latest", config_digest="latest")):
+            self.assertRaises(ValueError, engine.image_ref, version)
+
+    def test_import_failure_stage_before_journal(self):
+        docker = engine.Docker(self.cd)
+        for phase, responses in (("image-load", []), ("image-inspect", ["loaded"])):
+            failure = subprocess.CalledProcessError(1, ["docker"], stderr="private-test-output")
+            with patch.object(docker, "run", side_effect=[*responses, failure]):
+                with self.assertRaises(subprocess.CalledProcessError) as result:
+                    docker.load(self.pack, self.meta)
+            self.assertEqual(result.exception.deployment_stage, phase)
+        self.docker.load.side_effect = failure
+        self.assertRaises(subprocess.CalledProcessError, self.deploy)
+        self.assertTrue(self.record().is_file())
+        self.assertFalse(self.journal.exists())
+        self.assertFalse(self.log.exists())
+        self.docker.up.assert_not_called()
+        self.assertEqual(engine.record(self.state), self.previous)
 
     def test_bad_digest(self):
         bad = dict(self.meta, image_digest=image.digest(b"x"))

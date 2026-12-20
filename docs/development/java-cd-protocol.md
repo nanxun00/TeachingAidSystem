@@ -53,7 +53,13 @@ GitHub 仓库变量 `JAVA_CD_ENABLED` 只控制 Actions 是否进入部署工作
 | allowed-versions | 8 MiB | 祖先检查 |
 | image.pack | 1 GiB | 镜像原始内容 |
 
+## 离线镜像导入
+
 image.pack 依次包含 4 字节大端无符号 manifest 长度、原始 manifest（至多 1 MiB）、原始 config（至多 2 MiB）和顺序层数据（1–128 层）。长度、摘要由已核对的描述符给出，拒绝内联数据、外置 URL、截断和尾随字节。服务端逐一验算，使用固定 OCI 路径和已验证摘要新建归档，仅生成目标仓库的完整 SHA 标签。不会解压客户端指定的 tar 路径。
+
+归档内另生成 Docker 兼容的 manifest.json，仅指向相同的配置和有序层 blob。此文件与外层签名清单不同。原始发布 manifest 字节及其摘要不变。服务端从验证后的 manifest 取 config_digest，从校验后的配置取 rootfs.diff_ids。导入后要求 Docker RootFS.Layers 与这些未压缩层摘要顺序一致。
+
+传统 overlay2 以完整配置摘要查询，要求 Docker image_id 与 config_digest 相等。containerd 通过仓库名和原始发布摘要查询，并核对 RepoDigests。事务及健康状态记录 image_digest、config_digest 和 image_id。仅在已核准的配置摘要等于本地镜像 ID 时，Compose 直接使用该完整 ID；其他情况（含旧版记录）使用原仓库摘要。启动、健康检查及回滚均不读取可变标签。
 
 接收端独占创建 incoming 下的任务目录，仅暂存匿名文件。帧校验完成后将文件描述符作为 sudo 标准输入。root 在独立临时目录重新处理全部帧，以排他创建打开固定文件。签名、摘要、版本、本地代码和配置校验通过后才允许导入。正式 releases 只保存校验后的四个文件，签名私钥、主机条目、指纹缓存、令牌和脚本均不传输。
 

@@ -37,7 +37,7 @@ ROOT
 
 1. 管理员核对已安装脚本和批准模板、主机公钥、外部网络、应用配置与磁盘。仅首次安装需要 bootstrap.sha。后续版本须包含当前健康 SHA 的祖先证明。变更服务端脚本或模板时先独立审核、备份并安装同一提交的受信文件，确认旧版仍能按新配置启动。服务器端 `C/authorization.json` 初始不得创建（默认关闭），只在首装版本与现场核准后按下方“服务器端部署授权启停与紧急停止”启用；`C` 下不得有 `__pycache__`、`.pyc`、额外 `.py` 或未知顶层条目，受信文件/状态文件须满足 root 属主、非符号链接、硬链接 1、无扩展 ACL 与规定权限，否则入口在加载项目模块前拒绝。
 2. 合并前审核更新范围、数据兼容、备份和变更窗口。主仓库 main 的 Java 变更在发布后自动交付，无需逐次人工部署审批。authorize 验证 java-production 存在且自定义策略仅允许 Branch main。环境策略不可读、版本过期、标识不一致时停止。release 作业在执行 prepare 前与交付前分别重查 `JAVA_CD_ENABLED=true`，`runner.py` 每次调用也校验该开关、仓库 ID、调用工作流、main 与发布输入；任一不满足即失败。
-3. [部署入口](../../deploy/java-backend/cd/deploy.sh)先以清空环境的内联纯标准库 Python 校验固定路径链与受信代码/配置，再以 `-I -B` 启动[事务程序](../../deploy/java-backend/cd/engine.py)；`engine.py` 在导入本地模块前再用标准库 `installation()` 复查安装文件、状态文件、`consumed/`、`incoming` 与业务目录边界。随后在专用 deploy.lock 上非阻塞加锁，在 root 私有目录重新验签（签名 60 分钟有效、容忍 60 秒时钟偏差；repository_id、workflow run/attempt、target_id 须与服务器可信常量及请求一致）。存在 pending.json 时**先恢复事务并返回失败，不检查授权、不消费新请求**；否则锁内先拒绝 releases 或 consumed 中已存在的任务，再检查服务器端授权（缺失、关闭、非法或权限异常均拒绝），然后才在发起任何 Docker 操作前把 consumed/任务号 消费记录（临时文件 fsync、原子替换、目录 fsync）持久化到 root:root 0700 的 consumed/ 目录；记录写入失败或权限异常时立即停止部署。随后拒绝重复 SHA、分叉、异项目容器和不健康的旧版。核实 Docker Compose 解析后的生产配置。消费前、镜像导入前、导入后、候选容器启动前与健康检查后提交前分别复查服务器授权；签名有效期在验签时、导入前、导入后与候选容器启动前复查。加载镜像后必须能按仓库名及 Digest 查得本地镜像 ID。禁止现场构建、拉取或标签降级。
+3. [部署入口](../../deploy/java-backend/cd/deploy.sh)先以清空环境的内联纯标准库 Python 校验固定路径链与受信代码/配置，再以 `-I -B` 启动[事务程序](../../deploy/java-backend/cd/engine.py)；`engine.py` 在导入本地模块前再用标准库 `installation()` 复查安装文件、状态文件、`consumed/`、`incoming` 与业务目录边界。随后在专用 deploy.lock 上非阻塞加锁，在 root 私有目录重新验签（签名 60 分钟有效、容忍 60 秒时钟偏差；repository_id、workflow run/attempt、target_id 须与服务器可信常量及请求一致）。存在 pending.json 时**先恢复事务并返回失败，不检查授权、不消费新请求**；否则锁内先拒绝 releases 或 consumed 中已存在的任务，再检查服务器端授权（缺失、关闭、非法或权限异常均拒绝），然后才在发起任何 Docker 操作前把 consumed/任务号 消费记录（临时文件 fsync、原子替换、目录 fsync）持久化到 root:root 0700 的 consumed/ 目录；记录写入失败或权限异常时立即停止部署。随后拒绝重复 SHA、分叉、异项目容器和不健康的旧版。核实 Docker Compose 解析后的生产配置。消费前、镜像导入前、导入后、候选容器启动前与健康检查后提交前分别复查服务器授权；签名有效期在验签时、导入前、导入后与候选容器启动前复查。加载时校验[发布摘要、配置摘要和本地镜像 ID](java-cd-protocol.md#离线镜像导入)，并核对有序层摘要。禁止现场构建、拉取或标签降级。
 4. 保存 releases/任务号下的四个已验文件和 logs/任务号.json。image.env 与 backups/image.env 为 JSON 状态，包含版本和本地镜像 ID。切换前先原子持久化 pending.json（含旧版快照并 fsync 目录），随后才写 result 与删除首装 bootstrap.sha；成功/回滚/恢复删除 pending.json 时对目录 fsync。仅对 backend 执行 up --no-deps --no-build --pull never --force-recreate。全程不操作 Python。失败、回滚和恢复都不删除 consumed/ 记录。
 5. 检查镜像引用与 ID、Compose 归属、运行状态、重启次数和 Docker healthy。Docker 存活检查启动宽限 90 秒，每 15 秒检查一次，超时 5 秒，重试三次。部署使用约 180 秒轮询窗口，单次调用可跨过截止时间。宿主机分别 GET `http://127.0.0.1:18001/actuator/health/liveness` 和 `/actuator/health/readiness`，均需 200 且 JSON 仅含 status=UP。前者仅看 livenessState，后者还要求 readinessState、db、redis。AI 不在其中。
 6. 成功才原子写入健康状态、更新备份、记录上一版、清除事务并返回[精确回执](java-cd-protocol.md)。GitHub 必须同时取得零退出码和匹配回执。日志不得包含完整环境、令牌或凭据。
@@ -97,6 +97,13 @@ sync
 | SSH 中断或回执不明 | 先按 deployment_id 核对服务器状态，避免重复发布。SIGKILL、断电和磁盘满可能需要人工清理暂存区，须确认锁和活动进程。不可假设已回滚 |
 
 回滚复用现行配置和持久化目录，不恢复数据库、文件或外部效果。releases/ 与 consumed/ 中的已用任务证据用于防重放，回滚与恢复均不撤销；失败任务的重试必须来自新的运行或运行尝试（新的 deployment_id）。Docker 导入后、pending.json 写入前中断可能留下已消费任务、空的 release 目录或本地镜像；首装事务在 journal 持久化后、候选启动前中断会由恢复删除残留 `bootstrap.sha` 并记录 `bootstrap_failed`，须人工核对后以新任务重试。硬中断可能在状态目录留下未完成的 `.atomic.*` 文件。仅允许 root 单链接、普通文件、0600 且无 ACL 的此类暂存文件留存，恢复只读取正式事务记录；由管理员在无活动部署时归档或清理。容量治理需单独批准，并保留当前版本、旧版、待恢复事务、消费记录及审计证据。
+
+## 离线导入故障与升级
+
+- Docker 29.1.3 传统 overlay2 不接受只有 OCI 索引的归档。即使导入成功，离线加载的 RepoDigests 也可能为空。不要切换共享 Docker 后端，不要通过拉取或改标签修复。
+- 升级前关闭 Java CD 和服务器授权，确认无在途交付或未决事务。管理员在受信目录外备份，按初始化清单安装同一批准提交的 `cd/engine.py`、`cd/image.py`，将生产模板同时安装为 `cd/compose.yaml`、`cd/release-compose.yaml`。核对属主、权限、ACL 和文件摘要。Runner 端的 runner.py 不安装到服务器。无需在 java.env 中配置 JAVA_IMAGE_REF。
+- 失败日志中 compose-config、database-admission、oci-archive、image-load、image-inspect、container-start、health-check 分别定位配置、准入、归档、加载、镜像查询与校验、启动、探针。回退阶段另标 rollback-start 或 rollback-health。事务前失败可能只有 Actions stderr 和 consumed 记录。保留消费记录，禁止重放。首装按新 main 发布重新核准 bootstrap.sha，不复用旧任务。
+- 独立复验使用两台临时 Docker 29.1.3 DinD 测试实例，分别使用传统 overlay2 和 containerd。仅在可销毁的本地测试环境运行，镜像为 docker:29.1.3-dind、网络 none、无宿主目录绑定，外层需有静态编译工具链。对各实例运行 `JAVA_TEST_DIND=<容器ID> python3 -B deploy/java-backend/tests/image_import.py`。结束后移除测试实例及其专属匿名卷。
 
 ## 本地复验
 

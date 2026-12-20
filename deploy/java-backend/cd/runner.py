@@ -155,4 +155,6 @@ if __name__ == "__main__":
     except SigningError as error:
         sys.exit("Java release failed: " + str(error))
     except Exception as error:
-        sys.exit("Java release failed: " + type(error).__name__)
+        phase = {"prepare": "registry-export", "sign": "manifest-sign", "deliver": "ssh-delivery"}.get(
+            sys.argv[1] if len(sys.argv) > 1 else "", "runner")
+        sys.exit(f"Java release failed [{phase}]: " + type(error).__name__)
