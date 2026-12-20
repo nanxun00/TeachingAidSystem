@@ -1170,6 +1170,45 @@ class RunnerEnvironment(unittest.TestCase):
             JAVA_CD_ENABLED="true",
             RUNNER_TEMP=str(self.tmp), GITHUB_ACTOR="fixture", GHCR_TOKEN="fixture")
 
+    def test_sign_cli_and_verify(self):
+        folder = self.tmp / "gha-456-2"
+        folder.mkdir()
+        (folder / "image.pack").write_bytes(b"x")
+        (folder / "allowed-versions").write_text(SHA + "\n" + OLD + "\n")
+        runner.write_manifest(folder, SHA, folder.name, self.env["RELEASE_DIGEST"], TIME)
+        key = self.tmp / "ephemeral"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
+        (self.tmp / "allowed_signers").write_text(
+            f'{p.IDENTITY} namespaces="{p.NAMESPACE}" ' + key.with_suffix(".pub").read_text())
+        for name in p.CODE:
+            shutil.copy(BASE / "cd" / name, self.tmp)
+        shutil.copy(BASE / "compose.yaml", self.tmp / "release-compose.yaml")
+        shutil.copy(BASE / "compose.yaml", self.tmp / "compose.yaml")
+        self.env["JAVA_DEPLOY_SIGNING_PRIVATE_KEY"] = "\ufeff" + key.read_text().rstrip().replace("\n", "\r\n")
+        result = subprocess.run([sys.executable, "-B", runner.__file__, "sign"],
+                                env=self.env, capture_output=True)
+        self.assertEqual(result.returncode, 0)
+        p.verify(folder, self.tmp, SHA, folder.name)
+
+    def test_sign_cli_sanitized_errors(self):
+        for value, reason in ((None, "missing or empty"), ("", "missing or empty"),
+                              ("invalid-test-material", "signing key unreadable")):
+            self.env.pop("JAVA_DEPLOY_SIGNING_PRIVATE_KEY", None)
+            if value is not None:
+                self.env["JAVA_DEPLOY_SIGNING_PRIVATE_KEY"] = value
+            result = subprocess.run([sys.executable, "-B", runner.__file__, "sign"],
+                                    env=self.env, capture_output=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(reason.encode(), result.stderr)
+            self.assertNotIn(b"invalid-test-material", result.stdout + result.stderr)
+            self.assertNotIn(b"Traceback", result.stderr)
+
+    def test_sign_command_failure(self):
+        failure = subprocess.CalledProcessError(1, ["ssh-keygen", "-Y", "sign"])
+        with patch.dict(os.environ, self.env, clear=True), patch.object(runner, "sign", side_effect=failure):
+            with self.assertRaisesRegex(runner.SigningError, "manifest signing failed"):
+                runner.main("sign")
+
     def test_prepare_uses_validated_identity(self):
         with patch.dict(os.environ, self.env, clear=True), patch.object(runner, "prepare") as prepare:
             runner.main("prepare")

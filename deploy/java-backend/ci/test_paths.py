@@ -58,11 +58,26 @@ class TriggerTests(unittest.TestCase):
             self.assertIn(required, gate["if"])
         job = jobs["deploy"]
         self.assertEqual(job["needs"], ["publish", "check-java-scope"])
-        self.assertNotIn("secrets", job)
+        names = {"JAVA_DEPLOY_" + suffix for suffix in (
+            "HOST", "PORT", "USER", "KNOWN_HOSTS", "SSH_PRIVATE_KEY", "SIGNING_PRIVATE_KEY")}
+        self.assertEqual(job["secrets"], {name: "${{ secrets." + name + " }}" for name in names})
+        for name in names:
+            self.assertIn("secrets." + name + " != ''", gate["steps"][0]["env"]["EXPOSED"])
         self.assertEqual(job["uses"], "./.github/workflows/deploy-java.yml")
         cd = workflow("deploy-java")
         self.assertEqual(list(cd["on"]), ["workflow_call"])
+        self.assertEqual(cd["on"]["workflow_call"]["secrets"],
+                         {name: {"required": "true"} for name in names})
         release = cd["jobs"]["release"]
+        self.assertNotIn("environment", job)
+        self.assertNotIn("environment", gate)
+        ready = release["steps"][0]["env"]
+        self.assertEqual(set(ready), {"READY"})
+        self.assertEqual(set(re.findall(r"secrets[.](JAVA_DEPLOY_\w+) != ''", ready["READY"])), names)
+        self.assertEqual(ready["READY"].count("&&"), len(names) - 1)
+        signing = next(step for step in release["steps"] if step.get("name") == "Sign deployment manifest")
+        self.assertEqual(signing["env"], {
+            "JAVA_DEPLOY_SIGNING_PRIVATE_KEY": "${{ secrets.JAVA_DEPLOY_SIGNING_PRIVATE_KEY }}"})
         self.assertEqual(release["needs"], "authorize")
         self.assertEqual(release["environment"], "java-production")
         self.assertEqual(release["permissions"], {"contents": "read", "packages": "read"})
