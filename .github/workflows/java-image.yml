@@ -101,6 +101,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      actions: read
       packages: write
     concurrency:
       group: java-image-main

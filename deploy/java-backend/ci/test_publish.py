@@ -1,6 +1,7 @@
 """Offline publication policy tests. No Docker login, network or repository writes."""
 import hashlib
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -44,6 +45,38 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.run_policy(("other", "other"))
         self.push.assert_not_called()
+
+    def test_reuse_only_original_manifest_without_writes(self):
+        with patch.object(publish, "manifest", return_value=REMOTE):
+            publish.publish("local", SHA, "different rebuild", "fixture", REMOTE[0])
+        output = Path(os.environ["GITHUB_OUTPUT"]).read_text()
+        self.assertIn(f"digest={REMOTE[0]}\nsha={SHA}\n", output)
+        for changed in (None, ("changed", REMOTE[1])):
+            with patch.object(publish, "manifest", return_value=changed), self.assertRaises(RuntimeError):
+                publish.publish("local", SHA, REMOTE[1], "fixture", REMOTE[0])
+        self.push.assert_not_called()
+
+    @patch.dict(os.environ, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="2")
+    def test_same_run_publication_evidence(self):
+        job = dict(name="publish", run_id=123, run_attempt=1, conclusion="success", head_sha=SHA, id=456)
+        line = f"2026-12-19T12:54:12.8209506Z {publish.IMAGE}@{REMOTE[0]} git={SHA} platform=linux/amd64\n"
+
+        def jobs(**changes):
+            return io.BytesIO(json.dumps(dict(total_count=1, jobs=[dict(job, **changes)])).encode())
+
+        for changes in (dict(run_id=1), dict(run_attempt=2), dict(conclusion="failure"),
+                        dict(name="smoke"), dict(head_sha="other")):
+            with patch.object(publish, "urlopen", return_value=jobs(**changes)):
+                self.assertIsNone(publish.previous_digest(SHA, "fixture"))
+        for logs in ("", line * 2, line.replace(SHA, "wrong"), line.replace("amd64", "arm64")):
+            with patch.object(publish, "urlopen", side_effect=[jobs(), io.BytesIO(logs.encode())]):
+                with self.assertRaises(RuntimeError):
+                    publish.previous_digest(SHA, "fixture")
+        with patch.object(publish, "urlopen", side_effect=[jobs(), io.BytesIO(line.encode())]) as fetch:
+            self.assertEqual(publish.previous_digest(SHA, "fixture"), REMOTE[0])
+            request = fetch.call_args.args[0]
+            self.assertTrue(request.full_url.endswith("/actions/jobs/456/logs"))
+            self.assertNotIn("Authorization", request.headers)
 
     def test_superseded_during_push(self):
         self.guard.return_value = "current=false"

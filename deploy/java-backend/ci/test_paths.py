@@ -78,7 +78,7 @@ class TriggerTests(unittest.TestCase):
         self.assertEqual(java["jobs"]["smoke"]["needs"], "verify")
         job = java["jobs"]["publish"]
         self.assertEqual(job["needs"], "smoke")
-        self.assertEqual(job["permissions"], {"contents": "read", "packages": "write"})
+        self.assertEqual(job["permissions"], {"actions": "read", "contents": "read", "packages": "write"})
         self.assertEqual(job["if"], "github.event_name == 'push' && "
                          "github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main'")
 
