@@ -84,8 +84,48 @@ def registry_manifest(tag, token):
             raise
 
 
-def publish(local_tag, sha, config, token, docker_env):
+def previous_digest(sha, password, configuration):
+    """Recover the first successful publication from this same main push only."""
+    attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+    if attempt == 1:
+        return None
+    run = int(os.environ["GITHUB_RUN_ID"])
+
+    def read(path):
+        request = Request(f"https://api.github.com/repos/{REPOSITORY}/actions/{path}")
+        # Job logs redirect to temporary storage. Never forward the GitHub token.
+        request.add_unredirected_header("Authorization", f"Bearer {password}")
+        with urlopen(request, timeout=30) as response:
+            return response.read()
+
+    page = 1
+    candidates = []
+    while True:
+        data = json.loads(read(f"runs/{run}/jobs?filter=all&per_page=100&page={page}"))
+        candidates.extend(job for job in data["jobs"] if job["name"] == "Publish the tested Vue image"
+                          and job["run_id"] == run and job["head_sha"] == sha
+                          and job["run_attempt"] < attempt and job["conclusion"] == "success")
+        if page * 100 >= data["total_count"]:
+            break
+        page += 1
+    if not candidates:
+        return None
+    first = min(candidates, key=lambda job: job["run_attempt"])
+    logs = read(f"jobs/{int(first['id'])}/logs").decode("utf-8-sig")
+    pattern = (rf"^[0-9T:.\-]+Z {re.escape(IMAGE)}@(sha256:[0-9a-f]{{64}})"
+               rf" git={sha} platform={PLATFORM} configuration={configuration}\r?$")
+    records = re.findall(pattern, logs, re.MULTILINE)
+    if len(records) != 1:
+        raise RuntimeError("Missing or ambiguous previous publication record")
+    return records[0]
+
+
+def publish(local_tag, sha, config, token, docker_env, previous=None):
     remote = registry_manifest(sha, token)
+    if previous is not None:
+        if not remote or remote[0] != previous:
+            raise ValueError("SHA manifest differs from previous publication")
+        return previous
     if remote is None:
         target = f"{IMAGE}:{sha}"
         subprocess.run(["docker", "tag", local_tag, target], env=docker_env, check=True)
@@ -108,7 +148,9 @@ def main():
         env = {**os.environ, "DOCKER_CONFIG": config_dir}
         subprocess.run(["docker", "login", "ghcr.io", "--username", actor, "--password-stdin"],
                        env=env, input=password, text=True, check=True)
-        digest = publish(local_tag, sha, config, registry_token(actor, password), env)
+        digest = publish(local_tag, sha, config, registry_token(actor, password), env,
+                         previous_digest(sha, password, configuration))
+    print(f"{IMAGE}@{digest} git={sha} platform={PLATFORM} configuration={configuration}", flush=True)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print(f"sha={sha}\ndigest={digest}\nimage={IMAGE}@{digest}", file=output)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:

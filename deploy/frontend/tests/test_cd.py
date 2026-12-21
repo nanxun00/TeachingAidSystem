@@ -184,7 +184,7 @@ class Package(unittest.TestCase):
         self.assertEqual(docker.mock_calls, [])
 
     @patch("engine.decompress")
-    @patch("engine.verify_archive", return_value=CONFIG)
+    @patch("engine.verify_archive", return_value=(CONFIG, DIGEST, [DIGEST]))
     def test_first_install_failure_cleans_candidate(self, verify, decompress):
         (self.cd / "bootstrap.sha").write_text(f"{SHA} {DIGEST}\n")
         docker = Mock()
@@ -199,7 +199,7 @@ class Package(unittest.TestCase):
         self.assertEqual(docker.compose.call_args.args[1:], ("rm", "--stop", "--force", "frontend"))
 
     @patch("engine.decompress")
-    @patch("engine.verify_archive", return_value=CONFIG)
+    @patch("engine.verify_archive", return_value=(CONFIG, DIGEST, [DIGEST]))
     def test_failed_rollback_preserves_journal(self, verify, decompress):
         before = dict(commit_sha=OLD, deployment_id="gha-11-1", image_digest=DIGEST,
                       image_id=DIGEST, result="healthy")
@@ -213,3 +213,26 @@ class Package(unittest.TestCase):
         self.assertTrue((self.cd / "pending.json").exists())
         self.assertEqual(engine.record(self.cd / "image.env"), before)
         self.assertEqual(json.loads((self.cd / "logs" / f"{TASK}.json").read_text())["result"], "rollback_failed")
+
+
+class ImportChecks(unittest.TestCase):
+    def test_import_rejects_wrong_layers_id_or_missing_reference(self):
+        docker = engine.Docker(None, origin="unused")
+        config = "sha256:" + CONFIG
+        version = dict(image_digest=DIGEST, config_digest=config, diff_ids=[DIGEST])
+        for driver, image, layers in (("overlay2", DIGEST, [DIGEST]), ("overlay2", config, []),
+                                      ("overlayfs", DIGEST, [DIGEST]), ("overlayfs", DIGEST, [])):
+            docker.run = Mock(side_effect=["", driver, json.dumps([image, layers, []])])
+            with self.assertRaises(ValueError) as failure:
+                docker.load("archive", version)
+            self.assertEqual(failure.exception.deployment_stage, "image-inspect")
+
+    @patch.dict(os.environ, GITHUB_SHA=SHA, RELEASE_SHA=SHA, RELEASE_DIGEST=DIGEST, RUNNER_TEMP="/tmp",
+                GITHUB_RUN_ID="21", GITHUB_RUN_ATTEMPT="1", GITHUB_REF="refs/heads/main",
+                GITHUB_REPOSITORY="nanxun00/TeachingAidSystem", GITHUB_EVENT_NAME="push")
+    def test_safe_signing_errors(self):
+        for secret, message in (("", "missing or empty"), ("not-a-real-key", "unreadable")):
+            with patch.dict(os.environ, VUE_DEPLOY_SIGNING_PRIVATE_KEY=secret):
+                with self.assertRaisesRegex(runner.SigningError, message) as failure:
+                    runner.main("sign")
+                self.assertNotIn("not-a-real-key", str(failure.exception))

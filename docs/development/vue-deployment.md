@@ -1,6 +1,6 @@
 # Vue 自动部署与服务器初始化
 
-> 状态：第 6 步本地验证完成，生产配置及首次发布待验收 ｜ 2026-12-17 ｜ 供仓库管理员、服务器管理员及发布审批人使用
+> 状态：V1.1 双存储隔离验证通过，生产配置及首次发布待验收 ｜ 2026-12-21 ｜ 供仓库管理员、服务器管理员及发布审批人使用
 
 [Vue 镜像工作流](../../.github/workflows/vue-image.yml)将同一次主仓库 main 推送发布的完整 Git SHA 和 GHCR Digest 交给 [Deploy Vue](../../.github/workflows/deploy-vue.yml)。确认生产环境及审批策略后，Runner 经 SSH 向独立 Vue 入口传输镜像，服务器按摘要离线导入并更新 Vue Compose。生产参数及现场回执见[部署准备清单](vue-server-prep.md)。
 
@@ -12,7 +12,7 @@
 | Vue | 项目 `teaching-aid-vue`，服务 `frontend`，容器 `teaching-aid-vue-frontend`。生产模板暂用回环 `127.0.0.1:18002 → 8080`，投产前检查 |
 | Java 与 Python | 网关把 `/api/` 去掉单个前缀转给 Java `127.0.0.1:18001`。Vue 部署事务只操作自身 Compose，Java 和 Python 独立维护 |
 | 公网文档 | [网关配置片段](../../deploy/frontend/cd/gateway.locations.conf)关闭公网文档和 Actuator。老师和开发人员调试时采用单独受保护入口，文档 HTML、OpenAPI JSON 和关联资源均经过身份认证及角色授权 |
-| 镜像 | `ghcr.io/nanxun00/teaching-aid-vue@sha256:…`，单平台 Linux amd64。Docker 需支持 OCI 归档的 containerd image store，已在 Docker Engine 29.9.2 上验收 |
+| 镜像 | `ghcr.io/nanxun00/teaching-aid-vue@sha256:…`，单平台 Linux amd64。Runner 保持 containerd，目标机可使用传统 overlay2 或 containerd image store |
 | 服务器接入 | 专用账号 `vue-cd`，仅允许受限命令。部署凭据、主机公钥固定配置和签名信任独立于 Java、Python |
 
 Gateway include 由管理员纳入已审批的 Nginx server，确认实际监听 5005、连通性、转发头和请求体大小。已提供默认 20 MiB 请求总量，与 Java 仓库配置对齐，生产上线前核对实配。若有上游 TLS 代理，需用可信链传递浏览器实际 HTTPS scheme 和 Host，按现场配置审核。复核公网入口关闭 `/doc.html`、`/api/v3/api-docs` 及关联路径。受保护调试入口的域名与身份提供方由管理员确认。参考 [Nginx 代理规则](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_pass)。
@@ -37,12 +37,57 @@ Gateway include 由管理员纳入已审批的 Nginx server，确认实际监听
 
 ## 服务器初始化
 
-在实际部署被批准后，由服务器管理员在可信控制台完成以下操作。开始前确认空闲的 5005 和 18002，核对 Java 回环 18001 及 liveness/readiness、Nginx 配置所有权、时钟同步和镜像存储空间。核对 `docker info --format '{{json .DriverStatus}}'` 显示 containerd snapshotter，Python 需 3.11+，另需 Docker Compose、OpenSSH 和支持命令参数正则的 sudo 1.9.10+。
+在实际部署被批准后，由服务器管理员在可信控制台完成以下操作。开始前确认空闲的 5005 和 18002，核对 Java 回环 18001 及 liveness/readiness、Nginx 配置所有权、时钟同步和镜像存储空间。目标机可保留 Docker 29.1.3 overlay2，无需切换存储，Python 需 3.11+，另需 Docker Compose、OpenSSH 和支持命令参数正则的 sudo 1.9.10+。
 
-1. 创建专用系统账号及私有组 `vue-cd`，锁定密码。固定安装根 `/opt/teaching-aid/frontend/cd`。保护父目录，避免部署账号写入程序和配置。
-2. 从同一个经过仓库评审的提交安装文件。以下命令从相应干净 checkout 执行，路径和所有者可用 `namei -l` 检查。应用绑定目录由 root 管理。
+1. **本地 Git Bash**。仅在同步并批准目标提交后打包。先准备两把不同的专用 Ed25519 公钥，私钥留在安全位置。使用 Git 原始字节以避免换行转换。Runner 专用的 `runner.py` 和 `check-version.sh` 不安装到服务器。
 
    ```bash
+   (
+   set -euo pipefail
+   rev=$(git rev-parse origin/main)
+   echo "$rev"
+   keys="$HOME/.ssh/teaching-aid-vue"
+   pkg=$(mktemp -d)
+   mkdir -p "$pkg/deploy/frontend/cd"
+   for file in cd/{deploy.sh,receive,engine.py,image.py,protocol.py,gateway.locations.conf,vue.sudoers} compose.yaml; do
+     git show "$rev:deploy/frontend/$file" > "$pkg/deploy/frontend/$file"
+   done
+   cp "$keys"/vue_cd_{login,signing}.pub "$pkg/"
+   printf '%s\n' "$rev" > "$pkg/source.sha"
+   tar -C "$pkg" -czf "$pkg.tar.gz" .
+   sha256sum "$pkg.tar.gz"
+   )
+   ```
+
+2. **Xftp 和 Xshell**。用管理员账号把上面的归档上传为 `~/vue-cd-init.tar.gz`。仅用于首次安装。先确认共享父目录由 root 管理且其他用户不可写，无符号链接。若安装路径或账号已存在，请先核对来源。以下各代码块在同一 Bash 会话按顺序执行，任一步失败立即停止。
+
+   ```bash
+   bash
+   ```
+
+   ```bash
+   set -euo pipefail
+   read -rp '输入本地归档 SHA-256: ' sum
+   [[ $sum =~ ^[0-9a-f]{64}$ ]] || exit 1
+   printf '%s  %s\n' "$sum" "$HOME/vue-cd-init.tar.gz" | sha256sum -c -
+   cd "$(mktemp -d)"
+   tar -xzf "$HOME/vue-cd-init.tar.gz"
+   cat source.sha
+   ssh-keygen -lf vue_cd_login.pub
+   ssh-keygen -lf vue_cd_signing.pub
+   sudo namei -l /opt/teaching-aid
+   ```
+
+   核对 SHA 和两个公钥指纹，确认不同且符合审批记录。共享父目录缺失时由管理员先创建。
+
+   ```bash
+   for path in /opt/teaching-aid/frontend /home/vue-cd /etc/sudoers.d/vue-cd; do
+     if sudo test -e "$path" || sudo test -L "$path"; then echo "已存在 $path"; exit 1; fi
+   done
+   sudo visudo -cf deploy/frontend/cd/vue.sudoers
+   sudo groupadd --system vue-cd
+   sudo useradd --system -g vue-cd -d /home/vue-cd -M -s /bin/sh -p '*' vue-cd
+   sudo install -d -o root -g vue-cd -m 0750 /home/vue-cd /home/vue-cd/.ssh
    vue_dir=/opt/teaching-aid/frontend/cd
    sudo install -d -o root -g vue-cd -m 0750 /opt/teaching-aid/frontend "$vue_dir"
    sudo install -d -o vue-cd -g vue-cd -m 0700 "$vue_dir/incoming"
@@ -53,17 +98,33 @@ Gateway include 由管理员纳入已审批的 Nginx server，确认实际监听
    sudo install -o root -g root -m 0600 deploy/frontend/compose.yaml "$vue_dir/release-compose.yaml"
    printf '%s\n' teaching-aid-vue frontend | sudo tee "$vue_dir/target" >/dev/null
    sudo chmod 0600 "$vue_dir/target"
-   sudo visudo -cf deploy/frontend/cd/vue.sudoers
    sudo install -o root -g root -m 0440 deploy/frontend/cd/vue.sudoers /etc/sudoers.d/vue-cd
    sudo visudo -c
    ```
 
-3. 安装审定的 Vue 签名公钥到 root 管理的 `allowed_signers`，登录公钥写入 root 管理的 `vue-cd` 授权文件。下面的尖括号字段替换为公钥内容。
+3. **Xshell**。安装公钥并验收。下方离线 Compose 解析仅使用合成 ID，不启动服务。环境变量 `VUE_IMAGE_REF` 由部署引擎提供，不写入服务器环境文件或 GitHub Variables。
 
-   ```text
-   vue-deploy namespaces="teaching-aid-vue-deploy" ssh-ed25519 <VUE_SIGNING_PUBLIC_KEY>
-   restrict,command="/opt/teaching-aid/frontend/cd/receive" ssh-ed25519 <VUE_LOGIN_PUBLIC_KEY>
+   ```bash
+   awk '{print "vue-deploy namespaces=\"teaching-aid-vue-deploy\" " $1 " " $2}' vue_cd_signing.pub > signers
+   awk '{print "restrict,command=\"/opt/teaching-aid/frontend/cd/receive\" " $1 " " $2}' vue_cd_login.pub > authorized
+   sudo install -o root -g root -m 0600 signers "$vue_dir/allowed_signers"
+   sudo install -o root -g vue-cd -m 0640 authorized /home/vue-cd/.ssh/authorized_keys
+   sudo sshd -t
+   sudo -l -U vue-cd
+   sudo -u vue-cd test -x "$vue_dir/receive"
+   sudo -u vue-cd test -w "$vue_dir/incoming"
+   sudo -u vue-cd test ! -w "$vue_dir/deploy.sh"
+   sudo -u vue-cd test ! -w /var/run/docker.sock
+   for file in deploy.sh receive engine.py image.py protocol.py gateway.locations.conf; do
+     sudo cmp "deploy/frontend/cd/$file" "$vue_dir/$file"
+   done
+   for file in compose.yaml release-compose.yaml; do
+     sudo cmp deploy/frontend/compose.yaml "$vue_dir/$file"
+   done
+   sudo env VUE_IMAGE_REF="sha256:$(printf '%064d' 0)" docker compose -f "$vue_dir/compose.yaml" config --quiet
    ```
+
+   预期所有检查退出 0，sudo 仅授权带限定参数的 deploy.sh。SSH 端口 8848，固定主机公钥使用 `[主机]:8848 ssh-ed25519 公钥`。初始化到此暂停。以下操作需另行批准。
 
    对此账号保留公钥认证，禁密码、TTY、转发、用户 RC 及任意命令。通过可信会话先运行 `sshd -t`，再按生产变更窗口应用策略。确认 root 程序、配置以及其父目录均无符号链接并且对部署账号不可写。
 4. 由管理员在实际 Nginx server 加入 `include /opt/teaching-aid/frontend/cd/gateway.locations.conf;`。记录现有配置备份。按批准的站点绑定配置 5005 并执行 `nginx -t`，审查端口和 TLS 方案后重载。服务器在 root 专用的 `site.json` 写入批准的探针入口。实际 HTTPS 可用时使用浏览器合法的入口源，需能从宿主机访问并验证证书。如果 Nginx 有可探测的本地明文监听，则可选择 `http://127.0.0.1:5005`。正式公网 HTTPS 在第 7 步单独核对。
@@ -75,11 +136,31 @@ Gateway include 由管理员纳入已审批的 Nginx server，确认实际监听
 5. 根据审核通过的发布回执，首次安装时由 root 填写 `bootstrap.sha`，内容是一行 `<完整 Git SHA> <sha256:镜像 Digest>`，权限 0600。核对确实无同名旧容器。部署程序只按这一对值接受首装，事务开始后消耗许可。首装失败且无历史可恢复时清理候选，再由管理员审核新许可。
 6. 配置 Environment 审批及凭据后，用批准的 main 发布触发首次生产部署。仓库变量置 true 前核对站点参数、签名信任和独占端口。PR 与手动镜像冒烟不触发生产部署。
 
+## V1.1 离线导入
+
+保留 TAV1 四帧协议及 Vue 专用 SSHSIG。签名覆盖清单，清单固定归档、版本历史、安装的五份程序文件和一份网关配置及 release-compose.yaml 的摘要。活动模板必须逐字节一致。由已验签归档的 manifest 取得 config Digest，再从校验过的 config 取得有序 RootFS DiffIDs。两种存储均在 load 后逐层比对。传统 overlay2 按完整 config ID 查验和启动，containerd 按仓库@Digest 查验 RepoDigests 并启动。首装许可仍填 GHCR manifest Digest。记录保留 image_digest、config_digest、image_id，回滚不解析可变标签。
+
+仅在隔离测试机运行以下专项演练，需本地已有测试镜像。外层 Docker 使用 containerd 导出归档。内层 Docker 断网且不挂载宿主目录。测试替代 GHCR、Git 历史与网关，实际执行签名、导入、Compose、探活、标签改指后的故障回滚及首装失败清理。
+
+```bash
+(
+set -euo pipefail
+node=$(docker run --pull never -d --privileged --network none docker:29.1.3-dind dockerd --host=unix:///var/run/docker.sock --storage-driver=overlay2 --feature containerd-snapshotter=false)
+trap 'docker rm -fv "$node"' EXIT
+for attempt in {1..30}; do
+  if docker exec "$node" docker info >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+test "$(docker exec "$node" docker info --format '{{.Driver}}')" = overlay2
+VUE_TEST_DIND="$node" python3 -B deploy/frontend/tests/integration.py teaching-aid-vue:local '' ''
+)
+```
+
 ## 事务及回滚验收
 
 Runner 验证 SHA 位于 main 的第一父历史，确认其后没有 Vue 相关变更，再按发布 Digest 拉取镜像。使用 `docker save` 和 gzip，并核对归档确实含原始 OCI Digest、完整 Blob 清单及镜像来源标签。签名清单同时绑定归档校验和、版本、第一父提交历史、候选配置摘要、任务 ID 和服务器已审批代码及 Compose 的文件摘要。SSH 主机身份固定，上传仅允许有大小限制的四个顺序帧，禁止动态路径。
 
-服务器加独占锁后验签、重新计算摘要并核对过期时间。签名清单有效期为 45 分钟，两端系统时钟需同步。拒绝重复任务、已部署提交和不包含当前健康版本的祖先列表。强制从本地 Digest 启动，启动后核对容器身份、Docker 健康和回环 `/healthz`。通过已批准的 Nginx 入口重新探测首页、直达路由和实际引用的 JS/CSS，与候选容器内容比对。这些健康探针覆盖 Vue 服务与入口，Java 业务健康另行验收。
+服务器加独占锁后验签、重新计算摘要并核对过期时间。签名清单有效期为 45 分钟，两端系统时钟需同步。拒绝重复任务、已部署提交和不包含当前健康版本的祖先列表。强制按已核验的本地不可变引用启动，启动后核对容器身份、Docker 健康和回环 `/healthz`。通过已批准的 Nginx 入口重新探测首页、直达路由和实际引用的 JS/CSS，与候选容器内容比对。这些健康探针覆盖 Vue 服务与入口，Java 业务健康另行验收。
 
 - 成功时原子更新 `image.env`，写入当前 SHA、Digest、配置摘要、任务 ID，并在 `logs/` 保存前一版及结果。Runner 仅接受对应该任务、SHA 和 Digest 的零退出码回执。
 - 切换失败时恢复上一份本地可用镜像并复验。首次启动失败时移除本次候选。回滚失败保留 `pending.json` 和 `rollback_failed` 记录供管理员核查。
@@ -118,7 +199,7 @@ bash deploy/frontend/tests/ssh.sh
 
 | 顺序 | 管理员或维护者操作 | 进入下一项的依据 |
 | --- | --- | --- |
-| 1 | 准备并审批现场参数。确认域名、TLS 终止、5005 和 18002 占用、Java 18001、Docker containerd、Nginx 配置及恢复点。核对 Java 客户端和 `APPLICATION_URL` | 从实际用户网络能访问批准的 HTTPS 入口。Java 探针正常 |
+| 1 | 准备并审批现场参数。确认域名、TLS 终止、5005 和 18002 占用、Java 18001、Docker 存储模式、Nginx 配置及恢复点。核对 Java 客户端和 `APPLICATION_URL` | 从实际用户网络能访问批准的 HTTPS 入口。Java 探针正常 |
 | 2 | 配置本页列出的 Variables、Secrets、独立账号和固定主机公钥，安装同一评审提交的收件程序、Compose 和入口片段 | Environment 仅允 main、必须审批、禁止自审。语法、权限及主机指纹均通过 |
 | 3 | 在批准窗口开启发布和部署变量，通过受审的 Vue 相关 main 推送发起首次运行。等发布输出 SHA 和 Digest，再在服务器填写 `bootstrap.sha` | GHCR 发布成功，摘要与 main 对应。审批人核对首装许可后才批准部署作业 |
 | 4 | 核对 Runner 回执、实际运行镜像与 `image.env`。验收 HTTPS、页面直达、静态文件、三端登录与会话过期、上传下载、公开文档关闭及受保护入口授权 | 记录运行链接、SHA/Digest、探针和联调结果 |

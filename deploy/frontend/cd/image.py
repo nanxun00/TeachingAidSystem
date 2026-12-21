@@ -81,4 +81,8 @@ def verify_archive(path, expected, sha):
                    blob_name(manifest["config"]["digest"]),
                    *(blob_name(layer["digest"]) for layer in manifest["layers"])}
         require(set(members) - {"repositories"} == allowed, "unexpected image blobs")
-        return labels["io.teaching-aid.vue.configuration-sha256"]
+        layers = config["rootfs"]["diff_ids"]
+        require(config["rootfs"]["type"] == "layers" and isinstance(layers, list)
+                and len(layers) == len(manifest["layers"])
+                and all(re.fullmatch(DIGEST, layer) for layer in layers), "invalid signed rootfs")
+        return labels["io.teaching-aid.vue.configuration-sha256"], manifest["config"]["digest"], layers

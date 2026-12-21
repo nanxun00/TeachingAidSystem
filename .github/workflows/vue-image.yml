@@ -95,6 +95,7 @@ jobs:
     timeout-minutes: 12
     permissions:
       contents: read
+      actions: read
       packages: write
     concurrency:
       group: vue-image-ghcr-main
@@ -159,6 +160,10 @@ jobs:
       contents: read
       packages: read
     uses: ./.github/workflows/deploy-vue.yml
+    secrets:
+      VUE_DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.VUE_DEPLOY_SSH_PRIVATE_KEY }}
+      VUE_DEPLOY_SIGNING_PRIVATE_KEY: ${{ secrets.VUE_DEPLOY_SIGNING_PRIVATE_KEY }}
+      VUE_DEPLOY_KNOWN_HOSTS: ${{ secrets.VUE_DEPLOY_KNOWN_HOSTS }}
     with:
       sha: ${{ needs.publish.outputs.sha }}
       digest: ${{ needs.publish.outputs.digest }}

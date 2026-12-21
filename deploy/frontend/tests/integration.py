@@ -1,5 +1,6 @@
 """Opt-in acceptance with real Docker Compose, index probes and temporary signatures."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
 import io
 import json
 from pathlib import Path
@@ -24,6 +25,40 @@ def docker(*args, data=None, check=True):
 class FastTestDocker(engine.Docker):
     def healthy(self, version, seconds=15):
         return super().healthy(version, seconds)
+
+
+class DinD(FastTestDocker):
+    """Run only the target side inside a disposable offline Docker 29.1.3 daemon."""
+    def connect(self, node):
+        info, = json.loads(docker("container", "inspect", node))
+        if (info["Config"]["Image"] != "docker:29.1.3-dind"
+                or info["HostConfig"]["NetworkMode"] != "none"
+                or any(m["Type"] == "bind" for m in info["Mounts"])):
+            raise ValueError("need isolated DinD")
+        self.node = info["Id"]
+        docker("exec", self.node, "mkdir", "-p", str(self.cd))
+        self.copy(self.cd / "compose.yaml")
+        print("Target:", self.run("info", "--format", "{{.ServerVersion}} {{.Driver}}"),
+              self.run("compose", "version"), flush=True)
+
+    def copy(self, path):
+        with path.open("rb") as source:
+            subprocess.run(["docker", "exec", "-i", self.node, "tee", str(path)], stdin=source,
+                           stdout=subprocess.DEVNULL, timeout=90, check=True)
+
+    def run(self, *args, reference="", timeout=20):
+        return subprocess.check_output(
+            ["docker", "exec", "-e", "VUE_IMAGE_REF=" + reference, self.node, "docker", *args],
+            text=True, timeout=timeout).strip()
+
+    def load(self, archive, version):
+        docker("exec", self.node, "mkdir", "-p", str(archive.parent))
+        self.copy(archive)
+        identity = super().load(archive, version)
+        if self.run("info", "--format", "{{.Driver}}") == "overlay2":
+            if identity != version["config_digest"]:
+                raise AssertionError("wrong classic image ID")
+        return identity
 
 
 class DockerAcceptance(unittest.TestCase):
@@ -65,7 +100,22 @@ class DockerAcceptance(unittest.TestCase):
         self.thread.start()
         self.addCleanup(self.gateway.shutdown)
         origin = urlsplit(f"http://127.0.0.1:{self.gateway.server_port}")
-        self.deploy_docker = FastTestDocker(self.cd, self.project, self.container, self.port, origin)
+        node = os.environ.get("VUE_TEST_DIND")
+        target = DinD if node else FastTestDocker
+        self.deploy_docker = target(self.cd, self.project, self.container, self.port, origin)
+        if node:
+            self.deploy_docker.connect(node)
+            original = engine.get
+
+            def fetch(address, path):
+                if address == internal:
+                    return subprocess.check_output(["docker", "exec", self.deploy_docker.node,
+                                                    "wget", "-qO-", internal.geturl() + path], timeout=6)
+                return original(address, path)
+
+            probe = patch.object(engine, "get", fetch)
+            probe.start()
+            self.addCleanup(probe.stop)
         self.addCleanup(self.cleanup)
         self.tags = []
         for reference, role in ((JAVA_FIXTURE, "java"), (PYTHON_FIXTURE, "python")):
@@ -157,6 +207,10 @@ LABEL org.opencontainers.image.source="{protocol.SOURCE}" \\
         self.send("gha-2-1", second)
         live = engine.record(self.cd / "image.env")
         self.assertEqual(live["image_digest"], second[1])
+        if engine.image_ref(live) == live["image_id"]:
+            # Redirect the mutable tag to the older image before triggering rollback.
+            self.deploy_docker.run("image", "tag", f"{protocol.IMAGE}:{first[0]}",
+                                   f"{protocol.IMAGE}:{second[0]}")
         broken = self.make_release("gha-3-1", [second[0], first[0]], broken=True)
         with self.assertRaises((ValueError, TimeoutError, subprocess.CalledProcessError)):
             self.send("gha-3-1", broken)

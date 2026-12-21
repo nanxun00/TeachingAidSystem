@@ -164,3 +164,7 @@ PR #19 两次在构建容器内下载 Maven 3.9.16 ZIP 失败，日志没有 HTT
 ## 2026-12-17 — Java CI 与数据库部署准入
 
 Java Image #9 和 #10 因探针配置回归在 ProductionConfigurationTest 失败。恢复两个 Actuator 探针的鉴权、响应与日志例外，生产 Liquibase 和 SQL 初始化保持关闭。默认 changelog 保留历史身份，隔离八项清理，并独立补齐师生性别列。MySQL 8.4 以真实 5ff3dab 资源验证旧库，空库执行 38 项，复跑无变更。Java CD 从签名保护的基线验证结构和校验和，拒绝异常锁和缺失索引。上线步骤及剩余风险见[数据库部署准入](java-database-deployment-risk.md#数据库准入与迁移流程)。
+
+## 2026-12-21 — Vue CD V1.1 离线导入与发布重试
+
+基于本地 origin/main e2fd60b，参考 Java #31、#34。发布重试核对原运行成功回执和公开配置。传统 overlay2 按签名归档推导的 config ID 部署，containerd 保留 manifest 引用。新增脱敏阶段诊断和[初始化命令](vue-deployment.md#服务器初始化)。8 项发布、21 项部署专项检查通过。Docker 29.1.3 overlay2（Compose 5.0.0）及 29.9.2 containerd 均完成真实离线导入、升级、故障回滚和首装失败清理。GHCR 与 Git 历史使用替身。远端增量、GitHub 重试和生产 Compose 2.40.3 待验证，暂不发布。
