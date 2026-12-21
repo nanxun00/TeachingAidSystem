@@ -1,7 +1,7 @@
 name: teaching-aid-vue
 services:
   frontend:
-    image: ghcr.io/nanxun00/teaching-aid-vue@${VUE_IMAGE_DIGEST:?verified digest required}
+    image: ${VUE_IMAGE_REF:?verified immutable image required}
     pull_policy: never
     container_name: teaching-aid-vue-frontend
     user: "101:101"

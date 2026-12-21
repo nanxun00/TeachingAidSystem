@@ -2,6 +2,13 @@ name: Deploy Vue
 
 on:
   workflow_call:
+    secrets:
+      VUE_DEPLOY_SSH_PRIVATE_KEY:
+        required: true
+      VUE_DEPLOY_SIGNING_PRIVATE_KEY:
+        required: true
+      VUE_DEPLOY_KNOWN_HOSTS:
+        required: true
     inputs:
       sha:
         required: true
@@ -60,6 +67,16 @@ jobs:
       group: teaching-aid-vue-production
       cancel-in-progress: false
     steps:
+      - name: Check vue-production bindings
+        env:
+          READY: >-
+            ${{ secrets.VUE_DEPLOY_SSH_PRIVATE_KEY != '' && secrets.VUE_DEPLOY_SIGNING_PRIVATE_KEY != '' &&
+                secrets.VUE_DEPLOY_KNOWN_HOSTS != '' && vars.VUE_DEPLOY_HOST != '' && vars.VUE_DEPLOY_PORT != '' }}
+        run: |
+          if [[ "$READY" != true ]]; then
+            echo "::error::Check vue-production deployment secrets and SSH endpoint variables."
+            exit 1
+          fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.sha }}

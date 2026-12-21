@@ -1,4 +1,5 @@
 """Privileged deployment transaction. Entrypoint is deploy.sh, never the uploaded code."""
+from contextlib import contextmanager
 import fcntl
 import http.client
 import json
@@ -115,16 +116,37 @@ def probe(port, entry):
     return all(get(entry, path) == get(direct, path) for path in paths)
 
 
+@contextmanager
+def stage(name):
+    try:
+        yield
+    except Exception as error:
+        # Keep the innermost failing operation, never subprocess output or arguments.
+        if not hasattr(error, "deployment_stage"):
+            error.deployment_stage = name
+        raise
+
+
+def image_ref(version):
+    digest = version["image_digest"]
+    require(re.fullmatch(DIGEST, digest), "invalid manifest digest")
+    # Only the trusted transaction record can select the verified classic image ID.
+    if "config_digest" in version and version.get("image_id") == version["config_digest"]:
+        require(re.fullmatch(DIGEST, version["image_id"]), "invalid config digest")
+        return version["image_id"]
+    return IMAGE + "@" + digest
+
+
 class Docker:
     def __init__(self, cd, project=PROJECT, container=CONTAINER, frontend_port=18002, origin=None):
         self.cd, self.project, self.container = cd, project, container
         self.frontend_port = frontend_port
         self.origin = origin or site_origin(cd)
 
-    def run(self, *args, digest="", timeout=20):
+    def run(self, *args, reference="", timeout=20):
         result = subprocess.run(["/usr/bin/docker", "--host", "unix:///var/run/docker.sock", *args],
                                 cwd=self.cd, env=dict(PATH="/usr/bin:/bin", HOME=str(Path.home()),
-                                                     VUE_IMAGE_DIGEST=digest),
+                                                     VUE_IMAGE_REF=reference),
                                 capture_output=True, timeout=timeout, text=True, check=True)
         return result.stdout.strip()
 
@@ -134,14 +156,14 @@ class Docker:
     def compose(self, version, *args):
         return self.run("compose", "--project-directory", str(self.cd.parent), "--project-name",
                         self.project, "--env-file", "/dev/null", *self.templates(),
-                        *args, digest=version["image_digest"], timeout=150)
+                        *args, reference=image_ref(version), timeout=150)
 
     def config(self, version):
         cfg = json.loads(self.compose(version, "config", "--format", "json"))
         service = cfg["services"]["frontend"]
         port, = service["ports"]
         require(set(cfg["services"]) == {"frontend"} and cfg["name"] == self.project
-                and service["image"] == IMAGE + "@" + version["image_digest"]
+                and service["image"] == image_ref(version)
                 and service["container_name"] == self.container and service["pull_policy"] == "never"
                 and service["user"] == "101:101" and service["read_only"]
                 and set(service["cap_drop"]) == {"ALL"} and service["security_opt"] == ["no-new-privileges:true"]
@@ -150,13 +172,24 @@ class Docker:
                 and port["target"] == 8080, "unexpected production configuration")
 
     def image_id(self, version):
-        return self.run("image", "inspect", "--format", "{{.Id}}", IMAGE + "@" + version["image_digest"])
+        return self.run("image", "inspect", "--format", "{{.Id}}", image_ref(version))
 
     def load(self, archive, version):
-        self.run("image", "load", "--input", str(archive), timeout=240)
-        identity = self.image_id(version)
-        require(re.fullmatch(DIGEST, identity), "digest unavailable after import")
-        return identity
+        with stage("image-load"):
+            self.run("image", "load", "--input", str(archive), timeout=240)
+        with stage("image-inspect"):
+            classic = self.run("info", "--format", "{{.Driver}}") == "overlay2"
+            config = version["config_digest"]
+            ref = config if classic else IMAGE + "@" + version["image_digest"]
+            identity, layers, digests = json.loads(self.run(
+                "image", "inspect", "--format", "[{{json .Id}},{{json .RootFS.Layers}},{{json .RepoDigests}}]", ref))
+            require(re.fullmatch(DIGEST, identity) and layers == version["diff_ids"],
+                    "loaded image layers differ from signed config")
+            if classic:
+                require(identity == config, "loaded image differs from signed config")
+            else:
+                require(ref in (digests or []), "missing verified manifest reference")
+            return identity
 
     def live(self):
         ids = self.run("ps", "-aq", "--no-trunc", "--filter", f"name=^/{self.container}$")
@@ -181,7 +214,7 @@ class Docker:
         while time.monotonic() < deadline:
             data = self.live()
             require(data and data["Image"] == version["image_id"]
-                    and data["Config"]["Image"] == IMAGE + "@" + version["image_digest"]
+                    and data["Config"]["Image"] == image_ref(version)
                     and data["State"]["Status"] == "running" and data["RestartCount"] == 0,
                     "wrong image or container state")
             status = data["State"]["Health"]["Status"]
@@ -211,8 +244,10 @@ def recover(cd, docker):
         try:
             if previous:
                 docker.config(previous)
-                docker.up(previous)
-                docker.healthy(previous)
+                with stage("rollback-start"):
+                    docker.up(previous)
+                with stage("rollback-health"):
+                    docker.healthy(previous)
                 atomic(cd / "image.env", previous)
             elif docker.live():
                 docker.compose(txn, "rm", "--stop", "--force", "frontend")
@@ -234,7 +269,8 @@ def deploy(cd, docker, sha, task, stream):
                 unpack(stream, work)
             finally:
                 signal.alarm(0)
-            meta, ancestors = verify(work, cd, sha, task)
+            with stage("signature-and-policy"):
+                meta, ancestors = verify(work, cd, sha, task)
             release = cd / "releases" / task
             journal = cd / "pending.json"
             state, backup = cd / "image.env", cd / "backups/image.env"
@@ -257,17 +293,22 @@ def deploy(cd, docker, sha, task, stream):
                 require(not docker.live() and not permit.is_symlink()
                         and permit.read_text().strip() == sha + " " + meta["image_digest"],
                         "first deployment requires explicit pinned authorization")
-            docker.config(meta)
-            archive = work / "image.tar"
-            decompress(work / "image.tar.gz", archive)
-            require(verify_archive(archive, meta["image_digest"], sha) == meta["configuration"],
-                    "unexpected configuration hash in image")
-            image_id = docker.load(archive, meta)
+            with stage("compose-config"):
+                docker.config(meta)
+            with stage("archive-verify"):
+                archive = work / "image.tar"
+                decompress(work / "image.tar.gz", archive)
+                configuration, config_digest, layers = verify_archive(archive, meta["image_digest"], sha)
+                require(configuration == meta["configuration"], "unexpected configuration hash in image")
+            image_id = docker.load(archive, dict(meta, config_digest=config_digest, diff_ids=layers))
             release.mkdir(mode=0o700)
             for file in ("manifest.json", "manifest.sig", "allowed-versions", "image.tar.gz"):
                 os.rename(work / file, release / file)
             txn = dict(commit_sha=sha, image_digest=meta["image_digest"], deployment_id=task,
-                       image_id=image_id, configuration=meta["configuration"], started=now(), result="pending", previous=previous)
+                       image_id=image_id, config_digest=config_digest, configuration=configuration,
+                       started=now(), result="pending", previous=previous)
+            with stage("compose-config"):
+                docker.config(txn)
             result = cd / "logs" / (task + ".json")
             if previous:
                 atomic(backup, previous)
@@ -276,8 +317,10 @@ def deploy(cd, docker, sha, task, stream):
             atomic(result, txn)
             atomic(journal, txn)
             try:
-                docker.up(txn)
-                docker.healthy(txn)
+                with stage("start"):
+                    docker.up(txn)
+                with stage("health"):
+                    docker.healthy(txn)
                 current = dict(txn, finished=now(), result="healthy")
                 del current["previous"]
                 atomic(state, current)
@@ -306,4 +349,5 @@ if __name__ == "__main__":
         trusted(CD)
         deploy(CD, Docker(CD), sys.argv[1], sys.argv[2], sys.stdin.buffer)
     except Exception as error:
-        sys.exit("Vue deployment failed: " + type(error).__name__)
+        phase = getattr(error, "deployment_stage", "transaction")
+        sys.exit(f"Vue deployment failed: {type(error).__name__} at {phase}")

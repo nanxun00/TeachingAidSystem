@@ -27,7 +27,7 @@
 | `VUE_RELEASE_CLIENT_ID` | 启用发布后必填。由 Java 管理员确认已启用并支持 `ACCOUNT`。空值及已知 CI 或本地占位值会使构建步骤失败 |
 | `VUE_RELEASE_API_DOC_BASE_URL` | 可留空，让页面沿用同源地址。填写时使用经批准的公开 HTTPS 地址。文档入口和鉴权仍由后续联调确定 |
 
-发布镜像为 `ghcr.io/nanxun00/teaching-aid-vue:<完整提交 SHA>`。发布作业串行执行，并校验 GHCR 返回的 manifest 摘要和镜像配置。已有 SHA 标签指向同一镜像时复用，指向不同镜像时失败。工作流不写 `latest`。正式配置发生变化时，通过新的受审提交触发发布，已有 SHA 标签的内容保留。工作流摘要及作业输出记录 Git SHA、镜像 Digest，摘要同时记录架构、配置摘要和运行编号。发布模式的镜像归档保留一天。
+发布镜像为 `ghcr.io/nanxun00/teaching-aid-vue:<完整提交 SHA>`。发布作业串行执行，并校验 GHCR 返回的 manifest 摘要和镜像配置。已有 SHA 标签指向同一镜像时复用，指向不同镜像时失败。同一次 main push 的重新运行通过 actions: read 查找最早成功发布作业的唯一回执，核对 SHA、平台、公开配置摘要及 GHCR 实际 Digest。匹配时沿用原 Digest，即使重建的 config ID 改变也不重推。已有成功记录但日志不可用、回执歧义或摘要变化时停止。工作流不写 `latest`。正式配置发生变化时，通过新的受审提交触发发布，已有 SHA 标签的内容保留。工作流摘要及作业输出记录 Git SHA、镜像 Digest，摘要同时记录架构、配置摘要和运行编号。发布模式的镜像归档保留一天。
 
 ## PR 与发布验收
 
@@ -44,4 +44,4 @@
 
 PR #21 和 main 的源码检查与镜像冒烟已通过。main 发布作业跳过，尚未取得该运行的可部署 Digest。详见[生产部署准备与验收清单](vue-server-prep.md#已核对的交付)。
 
-如另行启用 `VUE_CD_ENABLED`，main 发布成功会进入独立 Vue 生产审批和 SSH 交付。镜像发布、部署工作流及生产机采用支持 OCI 归档的 containerd image store，该格式允许离线检验与按 Digest 启动。参见 [Docker containerd image store](https://docs.docker.com/engine/storage/containerd/)及[Vue 自动部署](vue-deployment.md)。
+如另行启用 `VUE_CD_ENABLED`，main 发布成功会进入独立 Vue 生产审批和 SSH 交付。Runner 使用 containerd 导出 OCI 归档，服务器支持 containerd 和传统 overlay2。参见 [Docker containerd image store](https://docs.docker.com/engine/storage/containerd/)及[Vue 自动部署](vue-deployment.md)。

@@ -76,6 +76,39 @@ class PublishTest(unittest.TestCase):
             publish.publish(LOCAL, SHA, DIGEST, "fake", {})
         docker.assert_not_called()
 
+    @patch("publish.subprocess.run")
+    @patch("publish.registry_manifest")
+    def test_retry_pins_first_digest_even_when_rebuild_differs(self, manifest, docker):
+        manifest.return_value = DIGEST, CONFIG
+        self.assertEqual(publish.publish(LOCAL, SHA, DIGEST, "fake", {}, DIGEST), DIGEST)
+        for remote in (None, (CONFIG, CONFIG)):
+            manifest.return_value = remote
+            with self.assertRaises(ValueError):
+                publish.publish(LOCAL, SHA, CONFIG, "fake", {}, DIGEST)
+        docker.assert_not_called()
+
+    @patch.dict("os.environ", GITHUB_RUN_ID="42", GITHUB_RUN_ATTEMPT="3")
+    @patch("publish.urlopen")
+    def test_first_success_same_run_sha_and_configuration(self, request):
+        job = dict(name="Publish the tested Vue image", id=11, run_id=42, head_sha=SHA,
+                   run_attempt=1, conclusion="success")
+        jobs = [dict(job, id=12, run_attempt=2), job]
+        record = (f"2026-12-21T00:00:00Z {publish.IMAGE}@{DIGEST} git={SHA} "
+                  f"platform=linux/amd64 configuration={CONFIGURATION}\r\n").encode()
+        for logs in (record, b"", record * 2, record.replace(CONFIGURATION.encode(), b"0" * 64)):
+            request.side_effect = [BytesIO(json.dumps(dict(jobs=jobs, total_count=2)).encode()), BytesIO(logs)]
+            if logs == record:
+                self.assertEqual(publish.previous_digest(SHA, "fake", CONFIGURATION), DIGEST)
+                self.assertTrue(request.call_args.args[0].full_url.endswith("/jobs/11/logs"))
+                self.assertNotIn("Authorization", request.call_args.args[0].headers)
+            else:
+                with self.assertRaises(RuntimeError):
+                    publish.previous_digest(SHA, "fake", CONFIGURATION)
+        for change in (dict(head_sha="b"*40), dict(run_id=43), dict(conclusion="failure"),
+                       dict(run_attempt=3), dict(name="other")):
+            request.side_effect = [BytesIO(json.dumps(dict(jobs=[dict(job, **change)], total_count=1)).encode())]
+            self.assertIsNone(publish.previous_digest(SHA, "fake", CONFIGURATION))
+
     @patch("publish.urlopen")
     def test_only_known_registry_404_allows_creation(self, request):
         for status, code in ((404, "MANIFEST_UNKNOWN"), (404, "NAME_UNKNOWN"),
