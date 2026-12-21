@@ -4,7 +4,7 @@ application:
   # Refresh Token Cookie 来源白名单全部取此值，是域名配置的唯一来源。
   # TODO 上线前必须将 * 替换为真实前端 HTTPS 域名（如 https://example.com，末尾不带斜杠），
   #      禁止使用 continew 框架的演示域名。
-  url: ${APPLICATION_URL}
+  url: '*'
   # 是否为生产环境
   production: true
 
@@ -24,13 +24,13 @@ continew-starter.refresh-token:
 --- ### 服务器配置
 server:
   # HTTP 端口（默认 8080）
-  port: ${SERVER_PORT:8080}
+  port: 18000
 
 --- ### 数据源配置
 spring.datasource:
   type: com.zaxxer.hikari.HikariDataSource
   # 请务必提前创建好名为 continew_admin 的数据库，如果使用其他数据库名请注意同步修改 DB_NAME 配置
-  url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:continew_admin}?connectionTimeZone=Asia/Shanghai&sslMode=${deployment.mysql.ssl-mode:VERIFY_IDENTITY}&useUnicode=true&characterEncoding=utf8&rewriteBatchedStatements=true&autoReconnect=true&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true
+  url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:continew_admin}?connectionTimeZone=Asia/Shanghai&useSSL=true&useUnicode=true&characterEncoding=utf8&rewriteBatchedStatements=true&autoReconnect=true&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true
   username: ${DB_USER:root}
   password: ${DB_PWD}
   driver-class-name: com.mysql.cj.jdbc.Driver
@@ -54,10 +54,12 @@ spring.datasource:
     max-lifetime: 1800000
 ## Liquibase 配置
 spring.liquibase:
-  # Database releases use a separate privileged migration session.
-  enabled: false
+  # 是否启用
+  enabled: true
+  # 配置文件路径（默认变更日志不含 DELETE/DROP TABLE 清理脚本）
   change-log: classpath:/db/changelog/db.changelog-master.yaml
-spring.sql.init.mode: never
+  # 如确需执行破坏性清理，先备份数据库，再显式切换为：
+  # classpath:/db/changelog/db.changelog-cleanup.yaml
 
 --- ### 缓存配置
 spring.data:
@@ -239,8 +241,6 @@ sa-token:
     # 安全配置：排除（放行）路径配置
     security.excludes:
       - /error
-      - /actuator/health/liveness
-      - /actuator/health/readiness
       # 静态资源
       - /*.html
       - /*/*.html
@@ -261,7 +261,7 @@ sa-token:
 
 --- ### Snail Job 配置
 snail-job:
-  enabled: ${SNAIL_JOB_ENABLED:false}
+  enabled: true
   ## 服务端配置（任务调度中心）
   server:
     # 服务端地址
