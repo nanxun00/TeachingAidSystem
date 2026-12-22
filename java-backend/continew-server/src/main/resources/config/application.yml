@@ -224,6 +224,9 @@ nextdoc4j:
 
 --- ### 全局响应配置
 continew-starter.web.response:
+  exclude-urls:
+    - /actuator/health/liveness
+    - /actuator/health/readiness
   # 是否开启国际化（默认：false）
   i18n: false
   # 自定义失败 HTTP 状态码（默认：200，建议业务和通信状态码区分）
@@ -255,6 +258,8 @@ continew-starter.log:
     - RESPONSE_BODY
   # 高频读接口免日志：避免每次浏览都写 sys_log 放大数据库写压力（写操作仍全量记录）
   exclude-patterns:
+    - /actuator/health/liveness
+    - /actuator/health/readiness
     - /edu/bootstrap
     - /edu/graph
     - /edu/courses
@@ -488,3 +493,29 @@ auth:
       # 必须与 UserProfileController#updatePassword 一致，写错会导致过期用户无法自助改密
       - /user/profile/password
 
+---
+management:
+  endpoints:
+    access:
+      default: none
+    web:
+      exposure:
+        include: health
+      discovery:
+        enabled: false
+    jmx:
+      exposure:
+        exclude: '*'
+  endpoint:
+    health:
+      access: read-only
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+      validate-group-membership: true
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db,redis

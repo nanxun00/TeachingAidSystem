@@ -166,3 +166,7 @@ PASS failed candidate restored prior digest, liveness and readiness
 Ran 1 test in 78.068s
 OK
 ```
+
+## 2026-12-22 恢复安排
+
+近期 main 含新增数据库结构，恢复旧版与发布新版应分阶段。先由管理员核对原数据库及只读准入，备份 Java 专属配置和签名部署记录，以原已验证镜像恢复健康，再确认 Java 与 Python 的独立 AI 网络。新版本的数据库结构基线、配置及审核通过的迁移应与同一 main 候选匹配。参见[数据库风险与排障增量](java-database-deployment-risk.md#2026-12-22-排障增量)。生产环境、部署记录和镜像恢复前后的比较应保存在管理员受控记录。未实际完成的部署不得标为通过。
