@@ -53,9 +53,7 @@ fi
 case "$2" in
   "mkdir -m 700 -- '$remote'")
     printf 'mkdir\n' ;;
-  *"if timeout 15s docker --host unix:///var/run/docker.sock info"*\
-"'$cd_dir/deploy.sh' '$IMAGE_SHA' '$upload'"*\
-"sudo -n '$cd_dir/deploy.sh' '$IMAGE_SHA' '$upload'"*)
+  "sudo -n '$cd_dir/deploy.sh' '$IMAGE_SHA' '$upload'")
     printf 'deploy\n' ;;
   "rm -rf -- '$remote'")
     printf 'cleanup\n' ;;

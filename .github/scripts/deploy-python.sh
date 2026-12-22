@@ -77,9 +77,5 @@ current=$(cd -- "$repo" && bash .github/scripts/check-version.sh python "$IMAGE_
 script="$cd_dir/deploy.sh"
 # The SHA and staging name are constrained before interpolation into this command.
 # shellcheck disable=SC2029
-ssh "${options[@]}" python-deploy "
-  if timeout 15s docker --host unix:///var/run/docker.sock info >/dev/null 2>&1; then
-    '$script' '$IMAGE_SHA' '$upload'
-  else
-    sudo -n '$script' '$IMAGE_SHA' '$upload'
-  fi"
+ssh "${options[@]}" python-deploy \
+  "sudo -n '$script' '$IMAGE_SHA' '$upload'"
