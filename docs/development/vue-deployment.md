@@ -27,11 +27,13 @@ Gateway include 由管理员纳入已审批的 Nginx server，确认实际监听
 | 仓库 Variable | `VUE_RELEASE_CLIENT_ID` | Java 负责人确认启用且允许 ACCOUNT 的公开标识 |
 | 仓库 Variable | `VUE_RELEASE_API_DOC_BASE_URL` | 默认空。仅在受保护入口获批且 iframe 场景验证后配置其公开 HTTPS 地址 |
 | 仓库 Variable | `VUE_CD_ENABLED` | 正式部署批准后设 `true`。未设或为其他值时部署作业跳过 |
-| `vue-production` Variable | `VUE_DEPLOY_HOST`、`VUE_DEPLOY_PORT` | SSH 目标 DNS 名或 IPv4 及实际 SSH 端口，独立于站点 5005 |
+| `vue-production` Secret | `VUE_DEPLOY_HOST`、`VUE_DEPLOY_PORT` | SSH 目标 DNS 名或 IPv4 及实际 SSH 端口，独立于站点 5005 |
 | `vue-production` Secret | `VUE_DEPLOY_SSH_PRIVATE_KEY` | Vue 专用 Ed25519 登录私钥，仅传输步骤使用 |
 | `vue-production` Secret | `VUE_DEPLOY_SIGNING_PRIVATE_KEY` | 另一把 Vue 专用 Ed25519 签名私钥，仅签名步骤使用 |
 | `vue-production` Secret | `VUE_DEPLOY_KNOWN_HOSTS` | 单行固定主机公钥，格式为 `主机 ssh-ed25519 公钥`。非 22 端口使用 `[主机]:端口` |
 | 自动 Token | `GITHUB_TOKEN` | 发布作业 `packages: write`。部署 Runner 仅需读取 GHCR 并查询审批配置。由工作流声明权限 |
+
+五项部署配置均保存在 `vue-production` 的 Environment Secrets。审批通过后，绑定该环境的 `release` 作业直接读取它们。调用工作流只传递 SHA 和 Digest，无需转发部署凭据，也不要将其复制到仓库或组织级 Secrets。
 
 通过管理员控制台等可信渠道将 SSH 主机公钥与指纹交给 GitHub 管理员核对。分配 Vue 专用登录和签名密钥，轮换、撤销及备份分别记录。Runner 核对两把私钥对应的公钥不同。受限账号无 Docker 组权益。发布参数仅传公开值，登录凭据或部署密钥通过受控渠道处理。当前 `VUE_RELEASE_CLIENT_ID`、Java `APPLICATION_URL` 和实际 HTTPS 源待确认，生产发布只接受正式值。
 

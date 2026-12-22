@@ -168,3 +168,7 @@ Java Image #9 和 #10 因探针配置回归在 ProductionConfigurationTest 失�
 ## 2026-12-21 — Vue CD V1.1 离线导入与发布重试
 
 基于本地 origin/main e2fd60b，参考 Java #31、#34。发布重试核对原运行成功回执和公开配置。传统 overlay2 按签名归档推导的 config ID 部署，containerd 保留 manifest 引用。新增脱敏阶段诊断和[初始化命令](vue-deployment.md#服务器初始化)。8 项发布、21 项部署专项检查通过。Docker 29.1.3 overlay2（Compose 5.0.0）及 29.9.2 containerd 均完成真实离线导入、升级、故障回滚和首装失败清理。GHCR 与 Git 历史使用替身。远端增量、GitHub 重试和生产 Compose 2.40.3 待验证，暂不发布。
+
+## 2026-12-22 — Vue CD 部署端点配置
+
+[部署清单](vue-deployment.md#github-配置清单)中的 SSH 主机和端口改为 vue-production 环境密钥。release 作业直接读取五项配置，调用方保留凭据隔离检查。YAML、绑定与审批边界检查及 29 项 Python 测试通过。未触发生产部署。
