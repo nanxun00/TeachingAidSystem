@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -268,14 +269,46 @@ def probe(name, timeout):
         conn.close()
 
 
+def validate_origin(env):
+    mode = env.get("JAVA_DEPLOY_MODE", "https")
+    host = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:[.][a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*"
+    url = env.get("APPLICATION_URL", "")
+    if mode == "http-demo":
+        require(re.fullmatch(rf"http://{host}:5005", url), "invalid HTTP demo origin")
+    else:
+        match = re.fullmatch(rf"https://{host}(?::([1-9][0-9]{{0,4}}))?", url)
+        require(mode == "https" and match and int(match[1] or 443) <= 65535, "invalid HTTPS origin")
+
+
+@contextmanager
+def stage(name):
+    try:
+        yield
+    except Exception as error:
+        # Keep the innermost failing operation, never subprocess output or arguments.
+        if not hasattr(error, "deployment_stage"):
+            error.deployment_stage = name
+        raise
+
+
+def image_ref(version):
+    digest = version["image_digest"]
+    require(re.fullmatch(DIGEST, digest), "invalid manifest digest")
+    # Only the trusted transaction record can select the verified classic image ID.
+    if "config_digest" in version and version.get("image_id") == version["config_digest"]:
+        require(re.fullmatch(DIGEST, version["image_id"]), "invalid config digest")
+        return version["image_id"]
+    return IMAGE + "@" + digest
+
+
 class Docker:
     def __init__(self, cd, project=PROJECT, container=CONTAINER):
         self.cd, self.project, self.container = cd, project, container
 
-    def run(self, *args, digest="", timeout=20):
+    def run(self, *args, reference="", timeout=20):
         result = subprocess.run(["/usr/bin/docker", "--host", "unix:///var/run/docker.sock", *args],
                                 cwd=self.cd, env=dict(PATH="/usr/bin:/bin", HOME=str(Path.home()),
-                                                     JAVA_IMAGE_DIGEST=digest),
+                                                     JAVA_IMAGE_REF=reference),
                                 capture_output=True, timeout=timeout, text=True, check=True)
         return result.stdout.strip()
 
@@ -285,15 +318,20 @@ class Docker:
     def compose(self, version, *args):
         return self.run("compose", "--project-directory", str(self.cd.parent), "--project-name",
                         self.project, "--env-file", "/dev/null", *self.templates(),
-                        *args, digest=version["image_digest"], timeout=150)
+                        *args, reference=image_ref(version), timeout=150)
 
     def config(self, version):
+        with stage("compose-config"):
+            return self._config(version)
+
+    def _config(self, version):
         cfg = json.loads(self.compose(version, "config", "--format", "json"))
         service = cfg["services"]["backend"]
         port, = service["ports"]
         env = service["environment"]
+        validate_origin(env)
         require(set(cfg["services"]) == {"backend"} and cfg["name"] == self.project
-                and service["image"] == IMAGE + "@" + version["image_digest"]
+                and service["image"] == image_ref(version)
                 and service["container_name"] == self.container and service["pull_policy"] == "never"
                 and service["user"] == "10001:10001" and not service.get("privileged")
                 and not service.get("build") and not service.get("network_mode")
@@ -305,16 +343,30 @@ class Docker:
         return env
 
     def admit(self, version):
-        database.check(self.cd, self.config(version))
+        env = self.config(version)
+        with stage("database-admission"):
+            database.check(self.cd, env)
 
     def image_id(self, version):
-        return self.run("image", "inspect", "--format", "{{.Id}}", IMAGE + "@" + version["image_digest"])
+        with stage("image-inspect"):
+            return self.run("image", "inspect", "--format", "{{.Id}}", image_ref(version))
 
     def load(self, archive, version):
-        self.run("image", "load", "--input", str(archive), timeout=240)
-        identity = self.image_id(version)
-        require(re.fullmatch(DIGEST, identity), "digest unavailable after import")
-        return identity
+        with stage("image-load"):
+            self.run("image", "load", "--input", str(archive), timeout=240)
+        with stage("image-inspect"):
+            classic = self.run("info", "--format", "{{.Driver}}") == "overlay2"
+            config = version["config_digest"]
+            ref = config if classic else image_ref(version)
+            identity, layers, digests = json.loads(self.run(
+                "image", "inspect", "--format", "[{{json .Id}},{{json .RootFS.Layers}},{{json .RepoDigests}}]", ref))
+            require(re.fullmatch(DIGEST, identity) and layers == version["diff_ids"],
+                    "loaded image layers differ from signed config")
+            if classic:
+                require(identity == config, "loaded image differs from signed config")
+            else:
+                require(ref in (digests or []), "missing verified manifest reference")
+            return identity
 
     def live(self):
         ids = self.run("ps", "-aq", "--no-trunc", "--filter", f"name=^/{self.container}$")
@@ -339,7 +391,7 @@ class Docker:
         while time.monotonic() < deadline:
             data = self.live()
             require(data and data["Image"] == version["image_id"]
-                    and data["Config"]["Image"] == IMAGE + "@" + version["image_digest"]
+                    and data["Config"]["Image"] == image_ref(version)
                     and data["State"]["Status"] == "running" and data["RestartCount"] == 0,
                     "wrong image or container state")
             status = data["State"]["Health"]["Status"]
@@ -376,8 +428,10 @@ def recover(cd, docker):
     try:
         if previous:
             docker.config(previous)
-            docker.up(previous)
-            docker.healthy(previous)
+            with stage("rollback-start"):
+                docker.up(previous)
+            with stage("rollback-health"):
+                docker.healthy(previous)
             atomic(cd / "image.env", previous)
             atomic(cd / "backups/image.env", previous)
         else:
@@ -444,20 +498,22 @@ def deploy(cd, docker, sha, task, stream):
                 docker.healthy(previous)
                 require(docker.image_id(previous) == previous["image_id"], "rollback image unavailable")
             else:
-                require(not docker.live(), "unexpected container before first deployment")
+                with stage("container-inspect"):
+                    require(not docker.live(), "unexpected container before first deployment")
             docker.admit(meta)
             archive = work / "image.tar"
-            oci_archive(work, meta, archive)
+            with stage("oci-archive"):
+                config_digest, diff_ids = oci_archive(work, meta, archive)
             validate_window(meta)
             require_authorized(cd)
-            image_id = docker.load(archive, meta)
+            image_id = docker.load(archive, dict(meta, config_digest=config_digest, diff_ids=diff_ids))
             validate_window(meta)
             require_authorized(cd)
             release.mkdir(mode=0o700)
             for file in ("manifest.json", "manifest.sig", "allowed-versions", "image.pack"):
                 os.rename(work / file, release / file)
             txn = dict(commit_sha=sha, image_digest=meta["image_digest"], deployment_id=task,
-                       image_id=image_id, started=now(), result="pending", previous=previous)
+                       image_id=image_id, config_digest=config_digest, started=now(), result="pending", previous=previous)
             result = cd / "logs" / (task + ".json")
             if previous:
                 atomic(backup, previous)
@@ -472,8 +528,10 @@ def deploy(cd, docker, sha, task, stream):
             try:
                 validate_window(meta)
                 require_authorized(cd)
-                docker.up(txn)
-                docker.healthy(txn)
+                with stage("container-start"):
+                    docker.up(txn)
+                with stage("health-check"):
+                    docker.healthy(txn)
                 # Last authorization checkpoint before the durable commit.
                 require_authorized(cd)
                 current = dict(txn, finished=now(), result="healthy")
@@ -505,4 +563,5 @@ if __name__ == "__main__":
         deploy(CD, Docker(CD), sys.argv[1], sys.argv[2], sys.stdin.buffer)
     except Exception as error:
         detail = str(error) if isinstance(error, ValueError) and str(error).startswith("database admission ") else ""
-        sys.exit("Java deployment failed: " + type(error).__name__ + (" " + detail if detail else ""))
+        phase = getattr(error, "deployment_stage", "transaction")
+        sys.exit(f"Java deployment failed: {type(error).__name__} [{phase}]" + (" " + detail if detail else ""))

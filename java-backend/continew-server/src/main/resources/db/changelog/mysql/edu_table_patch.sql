@@ -93,6 +93,6 @@ CREATE TABLE IF NOT EXISTS edu_material_file (
     PRIMARY KEY (material_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='教学资料文件内容（MySQL 存储）';
 
---changeset continew:edu-table-019 context:@legacy-cleanup
+--changeset continew:edu-table-019
 UPDATE edu_material SET video = NULL, file_url = NULL
 WHERE video LIKE '/assets/demo-video.%' OR file_url LIKE '/assets/demo-video.%';

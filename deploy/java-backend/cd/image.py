@@ -89,6 +89,10 @@ def oci_archive(folder, manifest, output):
         add("oci-layout", canonical({"imageLayoutVersion": "1.0.0"}))
         add("index.json", canonical({"schemaVersion": 2, "manifests": [desc]}))
         add("blobs/sha256/" + expected[7:], raw)
+        # Classic Docker needs its own manifest pointing at the SAME validated blobs.
+        names = ["blobs/sha256/" + entry["digest"][7:] for entry in entries]
+        add("manifest.json", canonical([dict(Config=names[0], Layers=names[1:],
+                                             RepoTags=[f"{IMAGE}:{sha}"])]))
         seen = set()
         for i, entry in enumerate(entries):
             start = src.tell()
@@ -102,7 +106,13 @@ def oci_archive(folder, manifest, output):
             require("sha256:" + h.hexdigest() == entry["digest"], "image blob digest mismatch")
             if i == 0:
                 src.seek(start)
-                require(check_config(src.read(entry["size"]), sha) == manifest["build_time"], "build time mismatch")
+                config = src.read(entry["size"])
+                require(check_config(config, sha) == manifest["build_time"], "build time mismatch")
+                rootfs = json.loads(config)["rootfs"]
+                layers = rootfs["diff_ids"]
+                require(rootfs["type"] == "layers" and isinstance(layers, list)
+                        and len(layers) == len(entries) - 1
+                        and all(re.fullmatch(DIGEST, layer) for layer in layers), "invalid layer identities")
             if entry["digest"] not in seen:
                 src.seek(start)
                 item = tarfile.TarInfo("blobs/sha256/" + h.hexdigest())
@@ -110,3 +120,4 @@ def oci_archive(folder, manifest, output):
                 tar.addfile(item, src)
                 seen.add(entry["digest"])
         require(not src.read(1), "unexpected image data")
+        return entries[0]["digest"], layers

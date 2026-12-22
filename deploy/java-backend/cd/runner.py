@@ -76,11 +76,18 @@ def identity(secret):
         yield key, hashlib.sha256(base64.b64decode(pub[1])).hexdigest()
 
 
+class SigningError(Exception):
+    """Only fixed, non-sensitive messages may cross the CLI boundary."""
+
+
 def sign(folder, secret):
+    if not secret.strip():
+        raise SigningError("JAVA_DEPLOY_SIGNING_PRIVATE_KEY missing or empty")
     with identity(secret) as (key, fingerprint):
         with (folder / "manifest.sig").open("xb") as sig:
             subprocess.run(["ssh-keygen", "-Y", "sign", "-f", str(key), "-n", NAMESPACE],
-                           input=(folder / "manifest.json").read_bytes(), stdout=sig, check=True)
+                           input=(folder / "manifest.json").read_bytes(), stdout=sig,
+                           stderr=subprocess.DEVNULL, check=True)
         (folder / "signing.fp").write_text(fingerprint)
 
 
@@ -125,7 +132,16 @@ def main(mode):
         prepare(folder, sha, task, env["RELEASE_DIGEST"], env["GITHUB_ACTOR"], env.pop("GHCR_TOKEN"),
                 env["GITHUB_REPOSITORY_ID"])
     elif mode == "sign":
-        sign(folder, env.pop("JAVA_DEPLOY_SIGNING_PRIVATE_KEY"))
+        try:
+            sign(folder, env.pop("JAVA_DEPLOY_SIGNING_PRIVATE_KEY", ""))
+        except subprocess.CalledProcessError as error:
+            if error.cmd[1] == "-y":
+                raise SigningError("signing key unreadable: check OpenSSH format and passphrase") from None
+            raise SigningError("ssh-keygen manifest signing failed") from None
+        except ValueError:
+            raise SigningError("invalid Ed25519 signing key") from None
+        except FileNotFoundError:
+            raise SigningError("ssh-keygen or manifest file missing") from None
     elif mode == "deliver":
         deliver(folder, sha, task, env["RELEASE_DIGEST"], env["JAVA_DEPLOY_HOST"], env["JAVA_DEPLOY_PORT"],
                 env["JAVA_DEPLOY_USER"], env.pop("JAVA_DEPLOY_KNOWN_HOSTS"), env.pop("JAVA_DEPLOY_SSH_PRIVATE_KEY"))
@@ -136,5 +152,9 @@ def main(mode):
 if __name__ == "__main__":
     try:
         main(sys.argv[1])
+    except SigningError as error:
+        sys.exit("Java release failed: " + str(error))
     except Exception as error:
-        sys.exit("Java release failed: " + type(error).__name__)
+        phase = {"prepare": "registry-export", "sign": "manifest-sign", "deliver": "ssh-delivery"}.get(
+            sys.argv[1] if len(sys.argv) > 1 else "", "runner")
+        sys.exit(f"Java release failed [{phase}]: " + type(error).__name__)

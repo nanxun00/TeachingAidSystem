@@ -16,6 +16,8 @@ databaseChangeLog:
   - include:
       file: db/changelog/mysql/edu_table_patch.sql
   - include:
+      file: db/changelog/mysql/edu_record_item.sql
+  - include:
       file: db/changelog/mysql/edu_table_detail.sql
   - include:
       file: db/changelog/mysql/edu_table_display.sql
@@ -33,12 +35,10 @@ databaseChangeLog:
       file: db/changelog/mysql/edu_profile_gender_and_cleanup.sql
   - include:
       file: db/changelog/mysql/dashboard_geo_seed.sql
-  - include:
-      file: db/changelog/mysql/prod_clean_seed.sql
-  - include:
-      file: db/changelog/mysql/edu_drop_unused_tables.sql
-  - include:
-      file: db/changelog/mysql/edu_gender_columns.sql
+# 注意：prod_clean_seed.sql（批量 DELETE）与 edu_drop_unused_tables.sql（DROP TABLE）
+# 属于破坏性清理脚本，默认不随应用启动执行。
+# 需要执行时，显式指定 spring.liquibase.change-log=classpath:/db/changelog/db.changelog-cleanup.yaml。
+# edu_material_file 表及演示视频路径清理已由 edu_table_patch.sql 覆盖，无需依赖清理脚本。
 # PostgreSQL
 #  - include:
 #      file: db/changelog/postgresql/main_table.sql

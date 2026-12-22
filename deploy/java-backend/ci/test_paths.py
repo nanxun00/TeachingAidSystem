@@ -58,11 +58,26 @@ class TriggerTests(unittest.TestCase):
             self.assertIn(required, gate["if"])
         job = jobs["deploy"]
         self.assertEqual(job["needs"], ["publish", "check-java-scope"])
-        self.assertNotIn("secrets", job)
+        names = {"JAVA_DEPLOY_" + suffix for suffix in (
+            "HOST", "PORT", "USER", "KNOWN_HOSTS", "SSH_PRIVATE_KEY", "SIGNING_PRIVATE_KEY")}
+        self.assertEqual(job["secrets"], {name: "${{ secrets." + name + " }}" for name in names})
+        for name in names:
+            self.assertIn("secrets." + name + " != ''", gate["steps"][0]["env"]["EXPOSED"])
         self.assertEqual(job["uses"], "./.github/workflows/deploy-java.yml")
         cd = workflow("deploy-java")
         self.assertEqual(list(cd["on"]), ["workflow_call"])
+        self.assertEqual(cd["on"]["workflow_call"]["secrets"],
+                         {name: {"required": "true"} for name in names})
         release = cd["jobs"]["release"]
+        self.assertNotIn("environment", job)
+        self.assertNotIn("environment", gate)
+        ready = release["steps"][0]["env"]
+        self.assertEqual(set(ready), {"READY"})
+        self.assertEqual(set(re.findall(r"secrets[.](JAVA_DEPLOY_\w+) != ''", ready["READY"])), names)
+        self.assertEqual(ready["READY"].count("&&"), len(names) - 1)
+        signing = next(step for step in release["steps"] if step.get("name") == "Sign deployment manifest")
+        self.assertEqual(signing["env"], {
+            "JAVA_DEPLOY_SIGNING_PRIVATE_KEY": "${{ secrets.JAVA_DEPLOY_SIGNING_PRIVATE_KEY }}"})
         self.assertEqual(release["needs"], "authorize")
         self.assertEqual(release["environment"], "java-production")
         self.assertEqual(release["permissions"], {"contents": "read", "packages": "read"})
@@ -78,7 +93,7 @@ class TriggerTests(unittest.TestCase):
         self.assertEqual(java["jobs"]["smoke"]["needs"], "verify")
         job = java["jobs"]["publish"]
         self.assertEqual(job["needs"], "smoke")
-        self.assertEqual(job["permissions"], {"contents": "read", "packages": "write"})
+        self.assertEqual(job["permissions"], {"actions": "read", "contents": "read", "packages": "write"})
         self.assertEqual(job["if"], "github.event_name == 'push' && "
                          "github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main'")
 
@@ -91,10 +106,14 @@ class TriggerTests(unittest.TestCase):
                          '"$GITHUB_REF" == refs/heads/main',
                          '"$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/java-image.yml@refs/heads/main"',
                          '"$ENABLED" == true',
-                         'required_reviewers',
-                         'prevent_self_review == true',
-                         'branch_policies[0].name == "main"'):
+                         '.name == "java-production"',
+                         '.deployment_branch_policy.custom_branch_policies == true',
+                         '.total_count == 1',
+                         '.branch_policies[0].name == "main"',
+                         '.branch_policies[0].type == "branch"'):
             self.assertIn(required, authorize)
+        self.assertNotIn("required_reviewers", authorize)
+        self.assertNotIn("prevent_self_review", authorize)
         release = cd["jobs"]["release"]
         self.assertEqual(release["env"]["JAVA_CD_ENABLED"], "${{ vars.JAVA_CD_ENABLED }}")
         steps = {step.get("name"): step for step in release["steps"]}

@@ -47,6 +47,7 @@ class Package(unittest.TestCase):
         labels = {"org.opencontainers.image." + k: v for k, v in
                   dict(source=p.SOURCE, revision=SHA, version=SHA, title="teaching-aid-java").items()}
         config = p.canonical(dict(os="linux", architecture="amd64", created=TIME,
+                                  rootfs=dict(type="layers", diff_ids=[image.digest(b"layer")]),
                                   config={"User": "10001:10001", "Labels": labels}))
         blobs = {image.digest(b): b for b in (config, b"layer")}
         conf, layer = [dict(size=len(v), digest=k) for k, v in blobs.items()]
@@ -210,6 +211,16 @@ class Package(unittest.TestCase):
             self.assertRaises(ValueError, self.verify)
             file.write_bytes(saved)
 
+    def test_redis_network_must_match_signed_template(self):
+        for name in ("compose.yaml", "release-compose.yaml"):
+            path = self.cd / name
+            original = path.read_bytes()
+            changed = original.replace(b"teaching-aid-java-redis", b"wrong-redis-network")
+            self.assertNotEqual(original, changed)
+            path.write_bytes(changed)
+            self.assertRaises(ValueError, self.verify)
+            path.write_bytes(original)
+
     def test_reject_other_ssh_users_before_key_access(self):
         for user in ("java-cd", "root"):
             self.assertRaisesRegex(ValueError, "invalid SSH endpoint", runner.deliver, self.folder,
@@ -244,6 +255,33 @@ class Package(unittest.TestCase):
         with patch.object(runner.subprocess, "run", side_effect=local_only):
             self.assertRaisesRegex(ValueError, "receipt", runner.deliver, self.folder, SHA, TASK,
                                    self.digest, "local.invalid", "22", "hit", "", login)
+
+    def test_pinned_image_references(self):
+        manifest, config = self.digest, image.digest(b"config")
+        self.assertEqual(engine.image_ref(dict(image_digest=manifest)), p.IMAGE + "@" + manifest)
+        self.assertEqual(engine.image_ref(dict(image_digest=manifest, image_id=manifest,
+                                               config_digest=config)), p.IMAGE + "@" + manifest)
+        self.assertEqual(engine.image_ref(dict(image_digest=manifest, image_id=config,
+                                               config_digest=config)), config)
+        for version in (dict(image_digest="latest"),
+                        dict(image_digest=manifest, image_id="latest", config_digest="latest")):
+            self.assertRaises(ValueError, engine.image_ref, version)
+
+    def test_import_failure_stage_before_journal(self):
+        docker = engine.Docker(self.cd)
+        for phase, responses in (("image-load", []), ("image-inspect", ["loaded"])):
+            failure = subprocess.CalledProcessError(1, ["docker"], stderr="private-test-output")
+            with patch.object(docker, "run", side_effect=[*responses, failure]):
+                with self.assertRaises(subprocess.CalledProcessError) as result:
+                    docker.load(self.pack, self.meta)
+            self.assertEqual(result.exception.deployment_stage, phase)
+        self.docker.load.side_effect = failure
+        self.assertRaises(subprocess.CalledProcessError, self.deploy)
+        self.assertTrue(self.record().is_file())
+        self.assertFalse(self.journal.exists())
+        self.assertFalse(self.log.exists())
+        self.docker.up.assert_not_called()
+        self.assertEqual(engine.record(self.state), self.previous)
 
     def test_bad_digest(self):
         bad = dict(self.meta, image_digest=image.digest(b"x"))
@@ -1063,7 +1101,67 @@ class Package(unittest.TestCase):
         self.assertRaisesRegex(ValueError, "replayed", self.deploy)
 
 
+class DatabaseTransport(unittest.TestCase):
+    reader = "[client]\nuser=reader\npassword=fixture-only\n"
+    ca = "ssl-ca=/etc/mysql/ca.pem\n"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cd = Path(tmp.name)
+        for name in ("database.sql", "database.baseline"):
+            shutil.copy(BASE / "cd" / name, self.cd)
+        self.env = dict(DB_HOST="10.0.0.8", DB_PORT="5001", DB_NAME="fixture", DB_USER="app")
+
+    def check(self, config, mode=None, status=0):
+        (self.cd / "database.cnf").write_text(config)
+        env = dict(self.env)
+        if mode is not None:
+            env["JAVA_DEPLOY_MODE"] = mode
+        result = subprocess.CompletedProcess([], status, (self.cd / "database.baseline").read_text())
+        with patch.object(Path, "lstat", return_value=Mock(st_uid=0, st_mode=0o100600)), \
+                patch.object(subprocess, "run", return_value=result) as run:
+            engine.database.check(self.cd, env)
+            run.assert_called_once()
+            return run.call_args.args[0]
+
+    def test_only_explicit_demo_can_connect_without_ca(self):
+        for config in (self.reader, self.reader + self.ca):
+            args = self.check(config, "http-demo")
+            self.assertIn("--ssl-mode=DISABLED", args)
+            self.assertIn("--get-server-public-key", args)
+            self.assertIn("--host=10.0.0.8", args)
+            self.assertIn("--port=5001", args)
+        for mode in (None, "https"):
+            self.assertRaises(ValueError, self.check, self.reader, mode)
+            args = self.check(self.reader + self.ca, mode)
+            self.assertIn("--ssl-mode=VERIFY_IDENTITY", args)
+            self.assertNotIn("--ssl-mode=DISABLED", args)
+            self.assertRaisesRegex(ValueError, "query failed", self.check, self.reader + self.ca, mode, 1)
+        for mode in ("", "demo", "HTTP-DEMO"):
+            self.assertRaises(ValueError, self.check, self.reader + self.ca, mode)
+
+    def test_demo_still_requires_separate_reader_and_strict_options(self):
+        for config in (self.reader.replace("reader", "root"), self.reader.replace("reader", "app"),
+                       self.reader + "user=other", self.reader + "ssl-mode=DISABLED",
+                       self.reader + "ssl-ca=relative", self.reader.replace("fixture-only", "")):
+            self.assertRaises(ValueError, self.check, config, "http-demo")
+
+
 class Configuration(unittest.TestCase):
+    def test_transport_requires_explicit_demo_origin(self):
+        engine.validate_origin({"APPLICATION_URL": "https://ui.invalid"})
+        engine.validate_origin({"JAVA_DEPLOY_MODE": "https", "APPLICATION_URL": "https://ui.invalid:8443"})
+        demo = {"JAVA_DEPLOY_MODE": "http-demo", "APPLICATION_URL": "http://demo.internal:5005"}
+        engine.validate_origin(demo)
+        for mode in ("", "https", "demo"):
+            self.assertRaises(ValueError, engine.validate_origin, dict(demo, JAVA_DEPLOY_MODE=mode))
+        self.assertRaises(ValueError, engine.validate_origin, {"APPLICATION_URL": demo["APPLICATION_URL"]})
+        for origin in ("http://demo.internal:8080", "https://demo.internal:5005", "http://*:5005",
+                       "http://user@demo.internal:5005", "http://demo.internal:5005/", "http://x:5005?q"):
+            self.assertRaises(ValueError, engine.validate_origin, dict(demo, APPLICATION_URL=origin))
+        self.assertRaises(ValueError, engine.validate_origin, {"APPLICATION_URL": "https://ui.invalid:65536"})
+
     def test_migration_guards(self):
         prod = BASE.parents[1] / "java-backend/continew-server/src/main/resources/config/application-prod.yml"
         self.assertRegex(prod.read_text(), r"spring\.liquibase:\s*#[^\n]*\s+enabled: false")
@@ -1076,7 +1174,10 @@ class Configuration(unittest.TestCase):
         text = (BASE / "compose.yaml").read_text()
         self.assertIn('ports: ["127.0.0.1:18001:8080"]', text)
         self.assertEqual(text.count("ports:"), 1)
-        self.assertIn("name: teaching-aid-ai", text)
+        self.assertIn("networks: [default, ai, redis]", text)
+        for key, name in (("ai", "teaching-aid-ai"), ("redis", "teaching-aid-java-redis")):
+            self.assertIn(f"  {key}:\n    external: true\n    name: {name}\n", text)
+        self.assertNotIn("6379:", text)
         self.assertNotIn("127.0.0.1:18000", text)
 
 
@@ -1096,6 +1197,45 @@ class RunnerEnvironment(unittest.TestCase):
             GITHUB_WORKFLOW_SHA=SHA, RELEASE_SHA=SHA, RELEASE_DIGEST=image.digest(b"x"),
             JAVA_CD_ENABLED="true",
             RUNNER_TEMP=str(self.tmp), GITHUB_ACTOR="fixture", GHCR_TOKEN="fixture")
+
+    def test_sign_cli_and_verify(self):
+        folder = self.tmp / "gha-456-2"
+        folder.mkdir()
+        (folder / "image.pack").write_bytes(b"x")
+        (folder / "allowed-versions").write_text(SHA + "\n" + OLD + "\n")
+        runner.write_manifest(folder, SHA, folder.name, self.env["RELEASE_DIGEST"], TIME)
+        key = self.tmp / "ephemeral"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
+        (self.tmp / "allowed_signers").write_text(
+            f'{p.IDENTITY} namespaces="{p.NAMESPACE}" ' + key.with_suffix(".pub").read_text())
+        for name in p.CODE:
+            shutil.copy(BASE / "cd" / name, self.tmp)
+        shutil.copy(BASE / "compose.yaml", self.tmp / "release-compose.yaml")
+        shutil.copy(BASE / "compose.yaml", self.tmp / "compose.yaml")
+        self.env["JAVA_DEPLOY_SIGNING_PRIVATE_KEY"] = "\ufeff" + key.read_text().rstrip().replace("\n", "\r\n")
+        result = subprocess.run([sys.executable, "-B", runner.__file__, "sign"],
+                                env=self.env, capture_output=True)
+        self.assertEqual(result.returncode, 0)
+        p.verify(folder, self.tmp, SHA, folder.name)
+
+    def test_sign_cli_sanitized_errors(self):
+        for value, reason in ((None, "missing or empty"), ("", "missing or empty"),
+                              ("invalid-test-material", "signing key unreadable")):
+            self.env.pop("JAVA_DEPLOY_SIGNING_PRIVATE_KEY", None)
+            if value is not None:
+                self.env["JAVA_DEPLOY_SIGNING_PRIVATE_KEY"] = value
+            result = subprocess.run([sys.executable, "-B", runner.__file__, "sign"],
+                                    env=self.env, capture_output=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(reason.encode(), result.stderr)
+            self.assertNotIn(b"invalid-test-material", result.stdout + result.stderr)
+            self.assertNotIn(b"Traceback", result.stderr)
+
+    def test_sign_command_failure(self):
+        failure = subprocess.CalledProcessError(1, ["ssh-keygen", "-Y", "sign"])
+        with patch.dict(os.environ, self.env, clear=True), patch.object(runner, "sign", side_effect=failure):
+            with self.assertRaisesRegex(runner.SigningError, "manifest signing failed"):
+                runner.main("sign")
 
     def test_prepare_uses_validated_identity(self):
         with patch.dict(os.environ, self.env, clear=True), patch.object(runner, "prepare") as prepare:

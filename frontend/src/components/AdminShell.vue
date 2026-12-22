@@ -23,7 +23,7 @@
           <span class="small muted">{{ user.nickname }}</span>
           <div class="avatar">{{ user.nickname.slice(0, 1) }}</div>
           <button class="btn btn-sm" @click="go('/admin/profile')">个人中心</button>
-          <button class="btn btn-sm" @click="go('/admin/login')">退出</button>
+          <SessionActions scope="admin" />
         </div>
       </header>
       <main class="page"><slot /></main>
@@ -33,6 +33,7 @@
 
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
+import SessionActions from './SessionActions.vue'
 import { adminStore } from '@/stores/demoData'
 
 defineProps<{ title: string }>()

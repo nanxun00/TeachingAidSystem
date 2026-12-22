@@ -57,6 +57,7 @@ public class EduExamService {
     private static final String WORKBENCH_CACHE_PREFIX = "edu:workbench:";
     private final EduDataService dataService;
     private final EduConcurrencyGuard concurrencyGuard;
+    private final EduRecordItemService recordItemService;
 
     /**
      * 交卷判分：答案不落库前不得信任前端判定，全部后端重算。
@@ -119,6 +120,8 @@ public class EduExamService {
                 item.put("point", q.getPoint());
                 item.put("score", qScore);
                 item.put("correct", correct);
+                item.put("studentAnswer", answers.get(q.getId()) == null ? ""
+                    : answers.get(q.getId()));
                 item.put("time", times.getOrDefault(q.getId(), 0));
                 items.add(item);
                 Map<String, Object> detail = new LinkedHashMap<>();
@@ -145,6 +148,8 @@ public class EduExamService {
             record.setAccuracy(accuracy);
             record.setDuration((int) Math.max(1, (System.currentTimeMillis() - started) / 60000));
             Db.save(record);
+            // 每题作答明细真实落库（唯一ID、满分、实际得分、耗时、关联ID）
+            recordItemService.saveItems(record, questions);
             if (StrUtil.isNotBlank(idempotencyKey)) {
                 top.continew.starter.cache.redisson.util.RedisUtils.set(IDEMPOTENT_PREFIX
                     + idempotencyKey, record.getId(), java.time.Duration.ofHours(24));

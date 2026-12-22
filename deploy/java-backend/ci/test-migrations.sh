@@ -31,13 +31,16 @@ database() {
   [[ -z $container ]] || docker rm -fv "$container" >/dev/null
   container=
   container=$(docker run -d --network "$network" --network-alias mysql --tmpfs /var/lib/mysql \
-    -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD -e MYSQL_DATABASE=fixture -e MYSQL_USER=fixture mysql:8.4)
+    -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD -e MYSQL_DATABASE=fixture -e MYSQL_USER=fixture mysql:8.0.46 --skip-ssl)
   for attempt in {1..90}; do
     if sql -e 'SELECT 1' >/dev/null 2>&1; then
       docker exec -e MYSQL_ROOT_PASSWORD -e READER_PASSWORD "$container" sh -ec '
-        printf "CREATE USER reader@localhost IDENTIFIED BY \\047%s\\047; GRANT SELECT ON fixture.* TO reader@localhost;\n" "$READER_PASSWORD" |
+        printf "CREATE USER reader@localhost IDENTIFIED BY \\047%s\\047; GRANT REFERENCES ON fixture.* TO reader@localhost;\n" "$READER_PASSWORD" |
           MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot
       '
+      [[ $(sql -e 'SELECT VERSION()') == 8.0.46 ]]
+      [[ $(sql -e 'SELECT @@have_ssl') == DISABLED ]]
+      echo 'PASS MySQL 8.0.46 without TLS'
       return
     fi
     sleep 1
@@ -46,16 +49,30 @@ database() {
 }
 sql() {
   docker exec -e MYSQL_PASSWORD -i "$container" sh -ec \
-    'MYSQL_PWD=$MYSQL_PASSWORD exec mysql -h127.0.0.1 -ufixture -N -B fixture "$@"' sql "$@"
+    'MYSQL_PWD=$MYSQL_PASSWORD exec mysql --ssl-mode=DISABLED --get-server-public-key -h127.0.0.1 -ufixture -N -B fixture "$@"' sql "$@"
 }
 migrate() {
   docker run --rm --network "$network" -e FIXTURE_PASSWORD -v "$tmp:/fixture:ro" \
     eclipse-temurin:17-jdk-jammy java -cp '/fixture/lib/*' /fixture/MigrateFixture.java "/fixture/$1"
 }
-snapshot() {
+grant_reader() {
+  if snapshot 2>"$tmp/denied"; then exit 1; fi
+  grep -q 'ERROR 1142' "$tmp/denied"
+  docker exec -e MYSQL_ROOT_PASSWORD "$container" sh -ec '
+    MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot -e "
+      GRANT SELECT ON fixture.DATABASECHANGELOG TO reader@localhost;
+      GRANT SELECT ON fixture.DATABASECHANGELOGLOCK TO reader@localhost;"
+  '
+  if reader -e 'SELECT 1 FROM sys_user LIMIT 1' >"$tmp/denied" 2>&1; then exit 1; fi
+  grep -q 'ERROR 1142' "$tmp/denied"
+  echo 'PASS reader denied business data'
+}
+reader() {
   docker exec -e READER_PASSWORD -i "$container" sh -ec \
-    'MYSQL_PWD=$READER_PASSWORD exec mysql -ureader -N -B fixture' \
-    <deploy/java-backend/cd/database.sql | LC_ALL=C sort >"$tmp/observed"
+    'MYSQL_PWD=$READER_PASSWORD exec mysql -ureader -N -B fixture "$@"' reader "$@"
+}
+snapshot() {
+  reader <deploy/java-backend/cd/database.sql | LC_ALL=C sort >"$tmp/observed"
 }
 admit() {
   PYTHONPATH=deploy/java-backend/cd python3 -B - "$tmp/observed" <<'PY'
@@ -67,6 +84,7 @@ PY
 }
 database
 migrate current
+grant_reader
 snapshot
 cmp deploy/java-backend/cd/database.baseline "$tmp/observed"
 admit
@@ -75,9 +93,15 @@ migrate current
 snapshot
 cmp "$tmp/before" "$tmp/observed"
 echo 'PASS fresh migration, admission and repeat migration'
+sql -e 'ALTER TABLE edu_student DROP INDEX uk_edu_student_email'
+snapshot
+if grep -q '^constraint|edu_student|uk_edu_student_email|' "$tmp/observed"; then exit 1; fi
+if admit; then exit 1; fi
+echo 'PASS missing unique constraint rejected'
 
 database
 migrate old
+grant_reader
 sql <<'SQL'
 INSERT INTO edu_material_file (material_id,content) VALUES ('retained',X'ABCD');
 SQL
@@ -87,18 +111,27 @@ admit
 [[ $(sql -e "SELECT HEX(content) FROM edu_material_file WHERE material_id='retained'") == ABCD ]]
 echo 'PASS historical upgrade, checksums and file data preservation'
 # Liquibase can skip checking the lock when there is no work queued.
-sql -e "DELETE FROM DATABASECHANGELOG WHERE ID='edu_student-gender-002'"
 sql -e "UPDATE DATABASECHANGELOGLOCK SET LOCKED=1, LOCKGRANTED=NOW(), LOCKEDBY='fixture' WHERE ID=1"
 snapshot
 if admit; then exit 1; fi
+sql -e "DELETE FROM DATABASECHANGELOG WHERE ID='edu_student-gender-002'"
 if migrate current >"$tmp/locked.log" 2>&1; then exit 1; fi
 grep -i 'could not acquire change log lock' "$tmp/locked.log"
 sql -e 'UPDATE DATABASECHANGELOGLOCK SET LOCKED=0, LOCKGRANTED=NULL, LOCKEDBY=NULL WHERE ID=1'
+snapshot
+if admit; then exit 1; fi
 migrate current
+snapshot
+admit
 sql -e 'ALTER TABLE edu_material DROP INDEX idx_edu_material_file'
 snapshot
 if admit; then exit 1; fi
+sql -e 'ALTER TABLE edu_material ADD INDEX idx_edu_material_file (file_id)'
+snapshot
+admit
 sql -e "UPDATE DATABASECHANGELOG SET MD5SUM='9:00000000000000000000000000000000' WHERE ID='edu-table-002'"
+snapshot
+if admit; then exit 1; fi
 if migrate current >"$tmp/checksum.log" 2>&1; then exit 1; fi
 grep 'Validation Failed' "$tmp/checksum.log"
 echo 'PASS lock, schema drift and checksum rejection'
