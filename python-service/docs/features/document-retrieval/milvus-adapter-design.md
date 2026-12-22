@@ -1,6 +1,6 @@
 # Milvus Adapter Design
 
-> 状态：真实 PyMilvus 适配器已实现；容器集成测试需额外提供 Milvus 环境
+> 状态：真实 PyMilvus 2.4.15 适配及外部 Milvus 2.4.15 集成验证通过
 > 更新：2026-12-19 ｜ 公共契约：未修改
 
 ## 1. 目标
@@ -21,7 +21,7 @@ Milvus 适配器负责真实向量写入、发布、查询、重建和删除；B
 
 职责：
 
-- 使用官方 `pymilvus.MilvusClient`。
+- 使用官方 `pymilvus==2.4.15` 的 `MilvusClient`。
 - 创建带 `chunk_id` 主键、向量字段、资源/版本/Chunk Set metadata 和
   `chunk_json` 的 collection。
 - 支持 collection 存在检查、upsert、flush、分页读取、统计和删除。
@@ -29,6 +29,7 @@ Milvus 适配器负责真实向量写入、发布、查询、重建和删除；B
 - 支持按 `course_id` 过滤的向量搜索。
 - SDK/网络异常统一映射为 `DependencyUnavailableError`。
 - 不记录 Token、密码或完整请求正文。
+- 受控导入 `pymilvus`，阻止其自动调用 `dotenv.load_dotenv()` 污染应用环境。
 
 ### `MilvusIndexPublisher`
 
@@ -76,7 +77,8 @@ collection 保存：
 `PyMilvusClient` 支持配置：
 
 - `uri`
-- `token`
+- `user` / `password`
+- `token`（可选替代认证）
 - `db_name`
 - `timeout`
 - `metric_type`，默认 `COSINE`
@@ -85,7 +87,11 @@ collection 保存：
 - `search_params`，默认 `ef=64`
 - `query_page_size`
 
-这些默认值只用于适配器运行；生产环境必须使用部署配置覆盖。
+`pymilvus 2.4.15` 在 Python 3.12 中仍需 `pkg_resources`，因此锁定
+`setuptools>=70,<81`。
+
+这些默认值只用于适配器运行；生产和测试环境的地址、账号、密码必须通过
+部署配置或 `.env` 注入。
 
 ## 5. 单元测试
 
@@ -111,7 +117,27 @@ uv run --locked pytest -q `
 
 `tests/integration/test_retrieval_milvus.py`
 
-测试环境提供三个镜像环境变量后启动：
+真实测试优先直接连接已部署的外部 Milvus，不需要本机 Docker。配置写入
+`python-service/.env`，文件已被 Git 忽略：
+
+```dotenv
+MILVUS_URI=<milvus-uri>
+MILVUS_USER=<milvus-user>
+MILVUS_PASSWORD=<milvus-password>
+MILVUS_DATABASE=<milvus-database>
+```
+
+也可使用 `TEST_MILVUS_URI / TEST_MILVUS_USER / TEST_MILVUS_PASSWORD /
+TEST_MILVUS_DATABASE` 覆盖，优先级更高。测试代码使用 `dotenv_values`
+只读取配置，不把密码输出或写入仓库。
+
+运行：
+
+```powershell
+uv run --locked pytest -q tests/integration/test_retrieval_milvus.py
+```
+
+如没有现成 Milvus 服务，可选用本机测试容器。提供三个镜像环境变量后启动：
 
 ```powershell
 $env:MILVUS_IMAGE = "<approved-milvus-image>"
@@ -123,9 +149,10 @@ docker compose -f tests/integration/compose.milvus.yaml up -d --wait
 运行真实集成测试：
 
 ```powershell
-$env:TEST_MILVUS_URI = "http://127.0.0.1:19530"
-$env:TEST_MILVUS_TOKEN = ""
-$env:TEST_MILVUS_DATABASE = ""
+$env:MILVUS_URI = "http://127.0.0.1:19530"
+$env:MILVUS_USER = ""
+$env:MILVUS_PASSWORD = ""
+$env:MILVUS_DATABASE = "default"
 uv run --locked pytest -q tests/integration/test_retrieval_milvus.py
 ```
 
@@ -135,7 +162,7 @@ uv run --locked pytest -q tests/integration/test_retrieval_milvus.py
 docker compose -f tests/integration/compose.milvus.yaml down -v
 ```
 
-未设置 `TEST_MILVUS_URI` 时，集成测试明确跳过，不会伪装成通过。
+未设置 Milvus URI 时，集成测试明确跳过，不会伪装成通过。
 
 ## 7. 容器测试验收内容
 
@@ -145,6 +172,14 @@ docker compose -f tests/integration/compose.milvus.yaml down -v
 - staging 可单独删除，active collection 受保护。
 - `MilvusVectorIndex` 能完成 build、validate、按课程 search 和 delete。
 - 查询返回的 `DocumentChunk`、资源版本和 courseId 保持一致。
+- 测试使用随机 collection/alias 名称，结束后在 `finally` 中清理。
+
+2026-12-19 已连接外部 Milvus 2.4.15 完成真实验证：
+
+| 验证 | 结果 |
+|---|---|
+| 真实连接与 API 兼容 | `2 passed`，18.57 秒 |
+| 全量回归（包含真实 Milvus） | `633 passed, 8 skipped` |
 
 ## 8. 生产联调前仍需提供
 

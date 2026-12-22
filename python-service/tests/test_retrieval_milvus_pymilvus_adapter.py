@@ -428,10 +428,33 @@ fields = {field.name: field for field in schema.fields}
 assert fields["chunk_id"].is_primary is True
 assert fields["vector"].params["dim"] == 1024
 assert "chunk_json" in fields
-index = list(index_params)[0].to_dict()
+item = list(index_params)[0]
+index = item.to_dict() if hasattr(item, "to_dict") else item
 assert index["field_name"] == "vector"
 assert index["index_type"] == "HNSW"
 assert index["metric_type"] == "COSINE"
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=service_root,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_importing_pymilvus_through_adapter_does_not_load_dotenv() -> None:
+    service_root = Path(__file__).parents[1]
+    script = """
+import os
+before = os.environ.get("JAVA_SERVICE_URL")
+from app.modules.knowledge_engine.retrieval.milvus_pymilvus import (
+    _import_pymilvus,
+)
+_import_pymilvus()
+assert os.environ.get("JAVA_SERVICE_URL") == before
 """
     result = subprocess.run(
         [sys.executable, "-c", script],

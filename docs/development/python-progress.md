@@ -465,19 +465,21 @@ Document 仍未完成 PDF、进一步重复内容/页眉页脚清洗、旧格式
 
 分支 `feature/python-milvus-adapter`，基线 `4776d74`，公共契约未修改：
 
-- 锁定 `pymilvus==2.6.19`，版本约束 `pymilvus>=2.5,<3.0`。
+- 对齐服务端锁定 `pymilvus==2.4.15`；Python 3.12 下补充兼容约束
+  `setuptools>=70,<81` 以提供 `pkg_resources`。
 - 新增 `PyMilvusClient`：通过官方 SDK 创建 Schema/HNSW collection、
   upsert、分页读取、统计、alias 管理和按课程过滤的向量搜索，异常映射为
   `DependencyUnavailableError`。
 - 新增 `MilvusVectorIndex`，实现 `RetrievalIndex` 的
   build/update/rebuild/delete/validate/search。
 - 保留 `MilvusIndexPublisher` 的 staging、校验、alias 切换、回滚和删除保护。
-- `pymilvus` 延迟导入，避免导入 Retrieval 模块时自动加载 `.env` 污染环境变量。
-- 新增真实容器集成测试和 `tests/integration/compose.milvus.yaml`；测试环境通过
-  `TEST_MILVUS_URI`、`TEST_MILVUS_TOKEN`、`TEST_MILVUS_DATABASE` 注入，
-  未配置时明确跳过。
-- 当前开发机没有 Docker/WSL，尚未执行真实 Milvus 容器集成；只完成单元测试和
-  真实 SDK 离线 Schema/IndexParams 验证。
+- `pymilvus` 受控延迟导入，阻止 SDK 自动调用 `dotenv.load_dotenv()` 污染
+  应用环境。
+- 新增真实集成测试和可选 `tests/integration/compose.milvus.yaml`；测试从
+  `python-service/.env` 读取 `MILVUS_URI/USER/PASSWORD/DATABASE`，
+  也支持 `TEST_MILVUS_*` 覆盖；密码不回显且不进入仓库。
+- 已连接教学辅助系统外部 Milvus 2.4.15 完成真实验证：staging、写入、alias
+  切换、回滚、向量搜索、删除和清理均通过。
 
-验证：Milvus 专项 `8 passed, 2 skipped`；全量 `630 passed, 10 skipped`
-（8 项 PostgreSQL 与 2 项 Milvus 环境测试未配置）。
+验证：Milvus 单元测试 `9 passed`；真实 Milvus 集成 `2 passed`；
+全量 `633 passed, 8 skipped`（8 项 PostgreSQL 未配置 `TEST_DATABASE_URL`）。

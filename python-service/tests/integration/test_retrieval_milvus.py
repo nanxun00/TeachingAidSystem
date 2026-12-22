@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 import os
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from dotenv import dotenv_values
 
 from app.contracts.resources import ParsedDocument, SourceLocator
 from app.modules.knowledge_engine.retrieval.embeddings import (
@@ -29,9 +31,23 @@ from app.modules.knowledge_engine.schemas import (
 )
 
 
+SERVICE_ROOT = Path(__file__).parents[2]
+_DOTENV = dotenv_values(SERVICE_ROOT / ".env")
+
+
+def _setting(name: str) -> str:
+    return (
+        os.getenv(f"TEST_{name}", "").strip()
+        or os.getenv(name, "").strip()
+        or str(_DOTENV.get(name, "")).strip()
+    )
+
+
+_MILVUS_URI = _setting("MILVUS_URI")
+
 pytestmark = pytest.mark.skipif(
-    not os.getenv("TEST_MILVUS_URI", "").strip(),
-    reason="TEST_MILVUS_URI is not configured",
+    not _MILVUS_URI,
+    reason="Milvus URI is not configured",
 )
 
 CREATED_AT = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
@@ -126,9 +142,10 @@ def make_snapshot() -> ChunkSetSnapshot:
 
 def connect_client() -> PyMilvusClient:
     return PyMilvusClient.connect(
-        uri=os.environ["TEST_MILVUS_URI"],
-        token=os.getenv("TEST_MILVUS_TOKEN", ""),
-        db_name=os.getenv("TEST_MILVUS_DATABASE", ""),
+        uri=_MILVUS_URI,
+        user=_setting("MILVUS_USER"),
+        password=_setting("MILVUS_PASSWORD"),
+        db_name=_setting("MILVUS_DATABASE"),
         timeout=30.0,
         index_type="HNSW",
         metric_type="COSINE",

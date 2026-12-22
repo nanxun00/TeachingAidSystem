@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+import importlib
+import sys
+import threading
 from typing import Any, Protocol
 
 from app.core.exceptions import ConflictError, DependencyUnavailableError
@@ -34,6 +37,29 @@ _RECORD_FIELDS = (
     CHUNK_JSON_FIELD,
 )
 _FETCH_FIELDS = (*_RECORD_FIELDS, VECTOR_FIELD)
+_PYMILVUS_IMPORT_LOCK = threading.Lock()
+
+
+def _import_pymilvus() -> Any:
+    """Import pymilvus without letting it load the project's .env file.
+
+    pymilvus 2.4 calls dotenv.load_dotenv() while importing its settings
+    module. The application owns environment loading, so importing an SDK
+    must not mutate process environment variables as a side effect.
+    """
+
+    with _PYMILVUS_IMPORT_LOCK:
+        existing = sys.modules.get("pymilvus")
+        if existing is not None:
+            return existing
+        import dotenv
+
+        original = dotenv.load_dotenv
+        dotenv.load_dotenv = lambda *args, **kwargs: False
+        try:
+            return importlib.import_module("pymilvus")
+        finally:
+            dotenv.load_dotenv = original
 
 
 class _QueryIterator(Protocol):
@@ -164,6 +190,8 @@ class PyMilvusClient:
         cls,
         *,
         uri: str,
+        user: str = "",
+        password: str = "",
         token: str = "",
         db_name: str = "",
         timeout: float = 10.0,
@@ -173,13 +201,15 @@ class PyMilvusClient:
         search_params: Mapping[str, object] | None = None,
         query_page_size: int = 1000,
     ) -> PyMilvusClient:
-        from pymilvus import MilvusClient as SdkMilvusClient
+        SdkMilvusClient = _import_pymilvus().MilvusClient
 
         if not uri.strip():
             raise ValueError("Milvus uri must be non-empty")
         try:
             sdk_client = SdkMilvusClient(
                 uri=uri,
+                user=user,
+                password=password,
                 token=token,
                 db_name=db_name,
                 timeout=timeout,
@@ -453,7 +483,7 @@ def _escape_filter_value(value: str) -> str:
 def _create_schema(sdk: PyMilvusSdk, *, dimension: int) -> Any:
     # pymilvus loads dotenv files during import; keep it lazy so importing
     # the Retrieval module cannot mutate the application environment.
-    from pymilvus import DataType
+    DataType = _import_pymilvus().DataType
 
     schema = sdk.create_schema(
         auto_id=False,

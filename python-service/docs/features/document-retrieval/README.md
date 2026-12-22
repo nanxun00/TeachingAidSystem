@@ -190,7 +190,7 @@ PDF 和图片使用可配置解析档位；Word、PowerPoint 等 Office 文件�
 - 真实脱敏样例的固定回归夹具尚未加入 Git；当前验收依赖本地文件。
 - 已加入完全合成的固定 PDF、PNG、损坏 PDF 和 MinerU JSON 夹具；它们不替代真实脱敏文件验收。
 - 云端 `page_range` 在测试中返回 `page_range_invalid`，暂不依赖该能力。
-- Document 不负责 Embedding、索引构建或索引验证。Retrieval 已有内存 BM25、稠密召回、RRF、可选 Rerank、验证后激活闭环，以及真实 PyMilvus 客户端和 MilvusVectorIndex；真实容器验证通过 `TEST_MILVUS_URI` 启用。
+- Document 不负责 Embedding、索引构建或索引验证。Retrieval 已有内存 BM25、稠密召回、RRF、可选 Rerank、验证后激活闭环，以及真实 PyMilvus 2.4.15 客户端和 MilvusVectorIndex；已连接外部 Milvus 2.4.15 完成写入、alias 切换、回滚、检索和删除验证。
 - 公共 `RetrievalEvidence` 保持 `main` 原结构；A 模块扩展 Evidence 已返回资源、版本、Chunk、课程、章节、来源定位、最终分数、最终排名、trace、`bm25`/`dense` 通道命中、`chunkSetId` 和 `sectionPath`。
 - Document 公共 Service 可按指定 Chunk Set 分页读取 Chunk，但尚无按课程发现文档的方法；调用方仍需先通过已批准入口定位文档和 Chunk Set。
 - 课程级目录已支持接收多个版本一致的 Chunk Set 快照并聚合召回，但自动发现课程下文档及生命周期事件同步仍未实现。
