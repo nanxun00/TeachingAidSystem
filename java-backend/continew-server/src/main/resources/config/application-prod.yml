@@ -58,6 +58,8 @@ spring.liquibase:
   enabled: false
   change-log: classpath:/db/changelog/db.changelog-master.yaml
 spring.sql.init.mode: never
+# 历史答题数据回填由管理员单独批准，生产启动时关闭。
+edu.record-item.backfill-on-startup: false
 
 --- ### 缓存配置
 spring.data:

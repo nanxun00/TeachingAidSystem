@@ -98,6 +98,6 @@ SPRING_LIQUIBASE_ENABLED=false
 
 [Java 最新失败运行](https://github.com/nanxun00/TeachingAidSystem/actions/runs/50819292018) 在 Maven verify 阶段停止，continew-system 行、分支覆盖率分别为 0.031、0.034，未达到既有 0.033、0.036 门禁。[上一成功生产部署](https://github.com/nanxun00/TeachingAidSystem/actions/runs/50630728353) 对应已退出的现场容器，日志出现数据库连接拒绝。原内网映射地址已不可达，现场宿主 MySQL 监听 3306。必须由管理员核实原库身份、业务表、数据及只读准入，才可修改应用连接地址。公网转发由共享服务器管理员复核，未修改。
 
-近期上传覆盖了生产探针、端口、Origin、数据库 TLS 策略及关闭自动迁移的配置。恢复受审配置并保留新增教师组卷路径。恢复历史清理 changeset 的显式 context 边界，去除新引入的 ANY 校验和豁免，新增存储域名更新须显式选择 storage-domain-maintenance。保留业务新增 edu_record_item DDL，隔离 MySQL 8.0.46 生成的准入基线只增加该表、字段、索引、主键及对应 changeset 共 25 行。新版本部署前由 DBA 核对现网 schema 并另行批准必要迁移，不自动执行历史清理、数据回填或迁移。
+近期上传覆盖了生产探针、端口、Origin、数据库 TLS 策略及关闭自动迁移的配置。恢复受审配置并保留新增教师组卷路径。恢复历史清理 changeset 的显式 context 边界，去除新引入的 ANY 校验和豁免，新增存储域名更新须显式选择 storage-domain-maintenance。保留业务新增 edu_record_item DDL，隔离 MySQL 8.0.46 生成的准入基线只增加该表、字段、索引、主键及对应 changeset 共 25 行。新版本部署前由 DBA 核对现网 schema 并另行批准必要迁移，不自动执行历史清理或数据库迁移。生产配置默认关闭新增历史答题明细启动回填，由管理员单独批准后启用，保留原开发环境行为。
 
 本地 JDK 17 / 经固定 SHA256 校验的 Maven 3.9.16 执行 continew-server 及依赖模块 verify，通过 41 个 system 测试、3 个 server 测试以及原 Spotless、SpotBugs、JaCoCo 门禁。system 行覆盖率 0.039066、分支 0.04。MySQL 隔离演练通过空库、重复执行、历史升级、文件数据保留、只读账号权限、schema 漂移、锁与 checksum 拒绝。Java CD 离线测试 113 项通过。生产恢复、真实数据库迁移签核、GitHub PR CI 与 CD 验收仍待完成。

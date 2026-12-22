@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import top.continew.admin.edu.model.entity.EduQuestionDO;
@@ -42,6 +43,8 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "edu.record-item", name = "backfill-on-startup",
+    havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 @Order(100)
 public class EduRecordItemBackfillRunner implements ApplicationRunner {
