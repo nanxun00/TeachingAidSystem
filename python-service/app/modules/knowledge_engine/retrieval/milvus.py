@@ -8,6 +8,7 @@ from typing import Protocol
 
 from app.contracts.resources import ResourceVersion
 from app.core.exceptions import ConflictError
+from app.modules.knowledge_engine.schemas import DocumentChunk
 from app.modules.knowledge_engine.retrieval.embeddings import (
     EmbeddingGateway,
 )
@@ -27,6 +28,7 @@ class MilvusVectorRecord:
     chunk_config_hash: str
     embedding_model_version: str
     vector: tuple[float, ...]
+    chunk: DocumentChunk | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +113,7 @@ class MilvusIndexPublisher:
                 chunk_config_hash=chunk.chunk_config_hash,
                 embedding_model_version=batch.model_version,
                 vector=vector,
+                chunk=chunk,
             )
             for chunk, vector in zip(
                 snapshot.chunks,

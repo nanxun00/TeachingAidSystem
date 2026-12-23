@@ -395,3 +395,16 @@ GitHub Actions 发布尚未执行。包级写权限、GitHub Actions 缓存与�
 | `uv run --locked pytest -q` | 611 passed，8 skipped，16.31 秒 |
 | A 模块定向测试 | 覆盖公共查询不泄露扩展字段、明细接口、通道命中、类型化过滤及 JSON 往返 |
 | B/C/D 测试 | 未修改 B/C/D 代码与测试，原契约测试全部通过 |
+
+## 2026-12-19 · A 模块真实 Milvus 适配回归
+
+公共契约未修改。新增 PyMilvus 2.4.15 客户端、MilvusVectorIndex、真实 Milvus
+集成测试和可选测试 Compose 文件。
+
+| 验证 | 结果 |
+|---|---|
+| Milvus 单元测试 | `9 passed`；真实 SDK Schema/HNSW 参数与防 `.env` 污染回归通过 |
+| 真实 Milvus 2.4.15 集成测试 | `2 passed`，18.57 秒；覆盖 staging、alias 切换、回滚、向量搜索、删除和测试数据清理 |
+| `uv run --locked pytest -q` | 633 passed，8 skipped，42.44 秒 |
+| 跳过原因 | 8 项 PostgreSQL 集成未配置 `TEST_DATABASE_URL`；Milvus 真实测试已执行，不再跳过 |
+| 环境安全 | 地址、用户名、密码和数据库名仅从已被 Git 忽略的 `.env` 读取，测试未输出密码 |

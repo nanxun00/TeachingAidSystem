@@ -40,7 +40,9 @@
 | 评测失败明细 | 保留问题、相关/实际 Chunk、Recall、RR、来源正确性并可 JSON 序列化 | `tests/evaluation/test_retrieval_evaluation.py` | 通过 |
 | 人工标注规范 | 数据格式、相关性标准、双人标注、指标和版本管理 | [标注规范](retrieval-evaluation-annotation-guide.md) | 已建立；真实标注待提供 |
 | 独立 Mock/运行示例 | 合成课程数据完成建索引、混合检索和来源输出 | `example_retrieval.py`、`tests/test_retrieval_example.py` | 通过 |
-| Milvus Fake Client | staging、验证、alias 切换、删除保护和回滚契约通过；未接真实 Milvus | `tests/test_retrieval_milvus_contract.py` | 契约通过，真实适配待联调 |
+| Milvus 发布器契约 | staging、验证、alias 切换、删除保护和回滚契约通过 | `tests/test_retrieval_milvus_contract.py` | 通过 |
+| 真实 PyMilvus 适配器 | 使用 pymilvus 2.4.15 构建 Schema/HNSW、upsert/query、alias 和向量搜索；不写死部署参数 | `tests/test_retrieval_milvus_pymilvus_adapter.py` | 通过 |
+| 真实 Milvus 集成 | 连接外部 Milvus 2.4.15，验证 staging、发布、回滚、搜索、删除及清理 | `tests/integration/test_retrieval_milvus.py` | 2 passed |
 
 ## 当前基线
 
