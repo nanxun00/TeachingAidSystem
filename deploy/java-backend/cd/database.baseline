@@ -8,6 +8,7 @@ change|continew|edu-category-001|db/changelog/mysql/edu_category_seed.sql|9:4a7f
 change|continew|edu-data-001|db/changelog/mysql/edu_data.sql|9:dd3980b594a3f04a0c698485da964ca7
 change|continew|edu-demo-seed-001|db/changelog/mysql/edu_demo_seed.sql|9:094fb397c33eaf880681bef83baa482b
 change|continew|edu-demo-seed-002|db/changelog/mysql/edu_demo_seed.sql|9:123daae1c12efb0b3211d086a8e20f47
+change|continew|edu-record-item-001|db/changelog/mysql/edu_record_item.sql|9:abf8b9e1bef856a203c4f5c59b8c9d52
 change|continew|edu-table-001|db/changelog/mysql/edu_table.sql|9:68cefe716c4314f215a074ec3380a973
 change|continew|edu-table-002|db/changelog/mysql/edu_table_patch.sql|9:c2362ad277698918260b42885f5c61d3
 change|continew|edu-table-003|db/changelog/mysql/edu_table_patch.sql|9:f1b78f4ea41fb0e0760b91592cdb7c8a
@@ -131,6 +132,22 @@ column|edu_question|published|int|YES
 column|edu_question|score|int|YES
 column|edu_question|stem|text|YES
 column|edu_question|type|varchar(32)|YES
+column|edu_record_item|correct_answer|varchar(512)|YES
+column|edu_record_item|correct|tinyint|YES
+column|edu_record_item|course_id|varchar(32)|YES
+column|edu_record_item|full_score|int|YES
+column|edu_record_item|got_score|int|YES
+column|edu_record_item|id|varchar(32)|NO
+column|edu_record_item|paper_id|varchar(32)|YES
+column|edu_record_item|point_id|varchar(32)|YES
+column|edu_record_item|point_name|varchar(128)|YES
+column|edu_record_item|question_id|varchar(32)|YES
+column|edu_record_item|question_type|varchar(32)|YES
+column|edu_record_item|record_id|varchar(32)|YES
+column|edu_record_item|student_answer|varchar(512)|YES
+column|edu_record_item|student_id|varchar(32)|YES
+column|edu_record_item|time_seconds|int|YES
+column|edu_record_item|ts|bigint|YES
 column|edu_record|accuracy|int|YES
 column|edu_record|class_id|varchar(32)|YES
 column|edu_record|correct_count|int|YES
@@ -509,6 +526,7 @@ constraint|edu_notice|PRIMARY|PRIMARY KEY
 constraint|edu_paper|PRIMARY|PRIMARY KEY
 constraint|edu_point|PRIMARY|PRIMARY KEY
 constraint|edu_question|PRIMARY|PRIMARY KEY
+constraint|edu_record_item|PRIMARY|PRIMARY KEY
 constraint|edu_record|PRIMARY|PRIMARY KEY
 constraint|edu_student|PRIMARY|PRIMARY KEY
 constraint|edu_student|uk_edu_student_email|UNIQUE
@@ -578,6 +596,12 @@ index|edu_point|idx_edu_point_class|1|1|class_id|-
 index|edu_question|PRIMARY|0|1|id|-
 index|edu_question|idx_edu_question_class|1|1|class_id|-
 index|edu_question|idx_edu_question_paper|1|1|paper|-
+index|edu_record_item|PRIMARY|0|1|id|-
+index|edu_record_item|idx_item_paper|1|1|paper_id|-
+index|edu_record_item|idx_item_point|1|1|point_id|-
+index|edu_record_item|idx_item_question|1|1|question_id|-
+index|edu_record_item|idx_item_record|1|1|record_id|-
+index|edu_record_item|idx_item_student|1|1|student_id|-
 index|edu_record|PRIMARY|0|1|id|-
 index|edu_record|idx_edu_record_class|1|1|class_id|-
 index|edu_record|idx_edu_record_student|1|1|student_id|-
@@ -757,6 +781,7 @@ table|edu_notice|BASE TABLE
 table|edu_paper|BASE TABLE
 table|edu_point|BASE TABLE
 table|edu_question|BASE TABLE
+table|edu_record_item|BASE TABLE
 table|edu_record|BASE TABLE
 table|edu_student|BASE TABLE
 table|edu_teacher|BASE TABLE

@@ -57,6 +57,8 @@ class ProductionConfigurationTest {
                 .filter(path -> path.startsWith("/actuator")).toList();
             assertEquals(List.of("/actuator/health/liveness", "/actuator/health/readiness"), paths);
             assertEquals(false, binder.bind("spring.liquibase.enabled", Boolean.class).get());
+            assertEquals(false,
+                binder.bind("edu.record-item.backfill-on-startup", Boolean.class).get());
         }
     }
 

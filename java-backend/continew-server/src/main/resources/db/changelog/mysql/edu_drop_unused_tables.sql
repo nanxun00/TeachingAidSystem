@@ -14,7 +14,7 @@
 -- 注意：本文件仅由 db.changelog-cleanup.yaml 引入，默认不随应用启动执行。
 -- =============================================================================
 
---changeset continew:edu-drop-unused-001
+--changeset continew:edu-drop-unused-001 context:@legacy-cleanup
 -- 删除从未被业务代码使用的孤儿表（数据均存于主表 JSON 列或实时计算）
 -- 注意：edu_material_file 已不再属于孤儿表，禁止在此 DROP，否则会连同
 --       教学资料二进制内容一并删除，且后续重建为空表无法恢复内容。
@@ -27,7 +27,7 @@ DROP TABLE IF EXISTS edu_notice_attachment;
 DROP TABLE IF EXISTS edu_notice_read;
 DROP TABLE IF EXISTS edu_user_profile;
 
---changeset continew:edu-drop-unused-002
+--changeset continew:edu-drop-unused-002 context:@legacy-cleanup
 -- edu_material_file 已由 master changelog 的 continew:edu-table-018 创建，
 -- 此处保留 CREATE TABLE IF NOT EXISTS 仅为兼容既有执行记录，不会覆盖或清空已有数据。
 CREATE TABLE IF NOT EXISTS edu_material_file (

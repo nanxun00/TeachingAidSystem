@@ -11,12 +11,9 @@
 --                       不涉及用户、教师、学生、试卷、答题记录等核心业务数据。
 -- 是否允许生产环境执行：允许；初始化 INSERT 重复执行依赖主键保护，需确认幂等性。
 -- 数据恢复方案：执行前备份 sys_menu / sys_role_menu；菜单清理可通过重新插入菜单及授权恢复。
--- 注意：changeset charles7c:1 带有 -- validCheckSum: ANY，属于既有校验和忽略配置；
---       本次整改未新增此类配置，后续应评估移除。
 -- =============================================================================
 
 -- changeset charles7c:1
--- validCheckSum: ANY
 -- comment 初始化表数据
 -- 初始化默认菜单
 INSERT INTO `sys_menu`
@@ -299,16 +296,16 @@ INSERT INTO `sys_client`
 VALUES
 (1, 'ef51c9a3e9046c4f2ea45142c8a8344a', 'PC', '["ACCOUNT", "EMAIL", "PHONE", "SOCIAL"]', 1800, 86400, 1, 1, NOW());
 
--- changeset luoqiz:2
+-- changeset luoqiz:2 context:@legacy-cleanup
 -- comment 清理已重编号下线的旧菜单（2020-2023）残留的角色菜单关联
 DELETE FROM `sys_role_menu` WHERE `menu_id` IN (2020, 2021, 2022, 2023);
 
 
--- changeset continew:remove-role-menu-001
+-- changeset continew:remove-role-menu-001 context:@legacy-cleanup
 -- comment 删除角色管理页面菜单及其按钮权限、分配角色按钮
 DELETE FROM `sys_role_menu` WHERE `menu_id` IN (1019, 1030, 1031, 1032, 1033, 1034, 1035, 1036, 1037, 1038);
 DELETE FROM `sys_menu` WHERE `id` IN (1019, 1030, 1031, 1032, 1033, 1034, 1035, 1036, 1037, 1038);
 
--- changeset teaching-assistance:replace-demo-domain-001
+-- changeset teaching-assistance:replace-demo-domain-001 context:@storage-domain-maintenance
 -- comment 去掉框架演示域名：存储域名占位符 * 上线前替换为实际文件访问域名；注意不要改动上面已执行过的 charles7c:1 变更集校验和
 UPDATE `sys_storage` SET `domain` = '*/file/' WHERE `code` = 'local_prod' AND `domain` LIKE '%continew.top%';
