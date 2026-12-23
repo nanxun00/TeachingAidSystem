@@ -1,6 +1,6 @@
 # Vue 镜像检查与 GHCR 发布
 
-> 状态：源码检查与镜像冒烟已远程通过，GHCR 待验收 ｜ 2026-12-16 ｜ 供前端、仓库维护者及发布人员使用
+> 状态：源码检查、镜像冒烟及 GHCR 发布已远程通过，生产部署待验收 ｜ 2026-12-23 ｜ 供前端、仓库维护者及发布人员使用
 
 [Vue image 工作流](../../.github/workflows/vue-image.yml)按同一提交运行 Vue CI V1.1，基于 [Dockerfile](../../deploy/frontend/Dockerfile)构建 Linux amd64 镜像，再用[隔离冒烟测试](vue-docker.md#第-3-步--隔离冒烟测试)验证镜像。发布作业接收已经测试的镜像归档并验证 SHA-256，加载后核对来源、提交、平台和公开配置摘要，按完整 Git SHA 发布。流程以镜像摘要作为结果，部署准备见[架构设计](vue-cd-architecture.md)。
 
@@ -44,4 +44,4 @@
 
 PR #21 和 main 的源码检查与镜像冒烟已通过。main 发布作业跳过，尚未取得该运行的可部署 Digest。详见[生产部署准备与验收清单](vue-server-prep.md#已核对的交付)。
 
-如另行启用 `VUE_CD_ENABLED`，main 发布成功会进入独立 Vue 生产审批和 SSH 交付。Runner 使用 containerd 导出 OCI 归档，服务器支持 containerd 和传统 overlay2。参见 [Docker containerd image store](https://docs.docker.com/engine/storage/containerd/)及[Vue 自动部署](vue-deployment.md)。
+如另行启用 `VUE_CD_ENABLED`，main 发布成功会通过独立 Vue 生产环境的 main 分支授权后执行 SSH 自动交付。Runner 使用 containerd 导出 OCI 归档，服务器支持 containerd 和传统 overlay2。参见 [Docker containerd image store](https://docs.docker.com/engine/storage/containerd/)及[Vue 自动部署](vue-deployment.md)。

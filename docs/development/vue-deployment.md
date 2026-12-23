@@ -1,8 +1,8 @@
 # Vue 自动部署与服务器初始化
 
-> 状态：V1.1 双存储隔离验证通过，生产配置及首次发布待验收 ｜ 2026-12-21 ｜ 供仓库管理员、服务器管理员及发布审批人使用
+> 状态：V1.1 双存储隔离验证通过，生产配置及首次发布待验收 ｜ 2026-12-23 ｜ 供仓库管理员、服务器管理员及发布维护者使用
 
-[Vue 镜像工作流](../../.github/workflows/vue-image.yml)将同一次主仓库 main 推送发布的完整 Git SHA 和 GHCR Digest 交给 [Deploy Vue](../../.github/workflows/deploy-vue.yml)。确认生产环境及审批策略后，Runner 经 SSH 向独立 Vue 入口传输镜像，服务器按摘要离线导入并更新 Vue Compose。生产参数及现场回执见[部署准备清单](vue-server-prep.md)。
+[Vue 镜像工作流](../../.github/workflows/vue-image.yml)将同一次主仓库 main 推送发布的完整 Git SHA 和 GHCR Digest 交给 [Deploy Vue](../../.github/workflows/deploy-vue.yml)。确认受信任 main 推送及生产环境分支策略后，Runner 经 SSH 向独立 Vue 入口传输镜像，服务器按摘要离线导入并更新 Vue Compose。生产参数及现场回执见[部署准备清单](vue-server-prep.md)。
 
 ## 独立部署边界
 
@@ -19,7 +19,7 @@ Gateway include 由管理员纳入已审批的 Nginx server，确认实际监听
 
 ## GitHub 配置清单
 
-创建准确命名的 `vue-production` Environment。设置受保护分支策略，仅允许 **main**，设置必需审批人并开启禁止自审。部署工作流创建审批作业前只读检查该策略，检查失败时由管理员核对仓库权限和 GitHub 套餐支持。仓库和组织层的公开发布配置见[镜像发布说明](vue-image.md#发布参数)。参考 [GitHub Environment 文档](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)。
+创建准确命名的 `vue-production` Environment。在 Deployment branches and tags 中选择 **Selected branches and tags**，只保留一条名称精确为 `main` 的 **Branch** 规则。自动部署无需配置 Required reviewers，Prevent self-review 不属于工作流准入条件。若管理员保留审批规则，GitHub 仍按实际配置执行审批。部署工作流在引用环境前只读核对分支策略，API 失败、额外分支或标签规则均拒绝部署。仓库和组织层的公开发布配置见[镜像发布说明](vue-image.md#发布参数)。参考 [GitHub Environment 文档](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)。
 
 | 层级 | 名称 | 使用方式 |
 | --- | --- | --- |
@@ -31,9 +31,9 @@ Gateway include 由管理员纳入已审批的 Nginx server，确认实际监听
 | `vue-production` Secret | `VUE_DEPLOY_SSH_PRIVATE_KEY` | Vue 专用 Ed25519 登录私钥，仅传输步骤使用 |
 | `vue-production` Secret | `VUE_DEPLOY_SIGNING_PRIVATE_KEY` | 另一把 Vue 专用 Ed25519 签名私钥，仅签名步骤使用 |
 | `vue-production` Secret | `VUE_DEPLOY_KNOWN_HOSTS` | 单行固定主机公钥，格式为 `主机 ssh-ed25519 公钥`。非 22 端口使用 `[主机]:端口` |
-| 自动 Token | `GITHUB_TOKEN` | 发布作业 `packages: write`。部署 Runner 仅需读取 GHCR 并查询审批配置。由工作流声明权限 |
+| 自动 Token | `GITHUB_TOKEN` | 发布作业 `packages: write`。部署 Runner 仅需读取 GHCR 并查询生产环境分支策略。由工作流声明权限 |
 
-五项部署配置均保存在 `vue-production` 的 Environment Secrets。审批通过后，绑定该环境的 `release` 作业直接读取它们。调用工作流只传递 SHA 和 Digest，无需转发部署凭据，也不要将其复制到仓库或组织级 Secrets。
+五项部署配置均保存在 `vue-production` 的 Environment Secrets。通过授权步骤及 GitHub 实际环境保护规则后，绑定该环境的 `release` 作业直接读取它们。调用工作流只传递 SHA 和 Digest，无需转发部署凭据，也不要将其复制到仓库或组织级 Secrets。
 
 通过管理员控制台等可信渠道将 SSH 主机公钥与指纹交给 GitHub 管理员核对。分配 Vue 专用登录和签名密钥，轮换、撤销及备份分别记录。Runner 核对两把私钥对应的公钥不同。受限账号无 Docker 组权益。发布参数仅传公开值，登录凭据或部署密钥通过受控渠道处理。当前 `VUE_RELEASE_CLIENT_ID`、Java `APPLICATION_URL` 和实际 HTTPS 源待确认，生产发布只接受正式值。
 
@@ -136,7 +136,7 @@ Gateway include 由管理员纳入已审批的 Nginx server，确认实际监听
    ```
 
 5. 根据审核通过的发布回执，首次安装时由 root 填写 `bootstrap.sha`，内容是一行 `<完整 Git SHA> <sha256:镜像 Digest>`，权限 0600。核对确实无同名旧容器。部署程序只按这一对值接受首装，事务开始后消耗许可。首装失败且无历史可恢复时清理候选，再由管理员审核新许可。
-6. 配置 Environment 审批及凭据后，用批准的 main 发布触发首次生产部署。仓库变量置 true 前核对站点参数、签名信任和独占端口。PR 与手动镜像冒烟不触发生产部署。
+6. 首装按两阶段进行。合入前由仓库管理员保持 `VUE_CD_ENABLED` 关闭，在批准的窗口启用镜像发布并通过受审 main 推送取得 SHA 和 Digest。服务器管理员确认首装许可后，才启用部署变量并重新运行该 main 推送的工作流。重新运行前核对仍是有效 Vue 候选，重试须使用已发布的原 Digest；若部署仍被跳过或候选过期，停止并核对实际变量及版本。切勿以新 SHA 复用旧许可。PR 与手动镜像冒烟不触发生产部署。
 
 ## V1.1 离线导入
 
@@ -179,7 +179,7 @@ python3 -B deploy/frontend/tests/gateway.py
 bash deploy/frontend/tests/ssh.sh
 ```
 
-隔离 Compose 演练用临时签名和真实 `docker save`、gzip、`docker load` 与同一 Digest，执行首装、升级、回滚、首装失败、重放及过期版本拒绝，并核对 Java、Python 替身容器未重启。SSH 用例在断网容器中运行真实 sshd、sudo、固定主机验证及 SSHSIG，到达刻意缺失的 Docker 可执行文件后停止。Nginx 用例运行真实 5005 监听和合成上游，核对路由、查询和文档默认关闭。生产工作流审批、真实 GHCR 拉取至目标机的完整链路、正式域名与 TLS、实际 Java 登录和会话过期待现场验收。
+隔离 Compose 演练用临时签名和真实 `docker save`、gzip、`docker load` 与同一 Digest，执行首装、升级、回滚、首装失败、重放及过期版本拒绝，并核对 Java、Python 替身容器未重启。SSH 用例在断网容器中运行真实 sshd、sudo、固定主机验证及 SSHSIG，到达刻意缺失的 Docker 可执行文件后停止。Nginx 用例运行真实 5005 监听和合成上游，核对路由、查询和文档默认关闭。生产工作流自动部署、真实 GHCR 拉取至目标机的完整链路、正式域名与 TLS、实际 Java 登录和会话过期待现场验收。
 
 ### 2026-12-17 验收结果
 
@@ -191,19 +191,19 @@ bash deploy/frontend/tests/ssh.sh
 | Nginx 和镜像 | 15 项入口 HTTP 检查通过，覆盖 5005、查询转发、Swagger JSON 与 YAML、编码路径和管理探针拒绝。原有 8 项镜像冒烟通过 |
 | Actions | actionlint 1.7.12、Compose 规范化及 Git diff 检查通过。GitHub 远程发布和生产环境仍待验收 |
 
-生产前依次确认域名、TLS 与现场端口，核对 Java 正式客户端及 `APPLICATION_URL`，配置 GHCR 发布并取得真实 SHA/Digest。随后管理员按初始化清单安装服务器文件，复核审批、独立凭据及首装许可。第 7 步应在获批窗口观察整条 Actions → GHCR → SSH → 服务器链路，验证运行版本和用户侧 HTTPS、登录及恢复路径。
+生产前依次确认域名、TLS 与现场端口，核对 Java 正式客户端及 `APPLICATION_URL`，配置 GHCR 发布并取得真实 SHA/Digest。随后管理员按初始化清单安装服务器文件，复核分支策略、独立凭据及首装许可。第 7 步应在获批窗口观察整条 Actions → GHCR → SSH → 服务器链路，验证运行版本和用户侧 HTTPS、登录及恢复路径。
 
-## V1.0 最终审计与第 7 步交接
+## 最终审计与第 7 步交接
 
-事件与权限审计覆盖 PR、手动运行、fork、非 main 和主仓库 main。只有主仓库 main 的 push 可以发布，并且依赖 `VUE_IMAGE_PUBLISH_ENABLED == 'true'`。部署再要求 `VUE_CD_ENABLED == 'true'`、本次发布的 SHA/Digest、独立环境审批和固定主机公钥。两个变量未设置时均关闭。合并前由管理员确认仓库实际值，环境审批策略同时核对禁止自审和关闭管理员绕过。
+事件与权限审计覆盖 PR、手动运行、fork、非 main 和主仓库 main。只有主仓库 main 的 push 可以发布，并且依赖 `VUE_IMAGE_PUBLISH_ENABLED == 'true'`。部署再要求 `VUE_CD_ENABLED == 'true'`、本次发布的 SHA/Digest、独立环境的唯一 main 分支规则和固定主机公钥。两个变量未设置时均关闭。合并前由管理员确认仓库实际值，已有环境保护仍由 GitHub 执行。自动部署不以审批人或禁止自审为前置条件。
 
 镜像归档交接核对签名、Git SHA、OCI manifest Digest、Blob Digest、公开配置摘要和服务器已审文件。接收端在写入临时归档前取得独立锁，特权事务另持部署锁。候选通过容器身份、Docker 健康、页面和入口 JS/CSS 探测后才提交状态。失败回退已知健康版本，首装失败清理候选。最终复测包含 19 项部署离线测试、6 项发布防护、2 个真实 Compose 场景、真实 SSH 边界、15 项 Nginx HTTP 检查和 8 项镜像冒烟。actionlint、Compose 解析及差异检查通过。
 
 | 顺序 | 管理员或维护者操作 | 进入下一项的依据 |
 | --- | --- | --- |
 | 1 | 准备并审批现场参数。确认域名、TLS 终止、5005 和 18002 占用、Java 18001、Docker 存储模式、Nginx 配置及恢复点。核对 Java 客户端和 `APPLICATION_URL` | 从实际用户网络能访问批准的 HTTPS 入口。Java 探针正常 |
-| 2 | 配置本页列出的 Variables、Secrets、独立账号和固定主机公钥，安装同一评审提交的收件程序、Compose 和入口片段 | Environment 仅允 main、必须审批、禁止自审。语法、权限及主机指纹均通过 |
-| 3 | 在批准窗口开启发布和部署变量，通过受审的 Vue 相关 main 推送发起首次运行。等发布输出 SHA 和 Digest，再在服务器填写 `bootstrap.sha` | GHCR 发布成功，摘要与 main 对应。审批人核对首装许可后才批准部署作业 |
+| 2 | 配置本页列出的 Variables、Secrets、独立账号和固定主机公钥，安装同一评审提交的收件程序、Compose 和入口片段 | Environment 仅允 main 的 Branch 规则。语法、权限及主机指纹均通过 |
+| 3 | 在批准窗口先开启发布并保持部署关闭，通过受审的 Vue 相关 main 推送取得 SHA 和 Digest。服务器填写 `bootstrap.sha` 后再开启 CD，重新运行原 main 推送 | GHCR 发布成功，摘要与 main 及首装许可对应。核对重跑采用原 Digest、部署开关生效和候选未过期 |
 | 4 | 核对 Runner 回执、实际运行镜像与 `image.env`。验收 HTTPS、页面直达、静态文件、三端登录与会话过期、上传下载、公开文档关闭及受保护入口授权 | 记录运行链接、SHA/Digest、探针和联调结果 |
 | 5 | 在批准的演练中确认失败回滚与入口恢复路径，核对恢复后的 Digest 和探针 | 保留上一健康镜像及回执，完成运维交接 |
 

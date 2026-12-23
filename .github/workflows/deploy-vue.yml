@@ -28,27 +28,41 @@ jobs:
       actions: read
       contents: read
     steps:
-      - name: Verify main push and reviewer policy
+      - name: Verify main push and deployment branch policy
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ENABLED: ${{ vars.VUE_CD_ENABLED }}
         run: |
           set -euo pipefail
-          [[ "$ENABLED" == true && "$GITHUB_EVENT_NAME" == push ]]
-          [[ "$GITHUB_REPOSITORY" == nanxun00/TeachingAidSystem && "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/vue-image.yml@refs/heads/main" ]]
-          [[ "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" && "$RELEASE_SHA" == "$GITHUB_SHA" ]]
-          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ && "$RELEASE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          fail() {
+            echo "::error::$1" >&2
+            exit 1
+          }
+          [[ "$ENABLED" == true ]] || fail 'VUE_CD_ENABLED must be true.'
+          [[ "$GITHUB_EVENT_NAME" == push ]] || fail 'Vue deployment requires a push.'
+          [[ "$GITHUB_REPOSITORY" == nanxun00/TeachingAidSystem ]] || fail 'Unexpected repository.'
+          [[ "$GITHUB_REF" == refs/heads/main ]] || fail 'Deployment requires refs/heads/main.'
+          [[ "$GITHUB_WORKFLOW_REF" == "$GITHUB_REPOSITORY/.github/workflows/vue-image.yml@refs/heads/main" ]] ||
+            fail 'Expected vue-image.yml from main.'
+          [[ "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]] || fail 'Caller workflow SHA differs from push SHA.'
+          [[ "$RELEASE_SHA" == "$GITHUB_SHA" ]] || fail 'Release SHA differs from push SHA.'
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || fail 'Invalid release SHA.'
+          [[ "$RELEASE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'Invalid release digest.'
+
           api="repos/$GITHUB_REPOSITORY/environments/vue-production"
-          gh api "$api" | jq -e '
-            .name == "vue-production" and .deployment_branch_policy.custom_branch_policies == true and
-            any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and
-                (.reviewers | length) > 0)'
-          gh api "$api/deployment-branch-policies" | jq -e '
-            .total_count == 1 and .branch_policies[0].name == "main" and .branch_policies[0].type == "branch"'
+          check() {
+            jq -e "$1" >/dev/null <<<"$response" || fail "vue-production: $2"
+          }
+          response=$(gh api "$api") || fail 'Cannot read vue-production. Check API status, environment name and Actions read access.'
+          check '.name == "vue-production"' 'Unexpected environment name.'
+          check '.deployment_branch_policy.custom_branch_policies == true and .deployment_branch_policy.protected_branches == false' 'Set Deployment branches and tags to "Selected branches and tags".'
+          response=$(gh api "$api/deployment-branch-policies") || fail 'Cannot list vue-production deployment policies. Check API status and Actions read access.'
+          check '.total_count == 1 and (.branch_policies | type == "array" and length == 1)' 'Expected exactly one deployment policy, for main only.'
+          check '.branch_policies[0].name == "main"' 'Deployment policy must match main exactly.'
+          check '.branch_policies[0].type == "branch"' 'Expected a branch rule for main. Tag or missing type rejected.'
 
   release:
-    name: Deliver the approved Vue image
+    name: Deliver the verified Vue image
     needs: authorize
     runs-on: ubuntu-24.04
     timeout-minutes: 55

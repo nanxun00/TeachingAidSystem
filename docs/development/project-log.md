@@ -172,3 +172,10 @@ Java Image #9 和 #10 因探针配置回归在 ProductionConfigurationTest 失�
 ## 2026-12-22 — Vue CD 部署端点配置
 
 [部署清单](vue-deployment.md#github-配置清单)中的 SSH 主机和端口改为 vue-production 环境密钥。release 作业直接读取五项配置，调用方保留凭据隔离检查。YAML、绑定与审批边界检查及 29 项 Python 测试通过。未触发生产部署。
+
+
+## 2026-12-23 — Vue main 分支自动部署策略
+
+按项目负责人调整后的策略，[Vue 部署授权](vue-deployment.md#github-配置清单)不再要求 Required reviewers 或 Prevent self-review。保留受信任调用工作流、main push、开关、SHA/Digest、Environment 唯一 main Branch 规则，API 异常逐项报错。镜像签名、SSH、健康检查、回滚及首装 SHA/Digest 许可沿用原实现。首装先发布并保持 CD 关闭，管理员准备许可后启用并重跑原 main 发布。
+
+本地 26 项部署测试（含 5 项授权回归，多个反例）及 8 项发布防护测试通过，三个 Vue 工作流 actionlint 1.7.12 检查通过，release 作业除显示名称外与原版一致。未重做前端构建或镜像发布，未修改 GitHub Environment、服务器文件或触发生产部署。PR CI 和真实生产 CD 待远程验收。
