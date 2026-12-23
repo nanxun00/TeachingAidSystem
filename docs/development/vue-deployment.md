@@ -33,7 +33,9 @@ Gateway include 由管理员纳入已审批的 Nginx server，确认实际监听
 | `vue-production` Secret | `VUE_DEPLOY_KNOWN_HOSTS` | 单行固定主机公钥，格式为 `主机 ssh-ed25519 公钥`。非 22 端口使用 `[主机]:端口` |
 | 自动 Token | `GITHUB_TOKEN` | 发布作业 `packages: write`。部署 Runner 仅需读取 GHCR 并查询生产环境分支策略。由工作流声明权限 |
 
-五项部署配置均保存在 `vue-production` 的 Environment Secrets。通过授权步骤及 GitHub 实际环境保护规则后，绑定该环境的 `release` 作业直接读取它们。调用工作流只传递 SHA 和 Digest，无需转发部署凭据，也不要将其复制到仓库或组织级 Secrets。
+五项部署配置均保存在 `vue-production` 的 Environment Secrets。调用方 `vue-image.yml` 显式按名称传递这五个 Secret，可复用工作流通过 `on.workflow_call.secrets` 声明对应参数。在引用生产环境前检查五项 Secret 均未暴露在仓库或组织级作用域。调用方的同名表达式允许为空，由绑定 `vue-production` 的 `release` 作业取得实际 Environment Secret 值。该作业仅输出缺失或不可用的名称，五项均非空才继续。禁止使用 `secrets: inherit` 或将部署凭据复制到仓库或组织级 Secrets。参考 [GitHub 可复用工作流的环境 Secret 绑定规则](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow)。
+
+SSH 登录账号在 Runner 中固定为 `vue-cd`，无需设置 `VUE_DEPLOY_USER` 或 `VUE_DEPLOY_USERNAME`。
 
 通过管理员控制台等可信渠道将 SSH 主机公钥与指纹交给 GitHub 管理员核对。分配 Vue 专用登录和签名密钥，轮换、撤销及备份分别记录。Runner 核对两把私钥对应的公钥不同。受限账号无 Docker 组权益。发布参数仅传公开值，登录凭据或部署密钥通过受控渠道处理。当前 `VUE_RELEASE_CLIENT_ID`、Java `APPLICATION_URL` 和实际 HTTPS 源待确认，生产发布只接受正式值。
 

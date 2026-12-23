@@ -179,3 +179,10 @@ Java Image #9 和 #10 因探针配置回归在 ProductionConfigurationTest 失�
 按项目负责人调整后的策略，[Vue 部署授权](vue-deployment.md#github-配置清单)不再要求 Required reviewers 或 Prevent self-review。保留受信任调用工作流、main push、开关、SHA/Digest、Environment 唯一 main Branch 规则，API 异常逐项报错。镜像签名、SSH、健康检查、回滚及首装 SHA/Digest 许可沿用原实现。首装先发布并保持 CD 关闭，管理员准备许可后启用并重跑原 main 发布。
 
 本地 26 项部署测试（含 5 项授权回归，多个反例）及 8 项发布防护测试通过，三个 Vue 工作流 actionlint 1.7.12 检查通过，release 作业除显示名称外与原版一致。未重做前端构建或镜像发布，未修改 GitHub Environment、服务器文件或触发生产部署。PR CI 和真实生产 CD 待远程验收。
+
+
+## 2026-12-23 — Vue 可复用工作流 Secret 绑定修复
+
+[运行 51240539433](https://github.com/nanxun00/TeachingAidSystem/actions/runs/51240539433) 的源码、镜像、发布、作用域及 main 授权作业通过，release 在 READY=false 时停止。依据 GitHub 可复用工作流的 Environment Secret 绑定规则，调用方显式传递五项名称，被调用方声明必需参数，保持 release 的 vue-production 绑定。授权前检查五项环境外可见性，授权后逐项报告缺失或不可用名称，均只传递布尔诊断值。匿名 Secret 元数据 API 返回 401，实际名称清单需管理员核对；没有认定任何具体项漏配。未修改生产环境、服务器或凭据。
+
+本地 31 项部署测试（含 5 项绑定与逐项诊断回归）及 8 项发布防护测试通过，三个 Vue 工作流 actionlint 检查通过。远程需在修复合入后的新 main 推送中验证绑定；旧提交的重跑仍会使用旧工作流。

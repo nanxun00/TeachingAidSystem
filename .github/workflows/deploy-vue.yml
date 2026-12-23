@@ -2,6 +2,17 @@ name: Deploy Vue
 
 on:
   workflow_call:
+    secrets:
+      VUE_DEPLOY_HOST:
+        required: true
+      VUE_DEPLOY_PORT:
+        required: true
+      VUE_DEPLOY_KNOWN_HOSTS:
+        required: true
+      VUE_DEPLOY_SSH_PRIVATE_KEY:
+        required: true
+      VUE_DEPLOY_SIGNING_PRIVATE_KEY:
+        required: true
     inputs:
       sha:
         required: true
@@ -76,14 +87,23 @@ jobs:
     steps:
       - name: Check vue-production bindings
         env:
-          READY: >-
-            ${{ secrets.VUE_DEPLOY_SSH_PRIVATE_KEY != '' && secrets.VUE_DEPLOY_SIGNING_PRIVATE_KEY != '' &&
-                secrets.VUE_DEPLOY_KNOWN_HOSTS != '' && secrets.VUE_DEPLOY_HOST != '' && secrets.VUE_DEPLOY_PORT != '' }}
+          VUE_DEPLOY_HOST_PRESENT: ${{ secrets.VUE_DEPLOY_HOST != '' }}
+          VUE_DEPLOY_PORT_PRESENT: ${{ secrets.VUE_DEPLOY_PORT != '' }}
+          VUE_DEPLOY_KNOWN_HOSTS_PRESENT: ${{ secrets.VUE_DEPLOY_KNOWN_HOSTS != '' }}
+          VUE_DEPLOY_SSH_PRIVATE_KEY_PRESENT: ${{ secrets.VUE_DEPLOY_SSH_PRIVATE_KEY != '' }}
+          VUE_DEPLOY_SIGNING_PRIVATE_KEY_PRESENT: ${{ secrets.VUE_DEPLOY_SIGNING_PRIVATE_KEY != '' }}
         run: |
-          if [[ "$READY" != true ]]; then
-            echo "::error::Check vue-production deployment secrets including SSH host and port."
-            exit 1
-          fi
+          set -euo pipefail
+          missing=0
+          for name in VUE_DEPLOY_HOST VUE_DEPLOY_PORT VUE_DEPLOY_KNOWN_HOSTS \
+            VUE_DEPLOY_SSH_PRIVATE_KEY VUE_DEPLOY_SIGNING_PRIVATE_KEY; do
+            flag="${name}_PRESENT"
+            if [[ "${!flag}" != true ]]; then
+              echo "::error::vue-production Secret ${name} is missing or unavailable."
+              missing=1
+            fi
+          done
+          exit "$missing"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.sha }}

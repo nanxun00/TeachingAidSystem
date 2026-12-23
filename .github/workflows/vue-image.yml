@@ -147,10 +147,23 @@ jobs:
     steps:
       - name: Reject deployment secrets outside vue-production
         env:
-          EXPOSED: >-
-            ${{ secrets.VUE_DEPLOY_SIGNING_PRIVATE_KEY != '' || secrets.VUE_DEPLOY_SSH_PRIVATE_KEY != '' ||
-                secrets.VUE_DEPLOY_KNOWN_HOSTS != '' }}
-        run: test "$EXPOSED" = false
+          VUE_DEPLOY_HOST_EXPOSED: ${{ secrets.VUE_DEPLOY_HOST != '' }}
+          VUE_DEPLOY_PORT_EXPOSED: ${{ secrets.VUE_DEPLOY_PORT != '' }}
+          VUE_DEPLOY_KNOWN_HOSTS_EXPOSED: ${{ secrets.VUE_DEPLOY_KNOWN_HOSTS != '' }}
+          VUE_DEPLOY_SSH_PRIVATE_KEY_EXPOSED: ${{ secrets.VUE_DEPLOY_SSH_PRIVATE_KEY != '' }}
+          VUE_DEPLOY_SIGNING_PRIVATE_KEY_EXPOSED: ${{ secrets.VUE_DEPLOY_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          exposed=0
+          for name in VUE_DEPLOY_HOST VUE_DEPLOY_PORT VUE_DEPLOY_KNOWN_HOSTS \
+            VUE_DEPLOY_SSH_PRIVATE_KEY VUE_DEPLOY_SIGNING_PRIVATE_KEY; do
+            flag="${name}_EXPOSED"
+            if [[ "${!flag}" == true ]]; then
+              echo "::error::Secret ${name} is visible outside vue-production."
+              exposed=1
+            fi
+          done
+          exit "$exposed"
 
   deploy:
     name: Deploy the verified Vue digest
@@ -160,6 +173,12 @@ jobs:
       contents: read
       packages: read
     uses: ./.github/workflows/deploy-vue.yml
+    secrets:
+      VUE_DEPLOY_HOST: ${{ secrets.VUE_DEPLOY_HOST }}
+      VUE_DEPLOY_PORT: ${{ secrets.VUE_DEPLOY_PORT }}
+      VUE_DEPLOY_KNOWN_HOSTS: ${{ secrets.VUE_DEPLOY_KNOWN_HOSTS }}
+      VUE_DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.VUE_DEPLOY_SSH_PRIVATE_KEY }}
+      VUE_DEPLOY_SIGNING_PRIVATE_KEY: ${{ secrets.VUE_DEPLOY_SIGNING_PRIVATE_KEY }}
     with:
       sha: ${{ needs.publish.outputs.sha }}
       digest: ${{ needs.publish.outputs.digest }}
