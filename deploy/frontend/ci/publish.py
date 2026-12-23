@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import tarfile
+import time
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -120,20 +121,56 @@ def previous_digest(sha, password, configuration):
     return records[0]
 
 
+def pushed_digest(output, sha):
+    """Extract the single SHA tag's manifest digest from the successful push receipt."""
+    records = re.findall(
+        rf"^{re.escape(sha)}: digest: (sha256:[0-9a-f]{{64}}) size: [1-9][0-9]*[ \t]*\r?$",
+        output,
+        re.MULTILINE,
+    )
+    if len(records) != 1:
+        raise ValueError("Missing or ambiguous Docker push manifest digest for the SHA tag")
+    return records[0]
+
+
+def verify_pushed_tag(sha, token, expected_digest, expected_config):
+    """Wait for the newly pushed tag to become visible, accepting only the exact receipt."""
+    delays = (0, 1, 2, 4, 8, 16)
+    for attempt, delay in enumerate(delays, start=1):
+        if delay:
+            time.sleep(delay)
+        remote = registry_manifest(sha, token)
+        if remote is None:
+            print(f"SHA tag not yet visible after push (check {attempt}/{len(delays)})", flush=True)
+            continue
+        digest, config = remote
+        if config != expected_config:
+            raise ValueError(f"SHA tag configuration mismatch: expected {expected_config}, got {config}")
+        if digest != expected_digest:
+            raise ValueError(f"SHA tag manifest mismatch: expected {expected_digest}, got {digest}")
+        return digest
+    raise ValueError(f"SHA tag is still missing after {len(delays)} post-push checks (expected {expected_digest})")
+
+
 def publish(local_tag, sha, config, token, docker_env, previous=None):
     remote = registry_manifest(sha, token)
     if previous is not None:
         if not remote or remote[0] != previous:
             raise ValueError("SHA manifest differs from previous publication")
         return previous
-    if remote is None:
-        target = f"{IMAGE}:{sha}"
-        subprocess.run(["docker", "tag", local_tag, target], env=docker_env, check=True)
-        subprocess.run(["docker", "push", "--platform", PLATFORM, target], env=docker_env, check=True)
-        remote = registry_manifest(sha, token)
-    if not remote or remote[1] != config:
-        raise ValueError("The SHA tag is missing or references a different image configuration")
-    return remote[0]
+    if remote is not None:
+        if remote[1] != config:
+            raise ValueError(f"Existing SHA tag configuration mismatch: expected {config}, got {remote[1]}")
+        return remote[0]
+
+    target = f"{IMAGE}:{sha}"
+    subprocess.run(["docker", "tag", local_tag, target], env=docker_env, check=True)
+    result = subprocess.run(["docker", "push", "--platform", PLATFORM, target],
+                            env=docker_env, stdout=subprocess.PIPE, text=True, check=False)
+    print(result.stdout, end="", flush=True)
+    result.check_returncode()
+    digest = pushed_digest(result.stdout, sha)
+    return verify_pushed_tag(sha, token, digest, config)
 
 
 def main():
