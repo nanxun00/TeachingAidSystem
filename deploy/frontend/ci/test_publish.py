@@ -4,6 +4,7 @@ from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
+import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
@@ -17,6 +18,7 @@ CONFIGURATION = "b" * 64
 LOCAL = f"teaching-aid-vue-ci:{SHA}"
 DIGEST = "sha256:" + "d" * 64
 CONFIG = "sha256:" + "c" * 64
+PUSH_OUTPUT = f"{SHA}: digest: {DIGEST} size: 2182\n"
 PARENT_ENV = {
     "GITHUB_REPOSITORY": publish.REPOSITORY,
     "GITHUB_EVENT_NAME": "push",
@@ -61,11 +63,88 @@ class PublishTest(unittest.TestCase):
     @patch("publish.registry_manifest", side_effect=[None, (DIGEST, CONFIG)])
     def test_publish_new_tag_and_check_readback(self, manifest, docker):
         env = {"DOCKER_CONFIG": "/fake"}
+        docker.return_value = subprocess.CompletedProcess([], 0, stdout=PUSH_OUTPUT)
         self.assertEqual(publish.publish(LOCAL, SHA, CONFIG, "fake", env), DIGEST)
         self.assertEqual(manifest.call_count, 2)
         docker.assert_any_call(["docker", "push", "--platform", publish.PLATFORM, f"{publish.IMAGE}:{SHA}"],
-                               env=env, check=True)
+                               env=env, stdout=subprocess.PIPE, text=True, check=False)
         self.assertEqual(docker.call_count, 2)
+
+    @patch("publish.time.sleep")
+    @patch("publish.subprocess.run")
+    @patch("publish.registry_manifest", side_effect=[None, None, None, (DIGEST, CONFIG)])
+    def test_eventual_tag_visibility_does_not_push_again(self, manifest, docker, sleep):
+        docker.return_value = subprocess.CompletedProcess([], 0, stdout=PUSH_OUTPUT)
+        self.assertEqual(publish.publish(LOCAL, SHA, CONFIG, "fake", {}), DIGEST)
+        self.assertEqual(manifest.call_count, 4)
+        self.assertEqual(docker.call_count, 2)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2])
+
+    @patch("publish.time.sleep")
+    @patch("publish.subprocess.run")
+    @patch("publish.registry_manifest", return_value=None)
+    def test_missing_tag_exhausts_readback_only(self, manifest, docker, sleep):
+        docker.return_value = subprocess.CompletedProcess([], 0, stdout=PUSH_OUTPUT)
+        with self.assertRaisesRegex(ValueError, "still missing"):
+            publish.publish(LOCAL, SHA, CONFIG, "fake", {})
+        self.assertEqual(manifest.call_count, 7)
+        self.assertEqual(docker.call_count, 2)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2, 4, 8, 16])
+
+    @patch("publish.time.sleep")
+    @patch("publish.subprocess.run")
+    @patch("publish.registry_manifest")
+    def test_wrong_config_or_manifest_rejected_even_after_missing(self, manifest, docker, sleep):
+        docker.return_value = subprocess.CompletedProcess([], 0, stdout=PUSH_OUTPUT)
+        for remote, message in (
+            ((DIGEST, "sha256:" + "e" * 64), "configuration mismatch"),
+            (("sha256:" + "e" * 64, CONFIG), "manifest mismatch"),
+        ):
+            with self.subTest(message=message):
+                docker.reset_mock()
+                manifest.reset_mock()
+                manifest.side_effect = [None, None, remote, (DIGEST, CONFIG)]
+                with self.assertRaisesRegex(ValueError, message):
+                    publish.publish(LOCAL, SHA, CONFIG, "fake", {})
+                self.assertEqual(manifest.call_count, 3)
+                self.assertEqual(docker.call_count, 2)
+
+    @patch("publish.time.sleep")
+    @patch("publish.subprocess.run")
+    @patch("publish.registry_manifest")
+    def test_unexpected_registry_error_stops_immediately(self, manifest, docker, sleep):
+        docker.return_value = subprocess.CompletedProcess([], 0, stdout=PUSH_OUTPUT)
+        error = HTTPError("https://ghcr.io", 403, "denied", {}, BytesIO(b""))
+        self.addCleanup(error.close)
+        manifest.side_effect = [None, error]
+        with self.assertRaises(HTTPError):
+            publish.publish(LOCAL, SHA, CONFIG, "fake", {})
+        self.assertEqual(manifest.call_count, 2)
+        sleep.assert_not_called()
+
+    @patch("publish.subprocess.run")
+    @patch("publish.registry_manifest", return_value=None)
+    def test_push_failure_or_missing_receipt_never_verifies(self, manifest, docker):
+        for result, exception in (
+            (subprocess.CompletedProcess([], 1, stdout=PUSH_OUTPUT), subprocess.CalledProcessError),
+            (subprocess.CompletedProcess([], 0, stdout="no digest"), ValueError),
+        ):
+            with self.subTest(returncode=result.returncode):
+                docker.reset_mock()
+                manifest.reset_mock()
+                docker.return_value = result
+                with self.assertRaises(exception):
+                    publish.publish(LOCAL, SHA, CONFIG, "fake", {})
+                self.assertEqual(manifest.call_count, 1)
+                self.assertEqual(docker.call_count, 2)
+
+    def test_push_receipt_requires_exact_tag_and_unique_digest(self):
+        self.assertEqual(publish.pushed_digest(PUSH_OUTPUT, SHA), DIGEST)
+        self.assertEqual(publish.pushed_digest(PUSH_OUTPUT.replace("\n", "\r\n"), SHA), DIGEST)
+        for output in (PUSH_OUTPUT * 2, PUSH_OUTPUT.replace(SHA, "latest"),
+                       PUSH_OUTPUT.replace(DIGEST, "sha256:bad"), ""):
+            with self.subTest(output=output), self.assertRaises(ValueError):
+                publish.pushed_digest(output, SHA)
 
     @patch("publish.subprocess.run")
     @patch("publish.registry_manifest")
@@ -130,6 +209,23 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(publish.registry_manifest(SHA, "fake"), (response.headers["Docker-Content-Digest"], CONFIG))
         response.headers["Docker-Content-Digest"] = DIGEST
         with self.assertRaises(ValueError):
+            publish.registry_manifest(SHA, "fake")
+
+
+    @patch("publish.urlopen")
+    def test_registry_index_is_not_a_single_platform_image_manifest(self, request):
+        raw = json.dumps({
+            "schemaVersion": 2,
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "manifests": [{
+                "digest": DIGEST,
+                "platform": {"os": "linux", "architecture": "amd64"},
+            }],
+        }).encode()
+        response = MagicMock(headers={"Docker-Content-Digest": "sha256:" + sha256(raw).hexdigest()})
+        response.read.return_value = raw
+        request.return_value.__enter__.return_value = response
+        with self.assertRaisesRegex(ValueError, "single-platform"):
             publish.registry_manifest(SHA, "fake")
 
 
