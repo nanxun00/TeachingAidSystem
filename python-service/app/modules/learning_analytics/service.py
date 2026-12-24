@@ -135,6 +135,14 @@ class LearningService:
 
         recommendations = self._recommend(data, weaknesses)
         plan = self._build_learning_plan(weaknesses, prerequisite_findings, recommendations, data.course_id)
+        if plan.warnings:
+            prerequisite_findings = [
+                finding.model_copy(update={
+                    "possible_upstream_cause": False,
+                    "explanation": "先修关系存在环路，本次分析不作因果判断。",
+                }) if finding.possible_upstream_cause else finding
+                for finding in prerequisite_findings
+            ]
         warnings: list[str] = []
         if not data.answer_records:
             warnings.append("没有作答记录，无法计算掌握度或薄弱点。")
@@ -250,6 +258,6 @@ class LearningService:
                 ),
             ))
         warnings = ("检测到先修关系环路；环内知识点按 ID 排序，不作因果解释。",) if (
-            len(order) > 1 and any(incoming[point_id] for point_id in incoming)
+            any(incoming[point_id] for point_id in incoming)
         ) else ()
         return LearningPlan(course_id=course_id, steps=tuple(steps), warnings=warnings)

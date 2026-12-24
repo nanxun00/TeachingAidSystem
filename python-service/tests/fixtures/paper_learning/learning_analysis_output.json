@@ -1,0 +1,147 @@
+{
+  "analysisId": "6d18c8d1-9167-49cd-bfcd-58620266c42d",
+  "scope": "STUDENT",
+  "courseId": "course-fixture",
+  "sourceExamIds": [
+    "exam-1",
+    "exam-2"
+  ],
+  "sourceAnswerRecordIds": [
+    "answer-1",
+    "answer-2",
+    "answer-3",
+    "answer-4"
+  ],
+  "masteryItems": [
+    {
+      "knowledgePointId": "kp-queue",
+      "accuracy": 1.0,
+      "scoreRate": 1.0,
+      "difficultyWeightedScore": 1.0,
+      "averageDurationSeconds": 20.0,
+      "trend": null,
+      "sampleCount": 1,
+      "insufficientData": true,
+      "missingFields": []
+    },
+    {
+      "knowledgePointId": "kp-stack",
+      "accuracy": 0.0,
+      "scoreRate": 0.0,
+      "difficultyWeightedScore": 0.0,
+      "averageDurationSeconds": 55.0,
+      "trend": 0.0,
+      "sampleCount": 3,
+      "insufficientData": false,
+      "missingFields": []
+    }
+  ],
+  "weaknesses": [
+    {
+      "knowledgePointId": "kp-stack",
+      "scoreRate": 0.0,
+      "sampleCount": 3,
+      "sourceQuestionIds": [
+        "q-stack-1",
+        "q-stack-2",
+        "q-stack-3"
+      ],
+      "sourceAnswerRecordIds": [
+        "answer-1",
+        "answer-2",
+        "answer-3"
+      ],
+      "confidence": "MEDIUM"
+    }
+  ],
+  "prerequisiteFindings": [],
+  "recommendations": [
+    {
+      "recommendationType": "RESOURCE",
+      "targetId": "evidence-stack",
+      "knowledgePointId": "kp-stack",
+      "reason": "作答统计识别出该知识点偏弱；资源证据由调用方按知识点检索并提供。",
+      "sourceAnswerRecordIds": [
+        "answer-1",
+        "answer-2",
+        "answer-3"
+      ],
+      "retrievalEvidence": {
+        "resourceId": "resource-1",
+        "resourceVersion": "v1",
+        "chunkId": "chunk-1",
+        "content": "栈的后进先出规则",
+        "sourceLocator": {
+          "pageStart": 2,
+          "pageEnd": 2,
+          "slideStart": null,
+          "slideEnd": null,
+          "timestampStartMs": null,
+          "timestampEndMs": null,
+          "paragraphIndex": null,
+          "boundingBox": null
+        },
+        "evidenceId": "evidence-stack",
+        "retrievalScore": null,
+        "rerankScore": null,
+        "rank": 1,
+        "retrievalTraceId": "trace-1"
+      },
+      "practiceQuestion": null
+    },
+    {
+      "recommendationType": "PRACTICE",
+      "targetId": "practice-stack",
+      "knowledgePointId": "kp-stack",
+      "reason": "该候选练习与薄弱知识点 ID 匹配；正式题目状态和可见范围仍由 Java 校验。",
+      "sourceAnswerRecordIds": [
+        "answer-1",
+        "answer-2",
+        "answer-3"
+      ],
+      "retrievalEvidence": null,
+      "practiceQuestion": {
+        "questionId": "practice-stack",
+        "questionType": "single",
+        "score": 2.0,
+        "difficulty": "easy",
+        "knowledgePointIds": [
+          "kp-stack"
+        ],
+        "active": true,
+        "courseId": "course-fixture"
+      }
+    }
+  ],
+  "learningPlan": {
+    "courseId": "course-fixture",
+    "steps": [
+      {
+        "sequence": 1,
+        "knowledgePointId": "kp-stack",
+        "scoreRate": 0.0,
+        "reason": "按作答表现安排复习；先修顺序仅采用已确认关系。",
+        "sourceAnswerRecordIds": [
+          "answer-1",
+          "answer-2",
+          "answer-3"
+        ],
+        "resourceEvidenceIds": [
+          "evidence-stack"
+        ],
+        "practiceQuestionIds": [
+          "practice-stack"
+        ]
+      }
+    ],
+    "warnings": []
+  },
+  "dataRangeMs": [
+    1000,
+    4000
+  ],
+  "warnings": [
+    "样本不足阈值为 3 道已评分作答；结论仅供参考。"
+  ],
+  "algorithmVersion": "baseline-1.0.0"
+}

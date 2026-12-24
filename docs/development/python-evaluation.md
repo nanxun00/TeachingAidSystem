@@ -408,3 +408,43 @@ GitHub Actions 发布尚未执行。包级写权限、GitHub Actions 缓存与�
 | `uv run --locked pytest -q` | 633 passed，8 skipped，42.44 秒 |
 | 跳过原因 | 8 项 PostgreSQL 集成未配置 `TEST_DATABASE_URL`；Milvus 真实测试已执行，不再跳过 |
 | 环境安全 | 地址、用户名、密码和数据库名仅从已被 Git 忽略的 `.env` 读取，测试未输出密码 |
+
+## 2026-12-14 · D 模块跨模块样例
+
+| 验证 | 结果 |
+| --- | --- |
+| 组卷合成输入/输出 | 用 `python-service/.venv/Scripts/python.exe` 载入 `paper_generation.json`，执行 `PaperGenerationService.generate` 并写出输出样例；结果可行，生成 1 套草稿 |
+| 学情合成输入/输出 | 同一锁定虚拟环境载入 `learning_analysis.json`，执行 `LearningService.analyze` 并写出输出样例；报告含 2 个掌握度项、1 个薄弱点 |
+| 输出 Schema | 使用对应 Pydantic `model_validate_json` 重新解析两份输出文件，均通过 |
+
+本次只核验固定合成样例能被当前模型和 Service 处理，不代表真实 Java/A/B 请求已对齐，也未执行 pytest 或跨模块契约测试。样例位置见[D 模块接口清单](../contracts/python-d-module-contract.md#6-合成-json-样例)。
+
+## 2026-12-21 · D 课程分析和组卷
+
+在 python-service 执行 `uv run --locked --offline --cache-dir .uv-cache-codex pytest -q -rs --tb=short`，656 通过，8 跳过（未配置 TEST_DATABASE_URL 的 PostgreSQL 文档仓库测试）。合成 Java 报文、B 样例图谱和 A 内存 BM25 索引验证先修排序、资料引用、越权、空检索、超时、分值比例及多知识点归属。未连接真实 Java、生产图谱或生产索引。
+
+## 2026-12-21 · D 模块返回适配与异常处理
+
+使用上文相同的锁定环境和命令复跑，663 通过、0 失败、8 跳过（未配置 TEST_DATABASE_URL）。D 与图谱契约专项 60 项通过，命令见[模块说明](../../python-service/docs/features/paper-learning/README.md#验证)。已验证合成输入和 Java 预期 JSON 形状，未连接 Java HTTP 服务。
+
+
+## D 模块 · 新版学生学情样例 · 2026-12-21
+
+本地新版学生样例读取成功。tests/test_d_java_analysis.py 4 项通过，覆盖不同得分率与正确率、重复试卷、缺失值、重复记录与越权。uv run --locked --offline pytest -q -rs --tb=short 全量 667 项通过，8 项 PostgreSQL 测试因未配置 TEST_DATABASE_URL 跳过。
+
+
+## D 模块 · 新版个人学情与课程资料
+服务目录执行 `uv run --locked --offline pytest -q -rs --tb=short tests/test_d_java_analysis.py tests/test_d_course_workflow.py`，12 项通过。全量同命令去掉文件路径，673 项通过，8 项因 TEST_DATABASE_URL 未配置跳过，16.93 秒。Java 样例直接读取成功，旧 AnalysisRequest 缺少四个逐题 score。跨模块使用合成记录、B 示例图谱和 A 内存索引，未访问线上服务。
+
+## 2026-12-21 · D 教师智能组卷
+
+- 在 python-service 执行 `uv run --locked --offline pytest -q -rs --tb=short tests/test_teacher_paper_http.py tests/test_ai_contracts.py tests/test_paper_generation.py tests/test_d_java_responses.py tests/test_d_course_workflow.py`，66 项通过。全量去掉文件参数，697 项通过，8 项 PostgreSQL 测试因 TEST_DATABASE_URL 未设置跳过，17.61 秒。
+- 本机 Uvicorn 独立应用首次启动探测超时，等服务就绪重试后 /health、/api/v1/info、/docs、/openapi.json 均为 200。Java 教师样例通过 HTTP 返回 q1 和 q3，移除唯一简答题后返回空数组，缺少课程时 422，追踪头保留。未连接 Java 进程，未访问正式题库。
+
+## 2026-12-24 · D 统一服务验证
+
+uv sync --locked 后，uv run --locked --offline pytest -q -rs --tb=short tests/test_paper_learning_http.py tests/test_d_java_analysis.py tests/test_teacher_paper_http.py 通过 37 项。全量同命令去掉文件名，705 通过、10 跳过（8 PostgreSQL、2 Milvus）、1 条 pymilvus 弃用警告。Uvicorn 以 ENABLE_PAPER_LEARNING_ROUTES=true 启动 app.main:app，四个系统和文档地址及两个业务 POST 均 200。原临时附件不可用，采用合成样例验证选题 q1、q3、缺题空卷、得分率 25% 与正确率 50%。未连接真实 Java。
+
+## 2026-12-24 · D 与 Java 客户端联调
+
+JDK 25 单独编译仓库 EduAiPythonClient，使用本地测试替身替代 EduConcurrencyGuard，反射注入回环地址、超时及源码默认路径。以合成 JSON 调用 Uvicorn app.main:app，教师选题 q1/q3、55% 取整、空卷、中文报告 25% 得分率与 50% 正确率、错误请求 422 后客户端返回 null、释放计数均通过。未启动完整 Spring 应用，未验证数据库或 Redis。uv run --locked --offline pytest -q -rs --tb=short 全量 709 通过、10 跳过（8 PostgreSQL、2 Milvus）、1 条 pymilvus 弃用警告，20.34 秒。
