@@ -168,3 +168,14 @@ GitHub Actions 发布尚未执行。包级写权限、GitHub Actions 缓存与�
 | 回环集成 | 隔离容器中通过真实 SSH、SCP/SFTP、现有服务器脚本的验签与哈希校验以及 `sudo -n` 参数规则。错误验签公钥和不匹配的 SSH 主机密钥均被拒绝。镜像导入、Compose 和 HTTP 探活使用替身 |
 | Python 测试 | `uv run --locked pytest -q` 通过，299 项 |
 | 静态检查 | `bash -n` 和 ShellCheck 通过。actionlint 1.7.12 仅定向忽略已有的 `concurrency.queue` 解析差异，其余检查通过 |
+
+## 2026-12-24 · C 模块批量出题
+
+验证 `QuestionAIService.generate_many()` 的行为；全部使用合成数据和确定性生成器。
+
+| 验证 | 结果 |
+| --- | --- |
+| 批量测试 | `uv run --locked python -m pytest tests/test_question_ai_batch.py -q` 5 项通过：count=3 返回 3 条且 `draftId` 唯一、批内重复被标注、生成器每次收到 `count=1`、`count>1` 调 `generate()` 抛 `ValueError`、与既有草稿重复被标注 |
+| C 模块与契约 | `tests/test_question_ai_batch.py tests/test_question_ai_draft.py tests/test_question_ai_generation.py tests/test_grading_ai.py tests/test_question_ai_llm.py tests/test_grading_ai_llm.py tests/contract/test_question_grading_contracts.py ...` 93 passed |
+| 全量 | `uv run --locked pytest -q` 351 passed；`test_app`、`test_uvicorn` 3 项 Windows 临时目录权限 error，与改动无关 |
+| 覆盖边界 | 不调用模型；LLM 批量 = 循环 N 次单条调用，真实耗时与成本未测；某条生成失败时整批抛错，不返回部分结果 |

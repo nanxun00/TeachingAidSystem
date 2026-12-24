@@ -197,3 +197,13 @@ PLATFORM-001 架构方向已通过审核。本批在 `dev/python-request-tracing
 - 测试：新增 `tests/test_question_ai_llm.py` 9 项、`tests/test_grading_ai_llm.py` 6 项，全部用替身，不访问网络。全量 `uv run --locked pytest -q` 为 345 passed；`test_app`、`test_uvicorn` 共 3 项因 Windows 上 pytest 临时目录权限报错，与本次改动无关。
 - 文档：`CONTRACTS.md` 新增 §10 模型接入（超时、重试、输出校验、失败处理、数据最小化、同步/异步）。
 - 负责人确认（2026-12-15）：① 正式出题失败**不回退 Mock**，有限重试后仍失败就提示教师「本次出题失败，请重试或手动出题」，不返回看着成功、实际未按本次要求生成的题；Mock 只用于测试与明确标注的演示。② 评语可回退规则模板：分数本就由评分规则算出，模型只润色评语，模型挂了分数不变。③ 评语提示词是否带作答原文仍待确认（当前不带）。
+
+## 2026-12-24 · C 模块批量出题
+
+分支 `feature/python-question-batch`，基线 `647bcd6`。补齐 `GenerationRequest.count` 一直未落地的缺口：以前要 5 道题只会静默返回 1 道。
+
+- `app/modules/question_ai/service.py`：新增 `QuestionAIService.generate_many()`，按 `count` 逐条生成、逐条评估，并把同批已生成的草稿作为后续条目的查重候选；`count > 1` 时每条 `draftId` 追加 `-1`/`-2`… 保证唯一。`generate()` 现在只接受 `count == 1`，大于 1 抛 `ValueError`，不再静默只出一条。
+- 同批内题干完全相同的情况现在会写入 `warnings`（以前只有语义相似才提示，精确重复没有警告）；`duplicate_check.exact_duplicate` 与 `exact_matched_question_ids` 本来就有。
+- 测试：新增 `tests/test_question_ai_batch.py` 5 项。C 模块与契约测试 93 passed；全量 `uv run --locked pytest -q` 为 351 passed（`test_app`、`test_uvicorn` 3 项仍因 Windows 临时目录权限报错）。
+- 文档：`CONTRACTS.md` §3.1 补 `generate_many`，§8「批量生成」一行改为“已实现同步批量，是否改由任务系统托管待确认”。
+- 说明：本次基于本地分支（`main` 还停在 12-15 的 `ca68bd8`；`ghfast.top` 镜像和 GitHub 直连都失败，未能同步到 12-24 的 `31caa42`）。网络恢复后需再合一次 main。

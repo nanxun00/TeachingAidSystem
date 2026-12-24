@@ -11,7 +11,7 @@ QuestionAIService 的校验、查重与状态判定都不需要改动。
 - 正式出题失败时不回退 Mock，由调用方提示教师 GENERATION_FAILED_MESSAGE；
   Mock 只用于测试与明确标注的演示（2026-12-15 负责人确认）；
 - 超时由平台网关负责，重试只针对可重试错误；
-- 与 Mock 一致：一次只生成一条草稿，`count > 1` 由上层按需循环调用。
+- 与 Mock 一致：一次只生成一条草稿；批量由 `QuestionAIService.generate_many()` 循环调用。
 """
 
 import asyncio
