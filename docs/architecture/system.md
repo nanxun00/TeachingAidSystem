@@ -1,6 +1,6 @@
 # 教学辅助系统 · 系统整体架构与目录导览
 
-> 面向新成员、跨团队协作者及 Codex。Java 构建入口更新于 2026-12-14。
+> 面向新成员、跨团队协作者及 Codex。Vue 构建入口更新于 2026-12-15。
 
 ## 1. 从哪里开始
 
@@ -8,7 +8,7 @@ TeachingAidSystem 面向高校教师、学生、教研审核员和管理员，�
 
 ## 2. 系统整体架构
 
-下图表示团队约定的目标调用方向。当前工作区包含可独立运行的 Python 服务及 Java Maven 多模块工程，前端目录为占位。跨服务凭据、实际 URL、超时降级、网关路由与 SSE 转发方式仍待联调确认。[Java 构建与持续集成](../development/java-ci.md) · [Java 本地容器化](../development/java-docker.md)
+下图表示团队约定的目标调用方向。当前工作区包含可独立运行的 Python 服务及 Java Maven 多模块工程，前端为 [Vue 3 + Vite 工程](../development/vue-ci.md)。跨服务凭据、实际 URL、超时降级、网关路由与 SSE 转发方式仍待联调确认。[Java 构建与持续集成](../development/java-ci.md) · [Java 本地容器化](../development/java-docker.md)
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,7 @@ TeachingAidSystem/
 ├── README.md                 项目介绍、快速启动命令
 ├── AGENTS.md                 仓库级开发与协作规则
 ├── docs/                     跨团队文档、契约与任务回执
-├── frontend/                 前端团队目录，目前仅 .gitkeep
+├── frontend/                 Vue 3、TypeScript、Vite 与 pnpm
 ├── java-backend/             Java Maven 多模块工程，入口为 pom.xml
 ├── python-service/           可运行的 Python AI 服务
 ├── .github/workflows/        按服务维护的 CI 及 Python 发布部署工作流

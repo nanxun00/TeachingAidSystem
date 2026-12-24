@@ -1,30 +1,46 @@
 name: teaching-aid-java
 services:
   backend:
-    image: teaching-aid-java:local
-    build:
-      context: ../..
-      dockerfile: deploy/java-backend/Dockerfile
+    image: ${JAVA_IMAGE_REF:?verified immutable image reference required}
+    pull_policy: never
     container_name: teaching-aid-java-backend
+    user: "10001:10001"
+    privileged: false
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     env_file:
-      - path: ${JAVA_ENV_FILE:-./java.env}
+      - path: ./java.env
         format: raw
-    ports:
-      - "127.0.0.1:18001:18001"
+    ports: ["127.0.0.1:18001:8080"]
     volumes:
-      - files:/app/data/file
-      - logs:/app/logs
+      - type: bind
+        source: ./mysql-trust.p12
+        target: /app/mysql-trust.p12
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./data:/app/data/file
+      - ./logs:/app/logs
+    networks: [default, ai, redis]
+    mem_limit: 2g
+    cpus: 2.0
     restart: "on-failure:3"
     stop_grace_period: 60s
-    mem_limit: 2g
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --max-time 4 http://127.0.0.1:8080/actuator/health/liveness | grep -Fxq '{\"status\":\"UP\"}'"]
+      start_period: 90s
+      interval: 15s
+      timeout: 5s
+      retries: 3
     logging:
       driver: json-file
       options:
         max-size: 10m
         max-file: "3"
-volumes:
-  files:
-  logs:
+networks:
+  ai:
+    external: true
+    name: teaching-aid-ai
+  redis:
+    external: true
+    name: teaching-aid-java-redis

@@ -13,11 +13,13 @@ application:
   contact:
     name: 教学辅助系统研发团队
     email: support@teaching-assistance.local
-    url: http://localhost:5173
+    # 站点地址占位符：上线前替换为实际前端域名（与 application.url 保持一致）
+    url: '*'
   ## 许可协议信息配置
   license:
     name: Internal Use
-    url: http://localhost:5173
+    # 站点地址占位符：上线前替换为实际前端域名（与 application.url 保持一致）
+    url: '*'
 
 --- ### AI 大模型服务配置（Python：只负责调用大模型，不连数据库；数据由 Java 端打包传入）
 ai:
@@ -30,8 +32,10 @@ ai:
     graph-summarize-path: /graph/summarize
     # 学生学情分析接口（Python 返回一段分析文字）
     analysis-path: /analysis
-    # 智能组卷接口（Python 只从传入题库中选题）
+    # 学生智能组卷接口（Python 只从传入题库中选题）
     paper-generate-path: /paper/generate
+    # 教师智能组卷接口（D 模块从 Java 传入的课程候选题中选题）
+    paper-generate-teacher-path: /paper/generate/teacher
     # 题目文本解析接口
     paper-parse-path: /paper/parse
     # 资料内容整理接口
@@ -488,7 +492,6 @@ auth:
       - /auth/logout
       # 必须与 UserProfileController#updatePassword 一致，写错会导致过期用户无法自助改密
       - /user/profile/password
-
 
 ---
 management:

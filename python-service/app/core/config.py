@@ -7,7 +7,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AnyHttpUrl, Field
+from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SERVICE_VERSION = "0.1.0"
@@ -37,3 +37,17 @@ class Settings(BaseSettings):
     chat_model: str = Field(default="local-chat", min_length=1, pattern=r"\S")
     embedding_model: str = Field(default="local-embedding", min_length=1, pattern=r"\S")
     model_timeout_seconds: float = Field(default=15.0, gt=0, allow_inf_nan=False)
+
+    mineru_api_url: AnyHttpUrl = AnyHttpUrl("https://mineru.net/api")
+    mineru_api_key: SecretStr | None = None
+    mineru_tier: Literal["flash", "basic", "standard", "advanced"] = "standard"
+    mineru_ocr_mode: Literal["auto", "txt", "ocr"] = "auto"
+    mineru_include_images: bool = False
+    mineru_poll_timeout_seconds: float = Field(
+        default=600.0,
+        gt=0,
+        allow_inf_nan=False,
+    )
+
+    # Reserved for the durable Document repository. Keep credentials local.
+    database_url: SecretStr | None = None

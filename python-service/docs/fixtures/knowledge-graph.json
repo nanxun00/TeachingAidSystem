@@ -1,0 +1,1534 @@
+{
+  "_说明": "B 模块跨模块接口样例。由 python-service/tests/knowledge_graph/interface_fixture.py 调用真实 Service 生成，勿手工编辑；字段名遵循 docs/contracts/python-data.md 第 4 节（camelCase）。全部为合成数据，不含真实课程资料、个人信息或密钥。",
+  "aToB_documentChunk": {
+    "resourceId": "res-ds-01",
+    "resourceVersion": "03",
+    "chunkId": "chunk-kg-sample-001",
+    "content": "递归是一种通过函数调用自身来解决问题的方法。\n函数调用栈是保存函数调用现场和返回地址的结构。\n递归依赖于函数调用栈。",
+    "sourceLocator": {
+      "pageStart": 1,
+      "pageEnd": null,
+      "slideStart": null,
+      "slideEnd": null,
+      "timestampStartMs": null,
+      "timestampEndMs": null,
+      "paragraphIndex": null,
+      "boundingBox": null
+    },
+    "documentId": "doc-kg-sample-01",
+    "courseId": "course-ds-demo",
+    "chapterId": "ch-recursion",
+    "parentChunkId": null,
+    "chunkIndex": 0,
+    "contentHash": "hash-chunk-kg-sample-001",
+    "sectionPath": [
+      "第1章 递归"
+    ],
+    "chunkerName": "mock-chunker",
+    "chunkerVersion": "1.0.0",
+    "metadata": null,
+    "createdAt": "2026-03-01T08:00:00Z"
+  },
+  "bSourceReference": {
+    "chunkId": "chunk-kg-sample-001",
+    "documentId": "doc-kg-sample-01",
+    "resourceId": "res-ds-01",
+    "resourceVersion": "03",
+    "sourceLocator": {
+      "pageStart": 1,
+      "pageEnd": null,
+      "slideStart": null,
+      "slideEnd": null,
+      "timestampStartMs": null,
+      "timestampEndMs": null,
+      "paragraphIndex": null,
+      "boundingBox": null
+    },
+    "chunkIndex": 0,
+    "sectionPath": [
+      "第1章 递归"
+    ],
+    "quote": null
+  },
+  "bToC_knowledgePoint": {
+    "knowledgePointId": "kp_436dd466dd823595",
+    "courseId": "course-ds-demo",
+    "name": "二叉搜索树",
+    "aliases": [
+      "BST"
+    ],
+    "description": "有序的二叉树",
+    "chapterId": "ch-tree",
+    "sectionPath": [
+      "第3章 树"
+    ],
+    "weight": null,
+    "confidence": 0.82,
+    "status": "CONFIRMED",
+    "sourceReferences": [
+      {
+        "chunkId": "chunk-kg-sample-002",
+        "documentId": "doc-kg-sample-01",
+        "resourceId": "res-ds-01",
+        "resourceVersion": "03",
+        "sourceLocator": {
+          "pageStart": 2,
+          "pageEnd": null,
+          "slideStart": null,
+          "slideEnd": null,
+          "timestampStartMs": null,
+          "timestampEndMs": null,
+          "paragraphIndex": null,
+          "boundingBox": null
+        },
+        "chunkIndex": 1,
+        "sectionPath": [
+          "第3章 树"
+        ],
+        "quote": null
+      }
+    ],
+    "graphVersion": "v4",
+    "createdAt": "2026-12-16T10:00:00Z",
+    "updatedAt": "2026-12-16T10:00:00Z",
+    "extraction": {
+      "extractor": "rule-based",
+      "extractorVersion": "1.0.0",
+      "model": null,
+      "promptVersion": null
+    },
+    "mergedInto": null,
+    "sourceChunkIds": [
+      "chunk-kg-sample-002"
+    ]
+  },
+  "bToC_knowledgeRelation": {
+    "relationId": "rel_a6cfe3a7a376be87",
+    "courseId": "course-ds-demo",
+    "sourceKnowledgePointId": "kp_bf9526e3cc1f9a7c",
+    "targetKnowledgePointId": "kp_baf188c25783f224",
+    "relationType": "PREREQUISITE",
+    "direction": "SOURCE_TO_TARGET",
+    "confidence": 0.8,
+    "status": "CONFIRMED",
+    "sourceReferences": [
+      {
+        "chunkId": "chunk-kg-sample-001",
+        "documentId": "doc-kg-sample-01",
+        "resourceId": "res-ds-01",
+        "resourceVersion": "03",
+        "sourceLocator": {
+          "pageStart": 1,
+          "pageEnd": null,
+          "slideStart": null,
+          "slideEnd": null,
+          "timestampStartMs": null,
+          "timestampEndMs": null,
+          "paragraphIndex": null,
+          "boundingBox": null
+        },
+        "chunkIndex": 0,
+        "sectionPath": [
+          "第1章 递归"
+        ],
+        "quote": null
+      }
+    ],
+    "graphVersion": "v12",
+    "createdAt": "2026-12-16T10:00:00Z",
+    "updatedAt": "2026-12-16T10:00:00Z",
+    "extraction": {
+      "extractor": "rule-based",
+      "extractorVersion": "1.0.0",
+      "model": null,
+      "promptVersion": null
+    },
+    "sourceChunkIds": [
+      "chunk-kg-sample-001"
+    ]
+  },
+  "bToC_matchResult": {
+    "courseId": "course-ds-demo",
+    "query": "二叉搜索树",
+    "matches": [
+      {
+        "query": "二叉搜索树",
+        "knowledgePoint": {
+          "knowledgePointId": "kp_436dd466dd823595",
+          "courseId": "course-ds-demo",
+          "name": "二叉搜索树",
+          "aliases": [
+            "BST"
+          ],
+          "description": "有序的二叉树",
+          "chapterId": "ch-tree",
+          "sectionPath": [
+            "第3章 树"
+          ],
+          "weight": null,
+          "confidence": 0.82,
+          "status": "CONFIRMED",
+          "sourceReferences": [
+            {
+              "chunkId": "chunk-kg-sample-002",
+              "documentId": "doc-kg-sample-01",
+              "resourceId": "res-ds-01",
+              "resourceVersion": "03",
+              "sourceLocator": {
+                "pageStart": 2,
+                "pageEnd": null,
+                "slideStart": null,
+                "slideEnd": null,
+                "timestampStartMs": null,
+                "timestampEndMs": null,
+                "paragraphIndex": null,
+                "boundingBox": null
+              },
+              "chunkIndex": 1,
+              "sectionPath": [
+                "第3章 树"
+              ],
+              "quote": null
+            }
+          ],
+          "graphVersion": "v4",
+          "createdAt": "2026-12-16T10:00:00Z",
+          "updatedAt": "2026-12-16T10:00:00Z",
+          "extraction": {
+            "extractor": "rule-based",
+            "extractorVersion": "1.0.0",
+            "model": null,
+            "promptVersion": null
+          },
+          "mergedInto": null,
+          "sourceChunkIds": [
+            "chunk-kg-sample-002"
+          ]
+        },
+        "score": 1.0,
+        "matchedOn": "NAME"
+      }
+    ],
+    "graphVersion": "v12"
+  },
+  "bToD_pathReport": {
+    "courseId": "course-ds-demo",
+    "knowledgePointId": "kp_9a826522d6394fca",
+    "direction": "PREREQUISITE",
+    "maxDepth": 2,
+    "paths": [
+      {
+        "startKnowledgePointId": "kp_9a826522d6394fca",
+        "endKnowledgePointId": "kp_baf188c25783f224",
+        "knowledgePointIds": [
+          "kp_9a826522d6394fca",
+          "kp_baf188c25783f224"
+        ],
+        "relationIds": [
+          "rel_778fa51a1de43506"
+        ],
+        "relationTypes": [
+          "PREREQUISITE"
+        ]
+      },
+      {
+        "startKnowledgePointId": "kp_9a826522d6394fca",
+        "endKnowledgePointId": "kp_bf9526e3cc1f9a7c",
+        "knowledgePointIds": [
+          "kp_9a826522d6394fca",
+          "kp_baf188c25783f224",
+          "kp_bf9526e3cc1f9a7c"
+        ],
+        "relationIds": [
+          "rel_778fa51a1de43506",
+          "rel_a6cfe3a7a376be87"
+        ],
+        "relationTypes": [
+          "PREREQUISITE",
+          "PREREQUISITE"
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "knowledgePointId": "kp_9a826522d6394fca",
+        "courseId": "course-ds-demo",
+        "name": "遍历",
+        "aliases": [],
+        "description": "按某种次序访问树中全部结点的过程",
+        "chapterId": "ch-tree",
+        "sectionPath": [
+          "第3章 树"
+        ],
+        "weight": null,
+        "confidence": 0.95,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-003",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 3,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 2,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v5",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "knowledgePointId": "kp_baf188c25783f224",
+        "courseId": "course-ds-demo",
+        "name": "递归",
+        "aliases": [],
+        "description": "通过函数调用自身来解决问题的方法",
+        "chapterId": "ch-recursion",
+        "sectionPath": [
+          "第1章 递归"
+        ],
+        "weight": null,
+        "confidence": 0.88,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-001",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 1,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 0,
+            "sectionPath": [
+              "第1章 递归"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v2",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-001"
+        ]
+      },
+      {
+        "knowledgePointId": "kp_bf9526e3cc1f9a7c",
+        "courseId": "course-ds-demo",
+        "name": "函数调用栈",
+        "aliases": [],
+        "description": null,
+        "chapterId": null,
+        "sectionPath": [],
+        "weight": null,
+        "confidence": 0.68,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-001",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 1,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 0,
+            "sectionPath": [
+              "第1章 递归"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v3",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-001"
+        ]
+      }
+    ],
+    "relations": [
+      {
+        "relationId": "rel_778fa51a1de43506",
+        "courseId": "course-ds-demo",
+        "sourceKnowledgePointId": "kp_baf188c25783f224",
+        "targetKnowledgePointId": "kp_9a826522d6394fca",
+        "relationType": "PREREQUISITE",
+        "direction": "SOURCE_TO_TARGET",
+        "confidence": 0.9,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-003",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 3,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 2,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v8",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "relationId": "rel_a6cfe3a7a376be87",
+        "courseId": "course-ds-demo",
+        "sourceKnowledgePointId": "kp_bf9526e3cc1f9a7c",
+        "targetKnowledgePointId": "kp_baf188c25783f224",
+        "relationType": "PREREQUISITE",
+        "direction": "SOURCE_TO_TARGET",
+        "confidence": 0.8,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-001",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 1,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 0,
+            "sectionPath": [
+              "第1章 递归"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v12",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "sourceChunkIds": [
+          "chunk-kg-sample-001"
+        ]
+      }
+    ],
+    "truncated": false,
+    "graphVersion": "v12"
+  },
+  "bToD_subgraph": {
+    "courseId": "course-ds-demo",
+    "graphVersion": "v12",
+    "requestedDepth": 1,
+    "nodes": [
+      {
+        "knowledgePointId": "kp_6e4e0a6489fa4bfe",
+        "courseId": "course-ds-demo",
+        "name": "前序遍历",
+        "aliases": [],
+        "description": null,
+        "chapterId": null,
+        "sectionPath": [],
+        "weight": null,
+        "confidence": 0.748,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-003",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 3,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 2,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v6",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "knowledgePointId": "kp_9a826522d6394fca",
+        "courseId": "course-ds-demo",
+        "name": "遍历",
+        "aliases": [],
+        "description": "按某种次序访问树中全部结点的过程",
+        "chapterId": "ch-tree",
+        "sectionPath": [
+          "第3章 树"
+        ],
+        "weight": null,
+        "confidence": 0.95,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-003",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 3,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 2,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v5",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "knowledgePointId": "kp_baf188c25783f224",
+        "courseId": "course-ds-demo",
+        "name": "递归",
+        "aliases": [],
+        "description": "通过函数调用自身来解决问题的方法",
+        "chapterId": "ch-recursion",
+        "sectionPath": [
+          "第1章 递归"
+        ],
+        "weight": null,
+        "confidence": 0.88,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-001",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 1,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 0,
+            "sectionPath": [
+              "第1章 递归"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v2",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-001"
+        ]
+      }
+    ],
+    "relations": [
+      {
+        "relationId": "rel_778fa51a1de43506",
+        "courseId": "course-ds-demo",
+        "sourceKnowledgePointId": "kp_baf188c25783f224",
+        "targetKnowledgePointId": "kp_9a826522d6394fca",
+        "relationType": "PREREQUISITE",
+        "direction": "SOURCE_TO_TARGET",
+        "confidence": 0.9,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-003",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 3,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 2,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v8",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "relationId": "rel_b4937e1ea6dac0c5",
+        "courseId": "course-ds-demo",
+        "sourceKnowledgePointId": "kp_9a826522d6394fca",
+        "targetKnowledgePointId": "kp_6e4e0a6489fa4bfe",
+        "relationType": "CONTAINS",
+        "direction": "SOURCE_TO_TARGET",
+        "confidence": 0.88,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-003",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 3,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 2,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v10",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      }
+    ],
+    "truncated": false,
+    "pendingIncluded": false,
+    "warnings": []
+  },
+  "bToAgent_graphEvidence": {
+    "evidenceId": "ev_f3c880fbc7e9a95a",
+    "courseId": "course-ds-demo",
+    "query": "遍历和递归有什么关系",
+    "graphVersion": "v12",
+    "seedKnowledgePointIds": [
+      "kp_9a826522d6394fca",
+      "kp_baf188c25783f224"
+    ],
+    "nodes": [
+      {
+        "knowledgePointId": "kp_6e4e0a6489fa4bfe",
+        "courseId": "course-ds-demo",
+        "name": "前序遍历",
+        "aliases": [],
+        "description": null,
+        "chapterId": null,
+        "sectionPath": [],
+        "weight": null,
+        "confidence": 0.748,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-003",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 3,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 2,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v6",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "knowledgePointId": "kp_9a826522d6394fca",
+        "courseId": "course-ds-demo",
+        "name": "遍历",
+        "aliases": [],
+        "description": "按某种次序访问树中全部结点的过程",
+        "chapterId": "ch-tree",
+        "sectionPath": [
+          "第3章 树"
+        ],
+        "weight": null,
+        "confidence": 0.95,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-003",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 3,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 2,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v5",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "knowledgePointId": "kp_baf188c25783f224",
+        "courseId": "course-ds-demo",
+        "name": "递归",
+        "aliases": [],
+        "description": "通过函数调用自身来解决问题的方法",
+        "chapterId": "ch-recursion",
+        "sectionPath": [
+          "第1章 递归"
+        ],
+        "weight": null,
+        "confidence": 0.88,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-001",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 1,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 0,
+            "sectionPath": [
+              "第1章 递归"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v2",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-001"
+        ]
+      },
+      {
+        "knowledgePointId": "kp_bf9526e3cc1f9a7c",
+        "courseId": "course-ds-demo",
+        "name": "函数调用栈",
+        "aliases": [],
+        "description": null,
+        "chapterId": null,
+        "sectionPath": [],
+        "weight": null,
+        "confidence": 0.68,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-001",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 1,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 0,
+            "sectionPath": [
+              "第1章 递归"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v3",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-001"
+        ]
+      }
+    ],
+    "relations": [
+      {
+        "relationId": "rel_778fa51a1de43506",
+        "courseId": "course-ds-demo",
+        "sourceKnowledgePointId": "kp_baf188c25783f224",
+        "targetKnowledgePointId": "kp_9a826522d6394fca",
+        "relationType": "PREREQUISITE",
+        "direction": "SOURCE_TO_TARGET",
+        "confidence": 0.9,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-003",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 3,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 2,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v8",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "relationId": "rel_a6cfe3a7a376be87",
+        "courseId": "course-ds-demo",
+        "sourceKnowledgePointId": "kp_bf9526e3cc1f9a7c",
+        "targetKnowledgePointId": "kp_baf188c25783f224",
+        "relationType": "PREREQUISITE",
+        "direction": "SOURCE_TO_TARGET",
+        "confidence": 0.8,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-001",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 1,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 0,
+            "sectionPath": [
+              "第1章 递归"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v12",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "sourceChunkIds": [
+          "chunk-kg-sample-001"
+        ]
+      },
+      {
+        "relationId": "rel_b4937e1ea6dac0c5",
+        "courseId": "course-ds-demo",
+        "sourceKnowledgePointId": "kp_9a826522d6394fca",
+        "targetKnowledgePointId": "kp_6e4e0a6489fa4bfe",
+        "relationType": "CONTAINS",
+        "direction": "SOURCE_TO_TARGET",
+        "confidence": 0.88,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-003",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 3,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 2,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v10",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      }
+    ],
+    "paths": [
+      {
+        "startKnowledgePointId": "kp_9a826522d6394fca",
+        "endKnowledgePointId": "kp_6e4e0a6489fa4bfe",
+        "knowledgePointIds": [
+          "kp_9a826522d6394fca",
+          "kp_6e4e0a6489fa4bfe"
+        ],
+        "relationIds": [
+          "rel_b4937e1ea6dac0c5"
+        ],
+        "relationTypes": [
+          "CONTAINS"
+        ]
+      },
+      {
+        "startKnowledgePointId": "kp_baf188c25783f224",
+        "endKnowledgePointId": "kp_bf9526e3cc1f9a7c",
+        "knowledgePointIds": [
+          "kp_baf188c25783f224",
+          "kp_bf9526e3cc1f9a7c"
+        ],
+        "relationIds": [
+          "rel_a6cfe3a7a376be87"
+        ],
+        "relationTypes": [
+          "PREREQUISITE"
+        ]
+      }
+    ],
+    "relevances": [
+      {
+        "knowledgePointId": "kp_9a826522d6394fca",
+        "seedKnowledgePointId": "kp_9a826522d6394fca",
+        "relationHops": 0,
+        "relationTypes": [],
+        "score": 1.0,
+        "reason": "种子知识点：遍历"
+      },
+      {
+        "knowledgePointId": "kp_baf188c25783f224",
+        "seedKnowledgePointId": "kp_baf188c25783f224",
+        "relationHops": 0,
+        "relationTypes": [],
+        "score": 1.0,
+        "reason": "种子知识点：递归"
+      },
+      {
+        "knowledgePointId": "kp_6e4e0a6489fa4bfe",
+        "seedKnowledgePointId": "kp_9a826522d6394fca",
+        "relationHops": 1,
+        "relationTypes": [
+          "CONTAINS"
+        ],
+        "score": 0.488,
+        "reason": "与种子相距 1 跳：CONTAINS"
+      },
+      {
+        "knowledgePointId": "kp_bf9526e3cc1f9a7c",
+        "seedKnowledgePointId": "kp_baf188c25783f224",
+        "relationHops": 1,
+        "relationTypes": [
+          "PREREQUISITE"
+        ],
+        "score": 0.48,
+        "reason": "与种子相距 1 跳：PREREQUISITE"
+      }
+    ],
+    "retrievalEvidences": [
+      {
+        "resourceId": "res-ds-01",
+        "resourceVersion": "03",
+        "chunkId": "chunk-kg-sample-002",
+        "content": "二叉搜索树（BST）是一种有序的二叉树。",
+        "sourceLocator": {
+          "pageStart": 2,
+          "pageEnd": null,
+          "slideStart": null,
+          "slideEnd": null,
+          "timestampStartMs": null,
+          "timestampEndMs": null,
+          "paragraphIndex": null,
+          "boundingBox": null
+        },
+        "evidenceId": "ev-sample-001",
+        "retrievalScore": 0.87,
+        "rerankScore": null,
+        "rank": 1,
+        "retrievalTraceId": "trace-kg-20261216-001"
+      }
+    ],
+    "truncated": false,
+    "warnings": []
+  },
+  "bToFrontend_knowledgeGraphView": {
+    "courseId": "course-ds-demo",
+    "graphVersion": "v12",
+    "nodes": [
+      {
+        "nodeId": "kp_436dd466dd823595",
+        "name": "二叉搜索树",
+        "aliases": [
+          "BST"
+        ],
+        "chapterId": "ch-tree",
+        "sectionPath": [
+          "第3章 树"
+        ],
+        "status": "CONFIRMED",
+        "confidence": 0.82,
+        "weight": null,
+        "degree": 2,
+        "pendingRelationCount": 0,
+        "sourceChunkIds": [
+          "chunk-kg-sample-002"
+        ]
+      },
+      {
+        "nodeId": "kp_67510645c937f7eb",
+        "name": "二叉树",
+        "aliases": [],
+        "chapterId": "ch-tree",
+        "sectionPath": [
+          "第3章 树"
+        ],
+        "status": "CONFIRMED",
+        "confidence": 0.84,
+        "weight": null,
+        "degree": 2,
+        "pendingRelationCount": 0,
+        "sourceChunkIds": [
+          "chunk-kg-sample-002"
+        ]
+      },
+      {
+        "nodeId": "kp_6e4e0a6489fa4bfe",
+        "name": "前序遍历",
+        "aliases": [],
+        "chapterId": null,
+        "sectionPath": [],
+        "status": "CONFIRMED",
+        "confidence": 0.748,
+        "weight": null,
+        "degree": 1,
+        "pendingRelationCount": 0,
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "nodeId": "kp_78d348e988815d05",
+        "name": "树",
+        "aliases": [],
+        "chapterId": "ch-tree",
+        "sectionPath": [
+          "第3章 树"
+        ],
+        "status": "PENDING_CONFIRMATION",
+        "confidence": 0.94,
+        "weight": null,
+        "degree": 0,
+        "pendingRelationCount": 0,
+        "sourceChunkIds": [
+          "chunk-kg-sample-002",
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "nodeId": "kp_9a826522d6394fca",
+        "name": "遍历",
+        "aliases": [],
+        "chapterId": "ch-tree",
+        "sectionPath": [
+          "第3章 树"
+        ],
+        "status": "CONFIRMED",
+        "confidence": 0.95,
+        "weight": null,
+        "degree": 3,
+        "pendingRelationCount": 1,
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "nodeId": "kp_a6807d3fff99e579",
+        "name": "中序遍历",
+        "aliases": [],
+        "chapterId": null,
+        "sectionPath": [],
+        "status": "PENDING_CONFIRMATION",
+        "confidence": 0.748,
+        "weight": null,
+        "degree": 1,
+        "pendingRelationCount": 1,
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "nodeId": "kp_baf188c25783f224",
+        "name": "递归",
+        "aliases": [],
+        "chapterId": "ch-recursion",
+        "sectionPath": [
+          "第1章 递归"
+        ],
+        "status": "CONFIRMED",
+        "confidence": 0.88,
+        "weight": null,
+        "degree": 2,
+        "pendingRelationCount": 0,
+        "sourceChunkIds": [
+          "chunk-kg-sample-001"
+        ]
+      },
+      {
+        "nodeId": "kp_bf9526e3cc1f9a7c",
+        "name": "函数调用栈",
+        "aliases": [],
+        "chapterId": null,
+        "sectionPath": [],
+        "status": "CONFIRMED",
+        "confidence": 0.68,
+        "weight": null,
+        "degree": 1,
+        "pendingRelationCount": 0,
+        "sourceChunkIds": [
+          "chunk-kg-sample-001"
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "edgeId": "rel_0d21351afeb37ae5",
+        "sourceNodeId": "kp_67510645c937f7eb",
+        "targetNodeId": "kp_436dd466dd823595",
+        "relationType": "CONTAINS",
+        "status": "CONFIRMED",
+        "confidence": 0.88,
+        "symmetric": false,
+        "sourceChunkIds": [
+          "chunk-kg-sample-002"
+        ]
+      },
+      {
+        "edgeId": "rel_778fa51a1de43506",
+        "sourceNodeId": "kp_baf188c25783f224",
+        "targetNodeId": "kp_9a826522d6394fca",
+        "relationType": "PREREQUISITE",
+        "status": "CONFIRMED",
+        "confidence": 0.9,
+        "symmetric": false,
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "edgeId": "rel_a526c713697763c2",
+        "sourceNodeId": "kp_9a826522d6394fca",
+        "targetNodeId": "kp_a6807d3fff99e579",
+        "relationType": "CONTAINS",
+        "status": "PENDING_CONFIRMATION",
+        "confidence": 0.88,
+        "symmetric": false,
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      },
+      {
+        "edgeId": "rel_a6cfe3a7a376be87",
+        "sourceNodeId": "kp_bf9526e3cc1f9a7c",
+        "targetNodeId": "kp_baf188c25783f224",
+        "relationType": "PREREQUISITE",
+        "status": "CONFIRMED",
+        "confidence": 0.8,
+        "symmetric": false,
+        "sourceChunkIds": [
+          "chunk-kg-sample-001"
+        ]
+      },
+      {
+        "edgeId": "rel_acfc61cb3a09a772",
+        "sourceNodeId": "kp_67510645c937f7eb",
+        "targetNodeId": "kp_436dd466dd823595",
+        "relationType": "PREREQUISITE",
+        "status": "CONFIRMED",
+        "confidence": 0.85,
+        "symmetric": false,
+        "sourceChunkIds": [
+          "chunk-kg-sample-002"
+        ]
+      },
+      {
+        "edgeId": "rel_b4937e1ea6dac0c5",
+        "sourceNodeId": "kp_9a826522d6394fca",
+        "targetNodeId": "kp_6e4e0a6489fa4bfe",
+        "relationType": "CONTAINS",
+        "status": "CONFIRMED",
+        "confidence": 0.88,
+        "symmetric": false,
+        "sourceChunkIds": [
+          "chunk-kg-sample-003"
+        ]
+      }
+    ],
+    "pendingNodeCount": 2,
+    "pendingEdgeCount": 1,
+    "truncated": false,
+    "warnings": [],
+    "generatedAt": "2026-12-16T10:00:00Z"
+  },
+  "javaToB_updatePointCommand": {
+    "kind": "UPDATE_POINT",
+    "courseId": "course-ds-demo",
+    "knowledgePointId": "kp_67510645c937f7eb",
+    "changes": {
+      "status": "CONFIRMED"
+    },
+    "reason": "教师确认"
+  },
+  "bToJava_graphRevision": {
+    "revisionId": "rv_cb37b413c778d203",
+    "courseId": "course-ds-demo",
+    "kind": "UPDATE_POINT",
+    "graphVersionBefore": "v6",
+    "graphVersionAfter": "v7",
+    "actor": {
+      "userId": "teacher-001",
+      "requestId": "req-kg-20261216-001"
+    },
+    "reason": "教师确认",
+    "before": {
+      "knowledgePoint": {
+        "knowledgePointId": "kp_67510645c937f7eb",
+        "courseId": "course-ds-demo",
+        "name": "二叉树",
+        "aliases": [],
+        "description": "每个结点最多有两个子结点的树",
+        "chapterId": "ch-tree",
+        "sectionPath": [
+          "第3章 树"
+        ],
+        "weight": null,
+        "confidence": 0.84,
+        "status": "PENDING_CONFIRMATION",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-002",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 2,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 1,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v1",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-002"
+        ]
+      }
+    },
+    "after": {
+      "knowledgePoint": {
+        "knowledgePointId": "kp_67510645c937f7eb",
+        "courseId": "course-ds-demo",
+        "name": "二叉树",
+        "aliases": [],
+        "description": "每个结点最多有两个子结点的树",
+        "chapterId": "ch-tree",
+        "sectionPath": [
+          "第3章 树"
+        ],
+        "weight": null,
+        "confidence": 0.84,
+        "status": "CONFIRMED",
+        "sourceReferences": [
+          {
+            "chunkId": "chunk-kg-sample-002",
+            "documentId": "doc-kg-sample-01",
+            "resourceId": "res-ds-01",
+            "resourceVersion": "03",
+            "sourceLocator": {
+              "pageStart": 2,
+              "pageEnd": null,
+              "slideStart": null,
+              "slideEnd": null,
+              "timestampStartMs": null,
+              "timestampEndMs": null,
+              "paragraphIndex": null,
+              "boundingBox": null
+            },
+            "chunkIndex": 1,
+            "sectionPath": [
+              "第3章 树"
+            ],
+            "quote": null
+          }
+        ],
+        "graphVersion": "v7",
+        "createdAt": "2026-12-16T10:00:00Z",
+        "updatedAt": "2026-12-16T10:00:00Z",
+        "extraction": {
+          "extractor": "rule-based",
+          "extractorVersion": "1.0.0",
+          "model": null,
+          "promptVersion": null
+        },
+        "mergedInto": null,
+        "sourceChunkIds": [
+          "chunk-kg-sample-002"
+        ]
+      }
+    },
+    "affectedKnowledgePointIds": [
+      "kp_67510645c937f7eb"
+    ],
+    "affectedRelationIds": [],
+    "occurredAt": "2026-12-16T10:00:00Z",
+    "idempotencyKey": "kg-sample-corr-001"
+  }
+}

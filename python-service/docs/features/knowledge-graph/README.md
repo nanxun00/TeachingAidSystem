@@ -23,6 +23,14 @@ service.find_evidence(course_id, question) # GraphRAG 证据
 service.export_graph(course_id)            # 前端渲染数据
 ```
 
+## 接口与契约
+
+- [INTERFACES.md](INTERFACES.md)：**跨模块接口清单**（Service 入参/返回、字段语义、ID 与版本规则、异常与权限、A/B/C/D/Java/Agent 连接关系、JSON 样例），2026-12-16 接口对齐轮的主文档。
+- [CONTRACTS.md](CONTRACTS.md)：契约草案与历史待确认项。
+- [DESIGN.md](DESIGN.md) / [EVALUATION.md](EVALUATION.md) / [INTEGRATION.md](INTEGRATION.md)：设计取舍、实测指标、联调说明。
+- 样例：`python-service/docs/fixtures/knowledge-graph.json`（由 `tests/knowledge_graph/interface_fixture.py` 调用真实 Service 生成）。
+- 契约测试：`tests/contract/test_knowledge_graph_contracts.py`（B 自身输出）与 `tests/contract/test_knowledge_graph_interfaces.py`（跨模块映射）。
+
 ## 能力与代码位置
 
 | 能力 | 入口 | 实现 |
@@ -74,13 +82,13 @@ A 契约的 `DocumentChunk`，不读取任何真实课程资料。
 
 | 项目 | 状态 |
 | --- | --- |
-| 图谱模块测试 | `tests/knowledge_graph` + `tests/contract/test_knowledge_graph_contracts.py` 共 **186 项通过** |
-| 全仓测试 | **268 通过 / 2 失败**；失败的 `tests/test_uvicorn.py` 两项在改动前的基线中同样失败（关闭日志断言依赖运行环境），与图谱模块无关，本轮未修改该测试 |
+| 图谱模块测试 | `tests/knowledge_graph` + 两个图谱契约测试文件共 **214 项通过**（2026-12-16 接口对齐轮实测；本次新增 27 项跨模块契约测试） |
+| 全仓测试 | 以 CI 的 `uv.lock` 环境为准；本次本地环境缺少 A 模块的新依赖，未跑全仓 |
 | 内存图存储 | 实现并通过测试，作为默认存储 |
 | Neo4j 适配器 | 实现 Cypher 与参数映射，**未连接真实实例验证**；`neo4j` 驱动未加入 `pyproject.toml`（需负责人审批） |
 | 真实 LLM 抽取 | 未接入真实模型；`ModelBackedExtractor` 只通过替身验证校验与来源注入 |
-| 前端/Java 联调 | 未执行；契约草案见 [CONTRACTS](CONTRACTS.md) |
-| Git 流程（feature 分支与 PR） | **未执行**：本轮拿到的是 GitHub `main` 的 zip 快照，没有 `.git`、`origin`、`develop` |
+| 前端/Java 联调 | 未执行；接口清单见 [INTERFACES](INTERFACES.md)，联调说明见 [INTEGRATION](INTEGRATION.md) |
+| Git 流程 | 已通过 PR #4 合入 `main`（2026-12-06）；本次接口对齐在 `docs/python-knowledge-graph-interfaces` 分支提交 |
 
 ## 与 V1.1 技术栈方案的差异
 

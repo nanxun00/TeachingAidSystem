@@ -10,8 +10,15 @@ services:
       redis:
         condition: service_healthy
   mysql:
-    image: mysql:8.4
-    networks: [fixtures]
+    image: mysql:8.0.46
+    networks:
+      fixtures:
+        aliases: [wrong-san]
+    command: ["--ssl-ca=/tls/ca.pem", "--ssl-cert=/tls/server.pem", "--ssl-key=/tls/server.key", "--require-secure-transport=ON"]
+    volumes:
+      - ${CI_TLS_DIR:?}/trusted.pem:/tls/ca.pem:ro
+      - ${CI_TLS_DIR:?}/server.pem:/tls/server.pem:ro
+      - ${CI_TLS_DIR:?}/server.key:/tls/server.key:ro
     tmpfs: [/var/lib/mysql]
     environment:
       MYSQL_DATABASE: fixture

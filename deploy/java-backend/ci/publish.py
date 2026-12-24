@@ -59,12 +59,51 @@ def push(local, tag):
     subprocess.run(["docker", "push", "--platform", PLATFORM, target], check=True)
 
 
-def publish(local, sha, config, token):
+def previous_digest(sha, password):
+    """Recover the first successful publication from this same main push only."""
+    attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+    if attempt == 1:
+        return None
+    run = int(os.environ["GITHUB_RUN_ID"])
+
+    def read(path):
+        request = Request(f"https://api.github.com/repos/{REPOSITORY}/actions/{path}")
+        # Job logs redirect to temporary storage. Never forward the GitHub token.
+        request.add_unredirected_header("Authorization", f"Bearer {password}")
+        with urlopen(request, timeout=30) as response:
+            return response.read()
+
+    page = 1
+    candidates = []
+    while True:
+        data = json.loads(read(f"runs/{run}/jobs?filter=all&per_page=100&page={page}"))
+        candidates.extend(job for job in data["jobs"] if job["name"] == "publish"
+                          and job["run_id"] == run and job["head_sha"] == sha
+                          and job["run_attempt"] < attempt and job["conclusion"] == "success")
+        if page * 100 >= data["total_count"]:
+            break
+        page += 1
+    if not candidates:
+        return None
+    first = min(candidates, key=lambda job: job["run_attempt"])
+    logs = read(f"jobs/{int(first['id'])}/logs").decode("utf-8-sig")
+    pattern = (rf"^[0-9T:.\-]+Z {re.escape(IMAGE)}@(sha256:[0-9a-f]{{64}})"
+               rf" git={sha} platform={PLATFORM}\r?$")
+    records = re.findall(pattern, logs, re.MULTILINE)
+    if len(records) != 1:
+        raise RuntimeError("Missing or ambiguous previous publication record")
+    return records[0]
+
+
+def publish(local, sha, config, token, previous=None):
     remote = manifest(sha, token)
-    if remote is None:
+    if previous is not None:
+        if not remote or remote[0] != previous:
+            raise RuntimeError("SHA manifest differs from previous publication")
+    elif remote is None:
         push(local, sha)
         remote = manifest(sha, token)
-    if not remote or remote[1] != config:
+    if previous is None and (not remote or remote[1] != config):
         raise RuntimeError("Missing or conflicting SHA tag. Refusing to replace an existing version.")
     digest = remote[0]
     record = f"{IMAGE}@{digest} git={sha} platform={PLATFORM}"
@@ -81,6 +120,10 @@ def publish(local, sha, config, token):
         return
     if verdict != "current=true":
         raise RuntimeError("Invalid version guard result")
+    if previous is not None:
+        # The rebuilt archive may differ. Never push it under either tag.
+        print("Reused verified publication from this run. No tags changed.")
+        return
     push(local, "latest")
     if manifest("latest", token) != remote:
         raise RuntimeError("latest does not match the verified SHA manifest")
@@ -114,7 +157,7 @@ def main():
         os.environ["DOCKER_CONFIG"] = directory
         subprocess.run(["docker", "login", "ghcr.io", "-u", actor, "--password-stdin"],
                        input=password, text=True, check=True)
-        publish(local, sha, config, registry_token(actor, password))
+        publish(local, sha, config, registry_token(actor, password), previous_digest(sha, password))
 
 
 if __name__ == "__main__":

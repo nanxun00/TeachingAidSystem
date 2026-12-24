@@ -1,0 +1,16 @@
+# 破坏性清理变更日志（默认不启用）
+#
+# 仅在明确需要对已有数据库执行「清空演示数据 / 删除废弃表」时手动启用：
+#   spring.liquibase.change-log=classpath:/db/changelog/db.changelog-cleanup.yaml
+#
+# 执行前务必：
+#   1. 对目标库做完整备份；
+#   2. 在隔离环境演练；
+#   3. 确认 DATABASECHANGELOG 中的执行记录。
+#
+# 常规启动请使用 db.changelog-master.yaml，它不包含以下清理脚本。
+databaseChangeLog:
+  - include:
+      file: db/changelog/mysql/prod_clean_seed.sql
+  - include:
+      file: db/changelog/mysql/edu_drop_unused_tables.sql

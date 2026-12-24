@@ -1,6 +1,19 @@
 --liquibase formatted sql
 
---changeset continew:notice-unify-001
+-- =============================================================================
+-- 高风险 SQL 审计说明（执行前必读）
+-- 业务用途：公告统一到 sys_notice，写入初始公告并清理旧教学公告/站内消息种子。
+-- 适用环境：所有环境（本文件已列入默认 db.changelog-master.yaml）。
+-- 是否首次初始化：否（属于增量变更）。
+-- 是否演示数据清理：是。
+-- 是否删除已有业务数据：是。DELETE FROM edu_notice 会清空全部教学公告，
+--                       并删除 9001-9004 的站内消息及消息日志。
+-- 是否允许生产环境执行：谨慎。若生产已有真实公告/消息，本变更会一并清除。
+-- 数据恢复方案：执行前备份 edu_notice / sys_message / sys_message_log，
+--               必要时从备份恢复被删除记录。
+-- =============================================================================
+
+--changeset continew:notice-unify-001 context:@legacy-cleanup
 -- 公告统一到 sys_notice：写入初始公告，清理旧教学公告与站内消息种子
 INSERT IGNORE INTO `sys_notice`
 (`id`, `title`, `content`, `type`, `notice_scope`, `notice_users`, `notice_methods`, `is_timing`, `publish_time`, `is_top`, `status`, `create_user`, `create_time`, `deleted`)

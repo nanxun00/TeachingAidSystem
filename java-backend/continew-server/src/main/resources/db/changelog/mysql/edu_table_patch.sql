@@ -75,9 +75,11 @@ ALTER TABLE edu_paper ADD COLUMN file_id BIGINT DEFAULT NULL COMMENT '试卷导�
 --precondition-sql-check expectedResult:0 SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'edu_material' AND COLUMN_NAME = 'file_type'
 ALTER TABLE edu_material ADD COLUMN file_type VARCHAR(32) DEFAULT NULL COMMENT '文件分类：video/pdf/slides/audio/other' AFTER mime_type;
 
+-- 修复：索引元数据应查询 information_schema.STATISTICS，而不是 COLUMNS；
+-- 同时补充 TABLE_SCHEMA = DATABASE()，与同文件其他 changeset 保持一致，避免跨库同名索引误判。
 --changeset continew:edu-table-017
 --preconditions onFail:MARK_RAN
---precondition-sql-check expectedResult:0 SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_NAME = 'edu_material' AND COLUMN_NAME = 'file_id' AND INDEX_NAME = 'idx_edu_material_file'
+--precondition-sql-check expectedResult:0 SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'edu_material' AND COLUMN_NAME = 'file_id' AND INDEX_NAME = 'idx_edu_material_file'
 CREATE INDEX idx_edu_material_file ON edu_material (file_id);
 
 --changeset continew:edu-table-018
@@ -91,6 +93,6 @@ CREATE TABLE IF NOT EXISTS edu_material_file (
     PRIMARY KEY (material_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='教学资料文件内容（MySQL 存储）';
 
---changeset continew:edu-table-019
+--changeset continew:edu-table-019 context:@legacy-cleanup
 UPDATE edu_material SET video = NULL, file_url = NULL
 WHERE video LIKE '/assets/demo-video.%' OR file_url LIKE '/assets/demo-video.%';

@@ -1,0 +1,60 @@
+{
+  "metadata": {
+    "file_suffix": "pptx",
+    "producer": {"name": "mineru", "version": "4.1.7"},
+    "document": {"page_count": 1, "page_count_kind": "slide"}
+  },
+  "extensions": {"mineru": {"tier": "flash", "parse_mode": "txt"}},
+  "pages": [
+    {
+      "page_idx": 0,
+      "blocks": [
+        {
+          "type": "table",
+          "index": 0,
+          "content": [
+            {
+              "type": "table_body",
+              "index": 0,
+              "content": "<table><tr><th>Order</th><th>First node</th></tr><tr><td>Preorder</td><td>Root</td></tr></table>"
+            }
+          ]
+        },
+        {
+          "type": "paragraph_title",
+          "index": 1,
+          "level": 2,
+          "content": [{"type": "text", "content": "Tree Traversal"}]
+        },
+        {
+          "type": "list",
+          "index": 2,
+          "content": [
+            {
+              "type": "text",
+              "content": [
+                {
+                  "type": "text",
+                  "content": "- Preorder visits the root first."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "page_footnote",
+          "index": 3,
+          "content": [
+            {
+              "type": "text",
+              "content": "Speaker note: compare traversal orders."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "is_full_document": true,
+  "schema": "docvortex.middle",
+  "schema_version": "2.0"
+}

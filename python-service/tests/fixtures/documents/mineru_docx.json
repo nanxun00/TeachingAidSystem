@@ -1,0 +1,51 @@
+{
+  "metadata": {
+    "file_suffix": "docx",
+    "producer": {"name": "mineru", "version": "4.1.7"},
+    "document": {"page_count": 1, "page_count_kind": "declared"}
+  },
+  "extensions": {"mineru": {"tier": "flash", "parse_mode": "txt"}},
+  "pages": [
+    {
+      "page_idx": 0,
+      "blocks": [
+        {
+          "type": "paragraph_title",
+          "index": 0,
+          "level": 2,
+          "content": [{"type": "text", "content": "Data Structures"}]
+        },
+        {
+          "type": "paragraph_title",
+          "index": 1,
+          "level": 3,
+          "content": [{"type": "text", "content": "Binary Trees"}]
+        },
+        {
+          "type": "text",
+          "index": 2,
+          "content": [
+            {
+              "type": "text",
+              "content": "A binary tree has at most two children per node."
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "index": 3,
+          "content": [
+            {
+              "type": "table_body",
+              "index": 3,
+              "content": "<table><tr><td>Structure</td><td>Rule</td></tr><tr><td>Binary tree</td><td>At most two children</td></tr></table>"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "is_full_document": true,
+  "schema": "docvortex.middle",
+  "schema_version": "2.0"
+}

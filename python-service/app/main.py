@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.api.routes import router
+from app.api.v1.document import router as document_router
 from app.core.config import SERVICE_VERSION, Settings
 from app.core.logging import configure_logging
 from app.core.request_logging import TracedFastAPI
@@ -30,7 +31,11 @@ def error_response(status: int, code: ErrorCode, message: str) -> JSONResponse:
     )
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    include_document_routes: bool = False,
+) -> FastAPI:
     """返回已注册路由及异常处理器的 FastAPI 实例。
 
     settings 可由测试注入。省略时立即读取部署配置，校验失败会中止应用创建。
@@ -73,6 +78,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = config
     application.include_router(router)
+    if include_document_routes:
+        application.include_router(document_router)
 
     @application.exception_handler(HTTPException)
     async def handle_http_error(request: Request, exc: HTTPException) -> JSONResponse:

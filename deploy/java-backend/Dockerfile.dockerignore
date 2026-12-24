@@ -4,6 +4,7 @@
 !java-backend/pom.xml
 !java-backend/style/**
 !java-backend/continew-*/**
+!deploy/java-backend/ci/maven-distribution.sh
 !deploy/java-backend/check-env.sh
 !deploy/java-backend/entrypoint.sh
 **/target

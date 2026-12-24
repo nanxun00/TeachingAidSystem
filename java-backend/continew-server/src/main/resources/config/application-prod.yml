@@ -1,7 +1,10 @@
 --- ### 应用配置
 application:
-  # URL（跨域配置默认放行此 URL，第三方登录回调默认使用此 URL 为前缀，请注意更改为你实际的前端 URL）
-  url: https://admin.continew.top
+  # 实际 Vue 前端访问地址。跨域放行、第三方登录回调前缀、WebSocket 来源、
+  # Refresh Token Cookie 来源白名单全部取此值，是域名配置的唯一来源。
+  # TODO 上线前必须将 * 替换为真实前端 HTTPS 域名（如 https://example.com，末尾不带斜杠），
+  #      禁止使用 continew 框架的演示域名。
+  url: ${APPLICATION_URL}
   # 是否为生产环境
   production: true
 
@@ -21,13 +24,13 @@ continew-starter.refresh-token:
 --- ### 服务器配置
 server:
   # HTTP 端口（默认 8080）
-  port: 18000
+  port: ${SERVER_PORT:8080}
 
 --- ### 数据源配置
 spring.datasource:
   type: com.zaxxer.hikari.HikariDataSource
   # 请务必提前创建好名为 continew_admin 的数据库，如果使用其他数据库名请注意同步修改 DB_NAME 配置
-  url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:continew_admin}?connectionTimeZone=Asia/Shanghai&useSSL=true&useUnicode=true&characterEncoding=utf8&rewriteBatchedStatements=true&autoReconnect=true&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true
+  url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:continew_admin}?connectionTimeZone=Asia/Shanghai&sslMode=VERIFY_IDENTITY&trustCertificateKeyStoreUrl=file:/app/mysql-trust.p12&trustCertificateKeyStoreType=PKCS12&fallbackToSystemTrustStore=false&useUnicode=true&characterEncoding=utf8&rewriteBatchedStatements=true&autoReconnect=true&nullCatalogMeansCurrent=true
   username: ${DB_USER:root}
   password: ${DB_PWD}
   driver-class-name: com.mysql.cj.jdbc.Driver
@@ -51,10 +54,12 @@ spring.datasource:
     max-lifetime: 1800000
 ## Liquibase 配置
 spring.liquibase:
-  # 生产迁移由独立审核流程负责。
+  # Database releases use a separate privileged migration session.
   enabled: false
-  # 配置文件路径
   change-log: classpath:/db/changelog/db.changelog-master.yaml
+spring.sql.init.mode: never
+# 历史答题数据回填由管理员单独批准，生产启动时关闭。
+edu.record-item.backfill-on-startup: false
 
 --- ### 缓存配置
 spring.data:
@@ -258,7 +263,7 @@ sa-token:
 
 --- ### Snail Job 配置
 snail-job:
-  enabled: ${SNAIL_JOB_ENABLED:true}
+  enabled: ${SNAIL_JOB_ENABLED:false}
   ## 服务端配置（任务调度中心）
   server:
     # 服务端地址

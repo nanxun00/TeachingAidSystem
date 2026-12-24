@@ -60,6 +60,9 @@ public class EduAiPythonClient {
     @Value("${ai.python.paper-generate-path:/paper/generate}")
     private String paperGeneratePath;
 
+    @Value("${ai.python.paper-generate-teacher-path:/paper/generate/teacher}")
+    private String teacherPaperGeneratePath;
+
     @Value("${ai.python.paper-parse-path:/paper/parse}")
     private String paperParsePath;
 
@@ -87,6 +90,13 @@ public class EduAiPythonClient {
      */
     public Map<String, Object> generatePaper(Map<String, Object> payload) {
         return postMap(paperGeneratePath, payload);
+    }
+
+    /**
+     * 请求 Python D 模块从教师课程候选题中挑选组卷题目。
+     */
+    public Map<String, Object> generateTeacherPaper(Map<String, Object> payload) {
+        return postMap(teacherPaperGeneratePath, payload);
     }
 
     /**

@@ -1,0 +1,50 @@
+x-runtime: &runtime
+  read_only: true
+  tmpfs:
+    - /tmp:mode=1777,size=16m
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  frontend:
+    <<: *runtime
+    image: ${VUE_SMOKE_IMAGE:?Set the image under test}
+    pull_policy: never
+    ports:
+      - "127.0.0.1::8080"
+
+  backend:
+    <<: *runtime
+    image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    user: "101:101"
+    init: true
+    command: ["python", "-B", "-u", "/fixture/backend.py"]
+    volumes:
+      - ./backend.py:/fixture/backend.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/healthz', timeout=2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  gateway:
+    <<: *runtime
+    image: nginx:1.30-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+    user: "101:101"
+    entrypoint: ["nginx"]
+    command: ["-g", "daemon off;"]
+    volumes:
+      - ./gateway.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "127.0.0.1::8080"
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 10

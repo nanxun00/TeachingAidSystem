@@ -44,13 +44,13 @@ export const getTokenByScope = (scope: TokenScope) => {
 }
 
 export const getToken = () => getTokenByScope(scopeFromRoute())
-export const setToken = (token: string) => {
+export const setToken = (token: string, scope = scopeFromRoute()) => {
   if (!token) return
-  localStorage.setItem(scopeKey(scopeFromRoute()), token)
+  localStorage.setItem(scopeKey(scope), token)
   localStorage.removeItem(TOKEN_KEY)
 }
-export const clearToken = () => {
-  localStorage.removeItem(scopeKey(scopeFromRoute()))
+export const clearToken = (scope = scopeFromRoute()) => {
+  localStorage.removeItem(scopeKey(scope))
   localStorage.removeItem(TOKEN_KEY)
 }
 

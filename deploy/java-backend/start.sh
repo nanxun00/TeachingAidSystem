@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 compose_java() {
-  docker compose -p teaching-aid-java -f compose.yaml "$@"
+  docker compose -p teaching-aid-java -f compose.local.yaml "$@"
 }
 compose_java config -q
 compose_java up -d --no-build --wait --wait-timeout 150 backend

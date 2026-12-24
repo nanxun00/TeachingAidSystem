@@ -1,0 +1,105 @@
+name: Vue CI
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vue-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Vue verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: '9.3.0'
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.24.0'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install locked dependencies
+        id: install
+        env:
+          SKIP_INSTALL_SIMPLE_GIT_HOOKS: '1'
+        run: pnpm install --frozen-lockfile
+
+      - name: Test ESLint baseline gate
+        run: node scripts/eslint-baseline-check.test.mjs
+
+      - name: Compare full ESLint scan with baseline and first parent
+        run: |
+          # On pull_request, HEAD is the merge commit and HEAD^1 is the base.
+          parent="$RUNNER_TEMP/vue-parent"
+          mkdir -p "$parent"
+          git -C .. archive HEAD^1:frontend | tar -x -C "$parent"
+          ln -s "$PWD/node_modules" "$parent/node_modules"
+          node scripts/eslint-baseline-check.mjs --report "$RUNNER_TEMP/vue-eslint.json" "$parent"
+
+      - name: Upload ESLint comparison
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: vue-eslint-report
+          path: ${{ runner.temp }}/vue-eslint.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Build production bundle
+        env:
+          VITE_BASE: /
+          VITE_API_PREFIX: /api
+          VITE_API_BASE_URL: https://api.invalid
+          VITE_CLIENT_ID: ci-public
+          VITE_BUILD_MOCK: 'false'
+          VITE_OPEN_DEVTOOLS: 'false'
+        run: pnpm exec vite build --manifest
+
+      - name: Verify entry point and assets
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict')
+          const fs = require('node:fs')
+          const html = fs.readFileSync('dist/index.html', 'utf8')
+          const manifest = require('./dist/.vite/manifest.json')
+          const entry = manifest['index.html']
+          assert(entry.isEntry && entry.file.endsWith('.js') && entry.css?.length)
+          for (const file of [entry.file, ...entry.css]) {
+            assert(html.includes(`"/${file}"`), `Missing HTML reference to ${file}`)
+          }
+          for (const chunk of Object.values(manifest)) {
+            for (const file of [chunk.file, ...(chunk.css ?? []), ...(chunk.assets ?? [])]) {
+              const stat = fs.statSync(`dist/${file}`)
+              assert(stat.isFile() && stat.size > 0, `Invalid asset: ${file}`)
+            }
+          }
+          NODE
+
+      - name: Upload inspected bundle
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: vue-dist
+          path: frontend/dist/
+          if-no-files-found: error
+          retention-days: 7

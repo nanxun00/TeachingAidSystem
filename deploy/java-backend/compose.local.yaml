@@ -1,0 +1,39 @@
+name: teaching-aid-java
+services:
+  backend:
+    image: teaching-aid-java:local
+    build:
+      context: ../..
+      dockerfile: deploy/java-backend/Dockerfile
+    container_name: teaching-aid-java-backend
+    env_file:
+      - path: ${JAVA_ENV_FILE:-./java.env}
+        format: raw
+    ports:
+      - "127.0.0.1:18001:8080"
+    volumes:
+      - type: bind
+        source: ${JAVA_MYSQL_TRUST:-./mysql-trust.p12}
+        target: /app/mysql-trust.p12
+        read_only: true
+        bind:
+          create_host_path: false
+      - files:/app/data/file
+      - logs:/app/logs
+    restart: "on-failure:3"
+    stop_grace_period: 60s
+    mem_limit: 2g
+    cpus: 2.0
+    user: "10001:10001"
+    privileged: false
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+volumes:
+  files:
+  logs:

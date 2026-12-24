@@ -82,6 +82,221 @@ Python 3.12.15、uv 0.13.1。使用固定合成题库，在服务目录执行以
 
 测试使用合成数据，无模型 Key、数据库或 Java 服务。当前证据覆盖 Python 本地开发与真实进程 HTTP，远端 CI、Java 消费者、真实模型输出质量及生产运行待各自联调。
 
+## 2026-12-06 · Document 边界修正（未提交）
+
+工作树为 `feature/python-document-rag`，基线提交 `a9f672e`，代码尚未提交。测试使用合成 TXT、Markdown、DOCX、PPTX 数据，不包含真实教学文件、PDF、数据库或 Java 服务。
+
+| 实际命令 | 结果与覆盖 |
+| --- | --- |
+| `python -m uv run --locked pytest -q --ignore=tests/test_uvicorn.py` | 183 passed，1.40 秒，0 失败；排除已知 Windows Uvicorn 关闭断言 |
+| Markdown 围栏与处理链路测试 | 24 passed；覆盖嵌套、不同 marker、短关闭线、缩进、未关闭围栏和围栏内空行 |
+| DOCX/PPTX/契约测试 | 12 passed；覆盖递增来源序号、表格/形状 metadata、合并单元格去重、组合形状 `shapePath` 和空备注框 |
+| Service/授权测试 | 15 passed；覆盖直接字节和资源读取授权、非法分页公共异常 |
+| 保守文本清洗测试 | 6 passed；覆盖控制字符、NBSP、零宽空格、普通空白、列表缩进和围栏代码保持，并证明重复段落不会被擅自删除 |
+| 转换适配器测试 | 4 passed；覆盖注入转换器、缺失转换器公共错误、依赖失败透传和转换器业务标识保护 |
+| 公共错误映射测试 | 5 passed；覆盖空文档、编码错误、不支持格式、旧格式待转换和损坏 DOCX，均映射为 `ValidationError` |
+| MinerU Settings 与 Registry | 4 passed；覆盖 Key 脱敏、非法档位、PDF/PPTX/图片格式选择和缺少 Key 的装配失败 |
+| MinerUCloudClient | 6 passed；覆盖临时文件、官方 Parser 参数、空文件、API 认证、限流/依赖错误和文档错误归一化 |
+| MinerUAdapter | 9 passed；覆盖 PDF、DOCX、PPTX、图片、标题、InlineSpan、表格、演讲备注、页码、bbox、原始 JSON 保留、Service 注入和旧版 Office 路由 |
+| MinerU 真实云端冒烟 | PDF、DOCX、PPTX、PNG 均成功。PDF：2 页/4 Chunk；DOCX：标题层级和表格；PPTX：单页/3 Chunk，演讲备注保留；PNG：OCR 两段文本并保留 bbox。未提交 Key，真实教学文件仍未验证 |
+| 本地脱敏真实样例 | 7/7 成功：JPG 1 页/14 Chunk；扫描 PDF 2 页/24 Chunk；普通 PDF 15 页/54 Chunk 且含 10 个公式块；旧 DOC 1 页/2 Chunk；旧 PPT 2 页/3 Chunk；DOCX 23 Chunk；PPTX 12 页/147 Chunk 且 36 个备注块。原始 JSON 与 summary 仅保存在 `.codex-local`，未进入 Git |
+
+本轮没有真实文件解析成功率、PDF 页码、正式存储、版本失效、Task/Worker/HTTP 或检索效果证据。Ruff 当前不在锁定运行环境中，未执行静态检查；不得据此宣称静态检查通过。
+
+## 2026-12-07 · Document 清洗与 Chunk Set 多版本（未提交）
+
+工作树为 `feature/python-document-rag`，HEAD 仍为 `a9f672e`。本轮新增测试覆盖清洗决策、OCR 重试、标题/章节人工检查、Chunk Set 公共契约、多版本并存、单 Active、激活、回滚和幂等。
+
+| 实际命令 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py` | `198 passed in 2.15s`，0 失败 |
+| `uv run --locked pytest -q` | `199 passed, 2 failed in 4.84s`；失败均在既有 `test_uvicorn.py` 的 Windows 关闭日志断言 |
+| 清洗专项测试 | 22 passed；覆盖控制字符、NBSP、零宽字符、代码围栏、列表缩进、同页 bbox 去重、跨页/近似重复保留、页眉页脚 60%/3 页阈值、页码审计、OCR 重试和乱码人工检查 |
+| Chunk Set/契约专项测试 | 30 passed；覆盖配置变化产生新 Set/Chunk ID、文档 ID 稳定、`chunkerVersion` 与 `chunkConfigHash` 分离、同配置幂等、单 Active、激活、回滚和历史查询 |
+
+密钥与仓库边界复核：`python-service/.env` 由 `.gitignore` 忽略且未被 Git 跟踪；`MINERU_API_KEY` 和 `MINERU_API_URL` 已在本地 `.env` 配置。仓库候选扫描只命中 `.env.example` 与人读文档中的变量名/说明，未发现真实 Key 进入可提交文件。值为检查输出经脱敏，未打印真实 Key。
+
+本轮没有执行真实向量化、Milvus/其它索引验证、PostgreSQL 事务、Java 管理接口或正式 HTTP 验收。Ruff 仍不在锁定环境中，未宣称静态检查通过。
+
+## 2026-12-07 · 切分语义与公共 bbox 溯源（未提交）
+
+| 实际命令 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py` | `207 passed in 1.57s`，0 失败 |
+| `uv run --locked pytest -q` | `208 passed, 2 failed in 3.66s`；失败仍为既有 Windows Uvicorn 关闭日志断言 |
+| 切分/bbox/契约专项 | 43 passed；覆盖精确 overlap、短尾合并、`min_chars`、小数、缩写、无空格公式、无损字符切分、MinerU bbox 写入 `SourceLocator`、非有限坐标丢弃、Office bbox 为 null 和 JSON 往返 |
+
+`max_chars` 的“优先上限，仅末段合并可超限”已由实现和测试固定；本日后续批次已将其冻结为 A 侧实现基线。当前没有新增依赖、数据库或外部调用。
+
+## 2026-12-07 · SQLAlchemy Document 持久化（未提交）
+
+新增依赖：`sqlalchemy[asyncio]`、`asyncpg`、`alembic`；测试组仅新增 `aiosqlite`。业务问题是 Document 重启后仍须保留解析产物、Raw Artifact、清洗报告、多版本 Chunk Set 和 Active 指针；直接手写 SQL 仍需迁移框架且更易漏掉复合约束，因此采用 SQLAlchemy + Alembic。
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py` | `214 passed, 1 skipped`，0 失败 |
+| `uv run --locked pytest -q` | `215 passed, 1 skipped, 2 failed`；失败仍为既有 Windows Uvicorn 关闭断言 |
+| SQL 仓储/迁移专项 | 文件 SQLite 重启读取、Raw Artifact 与清洗报告、tenant 隔离、同版本冲突、多 Set、单 Active、激活和回滚通过 |
+| `alembic upgrade head`（临时 SQLite） | 执行成功，创建四张 Document 表 |
+| `alembic downgrade base` + 再次升级 | 由迁移测试验证通过 |
+| `alembic check` | `No new upgrade operations detected` |
+| `alembic upgrade head --sql`（PostgreSQL 方言） | 成功生成含 JSONB、复合外键和 `WHERE status = 'ACTIVE'` 部分唯一索引的 DDL |
+| PostgreSQL 集成测试 | 当前 1 skipped；设置 `TEST_DATABASE_URL` 后执行保存和读取 |
+
+当前没有 PostgreSQL 客户端或容器运行时，`127.0.0.1:5432` 未监听，因此不能宣称真实 PostgreSQL 读写通过。`DATABASE_URL` 与 `TEST_DATABASE_URL` 都应由本地环境提供，真实值不进入 Git。
+
+## 2026-12-07 · Retrieval BM25 最小闭环（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_retrieval_service.py` | 7 passed；覆盖中文 BM25、Top-K、资源授权过滤、课程拒绝、来源证据和索引删除/重建 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py` | `221 passed, 1 skipped` |
+| `uv run --locked pytest -q` | `222 passed, 1 skipped, 2 failed`；失败仍为既有 Windows Uvicorn 关闭断言 |
+
+当前 Retrieval 只验证确定性 BM25 基线和公共证据契约，没有 Embedding、Milvus、混合召回、RRF、Rerank 或检索质量评测结论。
+
+## 2026-12-07 · Document 任务入口与资源版本失效（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_document_ingestion_tasks.py` | 6 passed；覆盖提交、执行、幂等冲突、完成后复用、撤权失败和跨 tenant principal 拒绝 |
+| 资源版本失效与迁移专项 | 3 passed；覆盖内存/SQL 失效过滤和 SQLite 迁移往返 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py` | `229 passed, 1 skipped` |
+| `uv run --locked pytest -q` | `230 passed, 1 skipped, 2 failed`；失败仍为既有 Windows Uvicorn 关闭断言 |
+
+当前任务存储仍为进程内实现，真实 Task/Outbox、Worker、HTTP 202、SSE、Java 生命周期通知和对账尚未完成。
+
+## 2026-12-07 · Document SQL Task/Outbox（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_document_sqlalchemy_task_store.py` | 4 passed；覆盖重启恢复、幂等唯一约束、状态更新和 Outbox 发布 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py` | `233 passed, 1 skipped` |
+| `uv run --locked pytest -q` | `234 passed, 1 skipped, 2 failed`；失败仍为既有 Windows Uvicorn 关闭断言 |
+
+Outbox Dispatcher、Worker 消费、HTTP 202、任务查询和 SSE 尚未实现。
+
+## 2026-12-07 · Document Outbox Dispatcher（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_document_sqlalchemy_task_store.py` | 8 passed；覆盖任务/Outbox 持久化、原子领取、租约过期、重启恢复、成功发布和失败释放 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py` | `237 passed, 1 skipped` |
+| `uv run --locked pytest -q` | `238 passed, 1 skipped, 2 failed`；失败仍为既有 Windows Uvicorn 关闭断言 |
+
+Dispatcher 当前使用可注入 Publisher；Worker 消费、HTTP 202、状态查询和 SSE 尚未实现。
+
+## 2026-12-07 · Document Worker、HTTP/SSE 与 E2E（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_document_sqlalchemy_task_store.py tests/test_document_ingestion_tasks.py tests/test_document_worker.py tests/test_document_http.py tests/test_app.py` | `58 passed`；覆盖原子任务领取、长任务续租、租约恢复、旧 claim 拒绝、重复/并发消息、并发幂等、完成后再撤权、临时/永久失败、202、状态查询、SSE 重放和 opt-in 路由 |
+| `uv run --locked pytest -q tests/test_document_chunk_set_service.py tests/test_document_query_access.py` | `4 passed`；覆盖 Chunk Set 列表、激活、回滚及读/管理权限拒绝 |
+| `uv run --locked pytest -q tests/e2e/test_document_ingestion.py` | `1 passed`；HTTP 202 → Outbox Dispatcher → Worker → 状态 → SSE → SQLite Document/Chunk |
+| 临时 SQLite `alembic upgrade head` → `alembic check` → `downgrade base` → `upgrade head` | 全部成功；迁移链到 `0005_document_task_events`，无漂移，临时库已清理 |
+| PostgreSQL 方言 `alembic upgrade head --sql` | 成功生成包含任务 claim/lease 与 `document_task_events` 的离线 DDL |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py` | `267 passed, 1 skipped`，0 失败 |
+| `uv run --locked pytest -q` | `268 passed, 1 skipped, 2 failed`；两个失败仍为既有 Windows Uvicorn 关闭断言 |
+
+跳过项仍为需要 `TEST_DATABASE_URL` 的真实 PostgreSQL 集成。任务重试当前采用“回到 QUEUED + attempt 上限”，退避间隔、死信和 Taskiq/RabbitMQ 投递仍待确定。SSE 从数据库事件表轮询重放，不代表 RabbitMQ、Taskiq 或正式 Java 流式转发已经接通。
+
+## 2026-12-08 · Document 资源版本生命周期（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_document_lifecycle_service.py tests/test_document_repository.py tests/test_document_sqlalchemy_repository.py -k 'lifecycle or resource_version'` | `6 passed`；覆盖授权、新版本生效、旧版本 SUPERSEDED、REVOKED/DELETED 停止查询 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py` | `273 passed, 1 skipped`，0 失败 |
+| `uv run --locked pytest -q` | `274 passed, 1 skipped, 2 failed`；两个失败仍为既有 Windows Uvicorn 关闭断言 |
+
+当前只验证 Python 侧生命周期接口和状态过滤。Java 事件协议、通知重试、撤权同步和定时对账仍未联调。
+
+## 2026-12-08 · Document 独立运行示例（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_document_example.py` | `1 passed`；通过子进程运行 Document-only 示例并校验输出 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py` | `274 passed, 1 skipped`，0 失败 |
+| `uv run --locked pytest -q` | `275 passed, 1 skipped, 2 failed`；两个失败仍为既有 Windows Uvicorn 关闭断言 |
+
+## 2026-12-08 · 真实 PostgreSQL 集成验收（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/integration/test_document_repository_postgres.py` | `6 passed`；覆盖迁移后保存/重启读取、并发幂等、版本失效、tenant 隔离、Task claim 重启恢复 |
+| PostgreSQL `alembic downgrade base` → `upgrade head` → `check` | 全部成功；无模型漂移 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py`（配置 `TEST_DATABASE_URL`） | `280 passed`；无跳过 |
+| `uv run --locked pytest -q`（配置 `TEST_DATABASE_URL`） | `281 passed, 2 failed`；无跳过，两个失败仍为既有 Windows Uvicorn 关闭断言 |
+
+真实 PostgreSQL 验收发现并修复了并发相同保存的幂等问题：唯一约束冲突后现会重新读取已有结果，确认内容一致后幂等返回，不再误报 `CONFLICT`。测试库连接和密码仅保存在本地忽略文件。
+
+## 2026-12-08 · Document 固定合成二进制夹具（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_document_fixture_manifest.py` | `3 passed`；覆盖固定 PDF/PNG/损坏 PDF、哈希、签名、页数、PNG 尺寸和 MinerU 边界 |
+| `uv run --locked pytest -q tests/test_document_access.py` | `6 passed`；包含 tenant 缺失时在读取/解析前拒绝 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py`（配置 `TEST_DATABASE_URL`） | `285 passed`；无跳过 |
+| `uv run --locked pytest -q`（配置 `TEST_DATABASE_URL`） | `286 passed, 2 failed`；两个失败仍为既有 Windows Uvicorn 关闭断言 |
+
+固定二进制以 Base64 保存，源文件、长度和 SHA-256 都可由清单复核；真实脱敏二进制夹具仍需负责人确认来源与授权。
+
+## 2026-12-08 · Document Mock Resource Provider（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_document_mock_source.py` | `4 passed`；覆盖注册资源、固定 PDF/PNG、未知资源和授权拒绝时零读取 |
+| `uv run --locked pytest -q tests/test_document_example.py tests/test_document_mock_source.py` | `5 passed`；独立示例使用共享 Mock Reader |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py`（配置 `TEST_DATABASE_URL`） | `289 passed`；无跳过 |
+| `uv run --locked pytest -q`（配置 `TEST_DATABASE_URL`） | `290 passed, 2 failed`；两个失败仍为既有 Windows Uvicorn 关闭断言 |
+
+## 2026-12-08 · Document 计划与验收状态同步（未提交）
+
+本批仅修改实施计划、验收矩阵和模块使用说明：
+
+- 已完成步骤按现有代码和测试证据勾选。
+- 未完成项继续保持未完成。
+- 原 pypdf 与 LibreOffice 路线标注为被负责人 MinerU 决策替代。
+- 功能代码、依赖和测试数量未变化。
+
+## 2026-12-08 · Document Task Store 一致性与 PostgreSQL 冲突补强（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_document_task_store_contract.py tests/test_document_ingestion_tasks.py tests/test_document_worker.py` | `19 passed`；统一 tenant、幂等键、claim token、租约和 result_ref 输入契约 |
+| `uv run --locked pytest -q tests/integration/test_document_repository_postgres.py` | `8 passed`；新增同版本不同内容并发冲突和字符串/整数版本隔离 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py`（配置 `TEST_DATABASE_URL`） | `294 passed`；无跳过 |
+| `uv run --locked pytest -q`（配置 `TEST_DATABASE_URL`） | `295 passed, 2 failed`；两个失败仍为既有 Windows Uvicorn 关闭断言 |
+
+## 2026-12-08 · SourceReference 公共契约（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_source_reference_contract.py` | `3 passed`；覆盖 DocumentChunk/RetrievalEvidence 自动派生、序列化和不一致拒绝 |
+| `uv run --locked pytest -q tests/contract tests/test_document_contract.py tests/test_retrieval_service.py tests/test_retrieval_hybrid.py tests/test_retrieval_activation.py tests/test_retrieval_source.py tests/evaluation/test_retrieval_evaluation.py` | `51 passed`；B/C/D 相关消费者契约继续通过 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py`（配置 `TEST_DATABASE_URL`） | `319 passed`；无跳过 |
+| `uv run --locked pytest -q`（配置 `TEST_DATABASE_URL`） | `320 passed, 2 failed`；两个失败仍为既有 Windows Uvicorn 关闭断言 |
+
+## 2026-12-08 · Chunk Set 显式激活与指定版本读取（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_document_repository.py tests/test_document_sqlalchemy_repository.py tests/test_document_chunk_set_service.py tests/test_document_query_access.py tests/e2e/test_document_ingestion.py` | `21 passed`；覆盖保存后保持 `READY`、无 Active 默认查询失败、按指定 `chunkSetId` 读取、显式激活和回滚 |
+| `uv run --locked pytest -q tests/integration/test_document_repository_postgres.py tests/test_document_example.py tests/test_document_service.py tests/test_document_service_formats.py` | `17 passed`；真实 PostgreSQL、独立示例和格式服务均显式激活后查询 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py`（配置 `TEST_DATABASE_URL`） | `319 passed`；无跳过 |
+| `uv run --locked pytest -q`（配置 `TEST_DATABASE_URL`） | `320 passed, 2 failed`；两个失败仍为既有 Windows Uvicorn 关闭断言 |
+
+`maxChars` 的 A 侧实现语义已冻结为“优先上限，仅末段为满足 `minChars` 可超限”。公共 `SourceReference`、`chunkSetId` 和 `chunkConfigHash` 仍待负责人最终审核；本轮未修改 B/C/D、Java 或正式索引实现。
+
+## 2026-12-08 · Document A 模块组合入口（未提交）
+
+| 实际命令/验证 | 结果与覆盖 |
+| --- | --- |
+| `uv run --locked pytest -q tests/test_document_composition.py` | `2 passed`；覆盖内存依赖装配、SQL Repository/Task Store 自动装配和实际服务调用 |
+| `uv run --locked pytest -q --ignore=tests/test_uvicorn.py`（配置 `TEST_DATABASE_URL`） | `321 passed`；无跳过 |
+| `uv run --locked pytest -q`（配置 `TEST_DATABASE_URL`） | `322 passed, 2 failed`；两个失败仍为既有 Windows Uvicorn 关闭断言 |
+
+组合入口仅属于 A 的 Document 模块，不注册全局 FastAPI 路由，不读取 Java/MinIO，不接入正式消息代理。
+
 ## D 模块首版 · 2026-12-06 · feature/python-paper-learning
 
 环境：Windows，CPython 3.12.14，uv 0.12.5，仓库 `uv.lock`。使用合成题目、作答、图谱关系和推荐快照；没有连接 Java、A/B 服务或真实学生数据。
@@ -168,6 +383,31 @@ GitHub Actions 发布尚未执行。包级写权限、GitHub Actions 缓存与�
 | 回环集成 | 隔离容器中通过真实 SSH、SCP/SFTP、现有服务器脚本的验签与哈希校验以及 `sudo -n` 参数规则。错误验签公钥和不匹配的 SSH 主机密钥均被拒绝。镜像导入、Compose 和 HTTP 探活使用替身 |
 | Python 测试 | `uv run --locked pytest -q` 通过，299 项 |
 | 静态检查 | `bash -n` 和 ShellCheck 通过。actionlint 1.7.12 仅定向忽略已有的 `concurrency.queue` 解析差异，其余检查通过 |
+
+## 2026-12-15 · A 模块契约内部化回归
+
+公共模型恢复为 `main` 原样，A 扩展字段迁入
+`app/modules/knowledge_engine/schemas.py`，通过 A 模块的
+`list_chunk_details` 和 `search_detailed` 提供。
+
+| 验证 | 结果 |
+|---|---|
+| `uv run --locked pytest -q` | 611 passed，8 skipped，16.31 秒 |
+| A 模块定向测试 | 覆盖公共查询不泄露扩展字段、明细接口、通道命中、类型化过滤及 JSON 往返 |
+| B/C/D 测试 | 未修改 B/C/D 代码与测试，原契约测试全部通过 |
+
+## 2026-12-19 · A 模块真实 Milvus 适配回归
+
+公共契约未修改。新增 PyMilvus 2.4.15 客户端、MilvusVectorIndex、真实 Milvus
+集成测试和可选测试 Compose 文件。
+
+| 验证 | 结果 |
+|---|---|
+| Milvus 单元测试 | `9 passed`；真实 SDK Schema/HNSW 参数与防 `.env` 污染回归通过 |
+| 真实 Milvus 2.4.15 集成测试 | `2 passed`，18.57 秒；覆盖 staging、alias 切换、回滚、向量搜索、删除和测试数据清理 |
+| `uv run --locked pytest -q` | 633 passed，8 skipped，42.44 秒 |
+| 跳过原因 | 8 项 PostgreSQL 集成未配置 `TEST_DATABASE_URL`；Milvus 真实测试已执行，不再跳过 |
+| 环境安全 | 地址、用户名、密码和数据库名仅从已被 Git 忽略的 `.env` 读取，测试未输出密码 |
 
 ## 2026-12-24 · C 模块批量出题
 

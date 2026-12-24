@@ -17,28 +17,35 @@
 package top.continew.admin.edu.service;
 
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.crypto.digest.DigestUtil;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.toolkit.Db;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import top.continew.admin.edu.constant.EduError;
+import top.continew.admin.edu.exception.EduException;
 import top.continew.admin.edu.model.entity.EduChapterDO;
 import top.continew.admin.edu.model.entity.EduCourseDO;
 import top.continew.admin.edu.model.entity.EduMaterialDO;
 import top.continew.admin.edu.model.entity.EduPointDO;
 import top.continew.admin.edu.model.entity.EduQuestionDO;
 import top.continew.admin.edu.model.entity.EduRecordDO;
+import top.continew.admin.edu.model.entity.EduRecordItemDO;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * AI 与图谱服务。
@@ -54,6 +61,7 @@ import java.util.stream.Collectors;
 public class EduAiService {
 
     private final EduAiPythonClient pythonClient;
+    private final EduRecordItemService recordItemService;
 
     // ==================== AI 大模型接口 ====================
 
@@ -81,33 +89,51 @@ public class EduAiService {
         Map<String, EduQuestionDO> questionCache = new HashMap<>();
         for (EduRecordDO record : records) {
             Map<String, Object> item = new LinkedHashMap<>();
+            // recordId = 一次考试（一次交卷）的唯一ID；paperId 仅为试卷ID
+            item.put("recordId", str(record.getId()));
             item.put("paperId", str(record.getPaperId()));
             item.put("paperName", str(record.getPaperName()));
             item.put("score", record.getScore());
             item.put("total", record.getTotal());
+            // 试卷总分（满分）与试卷实际得分，语义明确，score/total 保留兼容
+            item.put("fullScore", record.getTotal());
+            item.put("earnedScore", record.getScore());
+            // 作答明细优先来自数据库 edu_record_item，历史空值按明细兜底
+            List<EduRecordItemDO> detailRows = recordItemService.listOrBackfill(record);
+            item.put("correctCount", record.getCorrectCount() == null
+                ? (int) detailRows.stream().filter(d -> Boolean.TRUE.equals(d.getCorrect())).count()
+                : record.getCorrectCount());
+            item.put("questionCount", record.getObjCount() == null ? detailRows.size()
+                : record.getObjCount());
             item.put("accuracy", record.getAccuracy());
             item.put("durationMinutes", record.getDuration());
             item.put("ts", record.getTs());
             List<Map<String, Object>> answers = new ArrayList<>();
-            for (Map<String, Object> raw : parseItems(record.getItems())) {
-                String qid = str(raw.get("qid"));
+            for (EduRecordItemDO detail : detailRows) {
+                String qid = str(detail.getQuestionId());
                 EduQuestionDO question = questionCache.computeIfAbsent(qid,
                     id -> StrUtil.isBlank(id) ? null : Db.getById(id, EduQuestionDO.class));
                 Map<String, Object> answer = new LinkedHashMap<>();
+                answer.put("answerId", str(detail.getId()));
                 answer.put("qid", qid);
-                answer.put("type", firstText(raw.get("type"), question == null ? null
+                answer.put("type", firstText(detail.getQuestionType(), question == null ? null
                     : question.getType()));
-                answer.put("point", firstText(raw.get("point"), question == null ? null
+                answer.put("point", firstText(detail.getPointName(), question == null ? null
                     : question.getPoint()));
+                answer.put("pointId", str(detail.getPointId()));
+                answer.put("courseId", str(detail.getCourseId()));
                 answer.put("stem", question == null ? "" : str(question.getStem()));
                 answer.put("options", question == null ? List.of()
                     : parseArray(question.getOptions()));
-                answer.put("correctAnswer", question == null ? "" : str(question.getAnswer()));
-                answer.put("studentAnswer", firstText(raw.get("studentAnswer"), raw.get("answer"),
-                    raw.get("response")));
-                answer.put("correct", raw.get("correct"));
-                answer.put("score", raw.get("score"));
-                answer.put("timeSeconds", raw.get("time"));
+                answer.put("correctAnswer", str(detail.getCorrectAnswer()));
+                answer.put("studentAnswer", str(detail.getStudentAnswer()));
+                answer.put("correct", detail.getCorrect());
+                // 每题得分：fullScore=题目满分，gotScore=学生实际得分（答对得满分，答错 0）
+                answer.put("fullScore", detail.getFullScore());
+                answer.put("gotScore", detail.getGotScore());
+                // 每题作答耗时（秒），来自明细表
+                answer.put("timeSeconds", detail.getTimeSeconds() == null ? 0
+                    : detail.getTimeSeconds());
                 answers.add(answer);
             }
             item.put("answers", answers);
@@ -170,6 +196,331 @@ public class EduAiService {
         result.put("msg", questions.isEmpty() ? "AI 组卷服务暂未返回可用题目，请到检索组卷手工选题"
             : "");
         return result;
+    }
+
+    /**
+     * 教师智能组卷：Java 按课程筛出候选集，Python D 模块只从候选集中选题，Java 复核后回查题目详情。
+     *
+     * <p>不发送教师身份信息；教师确认后才通过原有试卷接口保存。</p>
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> generateTeacherPaper(Map<String, Object> constraints, String name) {
+        Map<String, Object> req = new LinkedHashMap<>(constraints == null ? Map.of() : constraints);
+        String courseId = str(req.get("courseId"));
+        requireParam(StrUtil.isNotBlank(courseId), "courseId 不能为空");
+        int totalScore = positiveInt(req.get("totalScore"), "totalScore");
+        Map<String, Integer> counts = normalizeTypeCounts(req.get("questionCountByType"));
+        requireParam(
+            !counts.isEmpty() && counts.values().stream().mapToInt(Integer::intValue).sum() > 0,
+            "questionCountByType 至少指定一个题型且题数大于 0");
+
+        EduCourseDO course = Db.getById(courseId, EduCourseDO.class);
+        requireParam(course != null, "课程不存在");
+
+        Set<String> requiredPoints = toStringList(req.get("requiredKnowledgePointIds")).stream()
+            .collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<String, Integer> pointScores = nonNegativeIntMap(req.get("knowledgePointScores"),
+            "knowledgePointScores");
+        Map<String, Double> pointRatios = ratioMap(req.get("knowledgePointRatios"),
+            "knowledgePointRatios");
+        for (String pointId : pointScores.keySet()) {
+            requireParam(!pointRatios.containsKey(pointId), "知识点 " + pointId
+                + " 不能同时指定分值和比例");
+        }
+        int specifiedScore = pointScores.values().stream().mapToInt(Integer::intValue).sum()
+            + (int) Math.round(pointRatios.values().stream().mapToDouble(Double::doubleValue)
+                .sum() * totalScore);
+        requireParam(specifiedScore <= totalScore, "指定知识点分值之和不得超过总分");
+        Map<String, Double> difficultyRatios = normalizeDifficultyRatios(
+            req.get("targetDifficultyRatio"));
+        if (req.get("durationMinutes") != null) {
+            positiveInt(req.get("durationMinutes"), "durationMinutes");
+        }
+
+        Map<String, String> pointIdByKey = teacherPointIdMap(course);
+        List<EduQuestionDO> candidates = Db.lambdaQuery(EduQuestionDO.class)
+            .eq(EduQuestionDO::getClassId, course.getClassId()).list().stream()
+            .filter(q -> q.getScore() != null && q.getScore() > 0)
+            .filter(q -> StrUtil.isNotBlank(q.getType()))
+            .filter(q -> pointIdByKey.containsKey(str(q.getPoint())))
+            .collect(Collectors.toList());
+
+        Map<String, String> pointIdByQuestion = new HashMap<>();
+        Map<String, EduQuestionDO> byId = new LinkedHashMap<>();
+        Set<String> candidateIds = new LinkedHashSet<>();
+        List<Map<String, Object>> candidatePayload = new ArrayList<>();
+        for (EduQuestionDO q : candidates) {
+            String qid = str(q.getId());
+            if (StrUtil.isBlank(qid)) {
+                continue;
+            }
+            String pointId = pointIdByKey.get(str(q.getPoint()));
+            Map<String, Object> candidate = new LinkedHashMap<>();
+            candidate.put("questionId", qid);
+            candidate.put("courseId", courseId);
+            candidate.put("questionType", normalizeType(q.getType()));
+            candidate.put("score", q.getScore());
+            String difficulty = normalizeDifficulty(q.getDifficulty());
+            if (StrUtil.isNotBlank(difficulty)) {
+                candidate.put("difficulty", difficulty);
+            }
+            candidate.put("knowledgePointIds", List.of(pointId));
+            candidate.put("active", q.getPublished() == null || q.getPublished() != 0);
+            candidatePayload.add(candidate);
+            candidateIds.add(qid);
+            pointIdByQuestion.put(qid, pointId);
+            byId.put(qid, q);
+        }
+
+        String candidateSetVersion = DigestUtil.md5Hex(JSONUtil.toJsonStr(candidatePayload));
+        if (req.containsKey("candidateSetVersion")) {
+            requireParam(candidateSetVersion.equals(str(req.get("candidateSetVersion"))),
+                "候选题库已变化，请重新组卷");
+        }
+        req.put("courseId", courseId);
+        req.put("totalScore", totalScore);
+        req.put("questionCountByType", counts);
+        req.put("candidateSetVersion", candidateSetVersion);
+        if (!requiredPoints.isEmpty()) {
+            req.put("requiredKnowledgePointIds", new ArrayList<>(requiredPoints));
+        }
+        if (!pointScores.isEmpty()) {
+            req.put("knowledgePointScores", pointScores);
+        }
+        if (!pointRatios.isEmpty()) {
+            req.put("knowledgePointRatios", pointRatios);
+        }
+        if (!difficultyRatios.isEmpty()) {
+            req.put("targetDifficultyRatio", difficultyRatios);
+        }
+
+        Set<String> candidatePointIds = new HashSet<>(pointIdByQuestion.values());
+        if (!candidatePointIds.containsAll(requiredPoints)
+            || !candidatePointIds.containsAll(pointScores.keySet())
+            || !candidatePointIds.containsAll(pointRatios.keySet())) {
+            return emptyTeacherResult(candidateSetVersion, name);
+        }
+
+        Map<String, Object> response = candidatePayload.isEmpty() ? null
+            : pythonClient.generateTeacherPaper(Map.of("constraints", req,
+                "candidates", candidatePayload));
+        List<String> selectedIds = extractIds(response, candidateIds);
+        if (selectedIds.isEmpty()) {
+            return emptyTeacherResult(candidateSetVersion, name);
+        }
+
+        Map<String, Integer> actualCounts = new LinkedHashMap<>();
+        Set<String> selectedPoints = new LinkedHashSet<>();
+        int actualScore = 0;
+        for (String id : selectedIds) {
+            EduQuestionDO q = byId.get(id);
+            if (q == null) {
+                continue;
+            }
+            actualCounts.merge(normalizeType(q.getType()), 1, Integer::sum);
+            actualScore += q.getScore();
+            selectedPoints.add(pointIdByQuestion.get(id));
+        }
+        int requiredCount = counts.values().stream().mapToInt(Integer::intValue).sum();
+        if (selectedIds.size() != requiredCount || !actualCounts.equals(counts)
+            || actualScore != totalScore || !selectedPoints.containsAll(requiredPoints)) {
+            return emptyTeacherResult(candidateSetVersion, name);
+        }
+        for (Map.Entry<String, Integer> e : pointScores.entrySet()) {
+            if (scoreOfPoint(selectedIds, byId, pointIdByQuestion, e.getKey()) != e.getValue()) {
+                return emptyTeacherResult(candidateSetVersion, name);
+            }
+        }
+        for (Map.Entry<String, Double> e : pointRatios.entrySet()) {
+            int expected = (int) Math.round(e.getValue() * totalScore);
+            if (scoreOfPoint(selectedIds, byId, pointIdByQuestion, e.getKey()) != expected) {
+                return emptyTeacherResult(candidateSetVersion, name);
+            }
+        }
+
+        List<Map<String, Object>> questions = new ArrayList<>();
+        for (String id : selectedIds) {
+            questions.add(questionSnapshot(byId.get(id)));
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("questions", questions);
+        result.put("questionIds", selectedIds);
+        result.put("candidateSetVersion", candidateSetVersion);
+        result.put("name", StrUtil.isNotBlank(name) ? name : "智能组卷");
+        result.put("msg", "");
+        return result;
+    }
+
+    private Map<String, Object> emptyTeacherResult(String candidateSetVersion, String name) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("questions", List.of());
+        result.put("questionIds", List.of());
+        result.put("candidateSetVersion", candidateSetVersion);
+        result.put("name", StrUtil.isNotBlank(name) ? name : "智能组卷");
+        result.put("msg", "本次未生成符合要求的试卷，请补充候选题或调整组卷条件后重试");
+        return result;
+    }
+
+    private int scoreOfPoint(List<String> selectedIds, Map<String, EduQuestionDO> byId,
+        Map<String, String> pointIdByQuestion, String pointId) {
+        return selectedIds.stream().filter(id -> pointId.equals(pointIdByQuestion.get(id)))
+            .mapToInt(id -> {
+                EduQuestionDO q = byId.get(id);
+                return q == null || q.getScore() == null ? 0 : q.getScore();
+            }).sum();
+    }
+
+    private Map<String, String> teacherPointIdMap(EduCourseDO course) {
+        Set<String> courseKeys = Stream.of(course.getId(), course.getName())
+            .filter(StrUtil::isNotBlank).collect(Collectors.toCollection(LinkedHashSet::new));
+        Set<String> chapterKeys = Db.lambdaQuery(EduChapterDO.class)
+            .eq(EduChapterDO::getClassId, course.getClassId()).list().stream()
+            .filter(ch -> courseKeys.contains(str(ch.getCourse())))
+            .flatMap(ch -> Stream.of(str(ch.getId()), str(ch.getName())))
+            .filter(StrUtil::isNotBlank).collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<String, String> result = new HashMap<>();
+        for (EduPointDO p : Db.lambdaQuery(EduPointDO.class)
+            .eq(EduPointDO::getClassId, course.getClassId()).list()) {
+            if (!chapterKeys.contains(str(p.getChapter())) || StrUtil.isBlank(p.getId())) {
+                continue;
+            }
+            result.put(p.getId(), p.getId());
+            if (StrUtil.isNotBlank(p.getName())) {
+                result.put(p.getName(), p.getId());
+            }
+        }
+        return result;
+    }
+
+    private Map<String, Integer> normalizeTypeCounts(Object value) {
+        Map<String, Integer> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : asObjectMap(value, "questionCountByType").entrySet()) {
+            String type = normalizeType(e.getKey());
+            int count = nonNegativeInt(e.getValue(), "questionCountByType." + e.getKey());
+            if (StrUtil.isNotBlank(type) && count > 0) {
+                result.merge(type, count, Integer::sum);
+            }
+        }
+        return result;
+    }
+
+    private Map<String, Integer> nonNegativeIntMap(Object value, String field) {
+        Map<String, Integer> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : asObjectMap(value, field).entrySet()) {
+            int count = nonNegativeInt(e.getValue(), field + "." + e.getKey());
+            if (count > 0) {
+                result.put(e.getKey(), count);
+            }
+        }
+        return result;
+    }
+
+    private Map<String, Double> ratioMap(Object value, String field) {
+        Map<String, Double> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : asObjectMap(value, field).entrySet()) {
+            result.put(e.getKey(), ratio(e.getValue(), field + "." + e.getKey()));
+        }
+        return result;
+    }
+
+    private Map<String, Double> normalizeDifficultyRatios(Object value) {
+        Map<String, Double> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : asObjectMap(value, "targetDifficultyRatio").entrySet()) {
+            String difficulty = normalizeDifficulty(e.getKey());
+            if (StrUtil.isBlank(difficulty)) {
+                continue;
+            }
+            result.merge(difficulty, ratio(e.getValue(), "targetDifficultyRatio." + e.getKey()),
+                Double::sum);
+        }
+        if (result.values().stream().mapToDouble(Double::doubleValue).sum() > 1.0001) {
+            throw new EduException(EduError.PARAM, "targetDifficultyRatio 比例之和不得超过 1");
+        }
+        return result;
+    }
+
+    private Map<String, Object> asObjectMap(Object value, String field) {
+        if (value == null) {
+            return Map.of();
+        }
+        if (!(value instanceof Map<?, ?> map)) {
+            throw new EduException(EduError.PARAM, field + " 必须是对象");
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> e : map.entrySet()) {
+            result.put(str(e.getKey()), e.getValue());
+        }
+        return result;
+    }
+
+    private void requireParam(boolean ok, String message) {
+        if (!ok) {
+            throw new EduException(EduError.PARAM, message);
+        }
+    }
+
+    private int positiveInt(Object value, String field) {
+        int parsed = integerValue(value, field);
+        requireParam(parsed > 0, field + " 必须为正整数");
+        return parsed;
+    }
+
+    private int nonNegativeInt(Object value, String field) {
+        int parsed = integerValue(value, field);
+        requireParam(parsed >= 0, field + " 必须为非负整数");
+        return parsed;
+    }
+
+    private int integerValue(Object value, String field) {
+        if (value == null) {
+            throw new EduException(EduError.PARAM, field + " 不能为空");
+        }
+        try {
+            return Integer.parseInt(String.valueOf(value));
+        } catch (NumberFormatException e) {
+            throw new EduException(EduError.PARAM, field + " 必须为整数");
+        }
+    }
+
+    private double ratio(Object value, String field) {
+        if (value == null) {
+            throw new EduException(EduError.PARAM, field + " 不能为空");
+        }
+        try {
+            double parsed = Double.parseDouble(String.valueOf(value));
+            requireParam(parsed > 0 && parsed <= 1, field + " 必须在 0 到 1 之间");
+            return parsed;
+        } catch (NumberFormatException e) {
+            throw new EduException(EduError.PARAM, field + " 必须为数字");
+        }
+    }
+
+    private String normalizeType(String value) {
+        String v = str(value);
+        if (v.isEmpty()) {
+            return "";
+        }
+        return switch (v) {
+            case "单选题" -> "single";
+            case "多选题" -> "multi";
+            case "填空题" -> "blank";
+            case "判断题" -> "judge";
+            case "简答题" -> "short";
+            default -> v.toLowerCase(Locale.ROOT);
+        };
+    }
+
+    private String normalizeDifficulty(String value) {
+        String v = str(value);
+        if (v.isEmpty()) {
+            return "";
+        }
+        return switch (v) {
+            case "简单" -> "easy";
+            case "中等" -> "medium";
+            case "困难" -> "hard";
+            default -> v.toLowerCase(Locale.ROOT);
+        };
     }
 
     /**

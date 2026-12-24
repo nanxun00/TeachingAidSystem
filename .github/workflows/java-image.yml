@@ -8,6 +8,7 @@ on:
       - 'deploy/java-backend/**'
       - '!**/*.md'
       - '.github/workflows/java-*.yml'
+      - '.github/workflows/deploy-java.yml'
       - '.github/scripts/*java*.sh'
       - '.github/scripts/check-version.sh'
       - '.github/scripts/test-version.sh'
@@ -38,17 +39,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Test publication safeguards offline
         run: python3 -B deploy/java-backend/ci/test_publish.py
+      - name: Verify Java CD protocol offline
+        run: python3 -B -m unittest discover -s deploy/java-backend/tests
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: Restore Maven distribution cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/mavenzip
+          key: java-maven-distribution-${{ runner.os }}-${{ hashFiles('java-backend/.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Fetch and verify the Maven distribution outside BuildKit
+        working-directory: java-backend
+        run: |
+          mkdir -p "$RUNNER_TEMP/mavenzip"
+          bash ../deploy/java-backend/ci/maven-distribution.sh --prefetch "$RUNNER_TEMP/mavenzip"
       - name: Build the local Linux image
         run: |
           docker buildx build --platform linux/amd64 --load --provenance=false \
+            --build-context "mavenzip=$RUNNER_TEMP/mavenzip" \
             -f deploy/java-backend/Dockerfile -t "$LOCAL_IMAGE" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$GITHUB_SHA" \
             --label org.opencontainers.image.title=teaching-aid-java .
+      - name: Verify fresh and historical MySQL migrations
+        run: bash deploy/java-backend/ci/test-migrations.sh "$LOCAL_IMAGE"
       - name: Exercise the image with disposable MySQL and Redis
         run: bash .github/scripts/smoke-java.sh "$LOCAL_IMAGE"
       - name: Save the tested image for publication
@@ -73,12 +92,16 @@ jobs:
           fi
 
   publish:
+    outputs:
+      sha: ${{ steps.published.outputs.sha }}
+      digest: ${{ steps.published.outputs.digest }}
     needs: smoke
     if: github.event_name == 'push' && github.repository == 'nanxun00/TeachingAidSystem' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
+      actions: read
       packages: write
     concurrency:
       group: java-image-main
@@ -105,7 +128,43 @@ jobs:
         id: version
         run: bash .github/scripts/check-version.sh java "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       - name: Publish tested image and verify registry metadata
+        id: published
         if: steps.version.outputs.current == 'true'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 deploy/java-backend/ci/publish.py
+
+  check-java-scope:
+    needs: publish
+    if: >-
+      vars.JAVA_CD_ENABLED == 'true' && github.repository == 'nanxun00/TeachingAidSystem' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.publish.outputs.sha == github.sha && needs.publish.outputs.digest != ''
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Reject Java deployment secrets outside java-production
+        env:
+          EXPOSED: >-
+            ${{ secrets.JAVA_DEPLOY_HOST != '' || secrets.JAVA_DEPLOY_PORT != '' ||
+            secrets.JAVA_DEPLOY_USER != '' || secrets.JAVA_DEPLOY_KNOWN_HOSTS != '' ||
+            secrets.JAVA_DEPLOY_SSH_PRIVATE_KEY != '' || secrets.JAVA_DEPLOY_SIGNING_PRIVATE_KEY != '' }}
+        run: test "$EXPOSED" = false
+
+  deploy:
+    needs: [publish, check-java-scope]
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy-java.yml
+    secrets:
+      JAVA_DEPLOY_HOST: ${{ secrets.JAVA_DEPLOY_HOST }}
+      JAVA_DEPLOY_PORT: ${{ secrets.JAVA_DEPLOY_PORT }}
+      JAVA_DEPLOY_USER: ${{ secrets.JAVA_DEPLOY_USER }}
+      JAVA_DEPLOY_KNOWN_HOSTS: ${{ secrets.JAVA_DEPLOY_KNOWN_HOSTS }}
+      JAVA_DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.JAVA_DEPLOY_SSH_PRIVATE_KEY }}
+      JAVA_DEPLOY_SIGNING_PRIVATE_KEY: ${{ secrets.JAVA_DEPLOY_SIGNING_PRIVATE_KEY }}
+    with:
+      sha: ${{ needs.publish.outputs.sha }}
+      digest: ${{ needs.publish.outputs.digest }}

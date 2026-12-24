@@ -4,7 +4,7 @@
     <div class="wrap">
       <div class="page-head">
         <div><div class="page-title">个人空间</div><div class="page-sub">查看个人信息与学习概览</div></div>
-        <button class="btn" @click="logout">退出登录</button>
+          <SessionActions scope="student" />
       </div>
 
       <div class="profile-layout">
@@ -47,12 +47,11 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import SessionActions from '@/components/SessionActions.vue'
 import StudentShell from '@/components/StudentShell.vue'
 import { studentStore } from '@/stores/demoData'
-import { eduApi, clearToken } from '@/api'
+import { eduApi } from '@/api'
 
-const router = useRouter()
 const user = studentStore.currentUser as any
 const records = studentStore.records
 const form = reactive({ name: user.name || '', gender: Number(user.gender) || 1 })
@@ -79,11 +78,6 @@ const save = async () => {
     user.gender = form.gender
     tip.value = '资料已保存'
   } catch (e: any) { err.value = e?.message || '保存失败' }
-}
-const logout = async () => {
-  try { await eduApi.studentLogout() } catch { /* 忽略退出接口错误 */ }
-  clearToken()
-  router.push('/student/index')
 }
 </script>
 

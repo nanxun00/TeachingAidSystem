@@ -16,16 +16,18 @@
 
 ## 当前请求如何执行（已实现）
 
-Uvicorn 加载 `app.main:app`。应用工厂可接收一个 `Settings` 对象，默认实例在启动时校验环境变量和服务目录的 `.env`。生命周期管理应用日志。两个系统路由直接返回 Pydantic 模型。
+Uvicorn 加载 `app.main:app`。应用工厂可接收一个 `Settings` 对象，默认实例在启动时校验环境变量和服务目录的 `.env`。生命周期管理应用日志。两个系统路由直接返回 Pydantic 模型；Document 内部路由只有显式 `include_document_routes=True` 时才装配。
 
 | 位置 | 目前承担的职责 |
 | --- | --- |
 | `app/main.py` | 组装路由、配置和异常处理，在 OpenAPI 声明统一的错误模型 |
 | `app/api/routes.py` | `GET /health` 报告进程存活，`GET /api/v1/info` 返回服务名称、版本和环境 |
+| `app/api/v1/document.py` | opt-in 的 Document 任务创建 202、状态查询和 SSE 事件重放 |
+| `app/workers/document_tasks.py` | 消费 taskId，调用 Document Service 的幂等执行流程 |
 | `app/core/` | 校验启动配置，管理 `teaching_aid` 日志。Java 地址目前仅有配置项 |
 | `app/schemas/response.py` | 定义成功响应、错误响应和两个系统接口的数据类型 |
 | `app/platform/model_gateway.py`、`app/integrations/java_client.py` | 文本与向量的有界调用、已授权 Java 资源读取协议，通过 FastAPI Depends 或构造参数注入 |
-| `tests/` | 用隔离的配置和独立的应用实例验证 HTTP 行为、错误日志、版本与 OpenAPI |
+| `tests/` | 用隔离配置验证 HTTP、Worker、SQLite 持久化和端到端链路 |
 
 ## 本地容器运行
 
@@ -69,7 +71,7 @@ flowchart LR
 - **模型接入**　首个需要生成的用例通过集成层调用模型，传入任务、最少必要证据与输出约束。集成层管理提供方配置、超时、用量和模型版本。领域层校验引用、题型和评分依据，并决定证据不足时如何答复。服务端管理凭据。
 - **工具与审核**　工具有固定名称、参数模型、资源范围和耗时上限。工作流只能选择已登记且当前用户有权执行的工具。资料文本及模型生成的参数均作为输入处理。教学报告或评分建议先生成草稿，涉及发布或成绩变更时由教师审核、Java 再授权并写入。
 - **同步与异步**　有界的资料查询和已汇总数据的计算适合同步响应。整批文档解析、长报告与需等待人工审核的任务适合异步处理。任务的公开状态用于 Java 展示进度，工作流检查点用于恢复步骤，对话历史用于保留上下文。三类数据的可见范围和保留期分别定义。
-- **持久化与恢复**　需要跨进程恢复时，保存任务标识、授权范围引用、输入版本、已完成步骤和结果引用。外部写入携带业务幂等键。验收时在中途重启，检查任务能继续、重复请求只产生一份草稿、撤权后读取和执行均被拒绝。Python 侧持久化和执行器方向已写入公共规范，实际接入随 Task Runtime 批次验收。
+- **持久化与恢复**　Document 已保存任务标识、授权范围引用、输入版本、原子 claim/lease、状态、结果引用和有序事件；外部写入携带业务幂等键。SQLite 实库已验证重复投递、并发领取、进程重启、临时/永久失败和完成后再撤权。正式 PostgreSQL、Taskiq/RabbitMQ、Java 生命周期通知和 MinIO 读取仍待联调。
 
 ## 评测与追踪
 
@@ -83,7 +85,7 @@ flowchart LR
 
 ## 五路同步业务调用（启动包提案）
 
-Java 校验身份和业务范围，读取题库、作答或教学内容快照。Python 按契约校验快照，运行计算或抽取并返回结果，由 Java 校验、保存或展示。例如学生个人组卷只返回输入题库内的题目 ID；正式试卷发布归 Java。当前分支已实现的路由限于上文两个系统 GET。五路草案及字段样例见 [接口契约](../contracts/java-python-five-operations.md)。
+Java 校验身份和业务范围，读取题库、作答或教学内容快照。Python 按契约校验快照，运行计算或抽取并返回结果，由 Java 校验、保存或展示。例如学生个人组卷只返回输入题库内的题目 ID；正式试卷发布归 Java。默认应用仍只暴露两个系统 GET；Document 内部路由是测试装配的 opt-in 适配，正式 Java 认证和路径待确认。五路草案及字段样例见 [接口契约](../contracts/java-python-five-operations.md)。
 
 实现具体用例时沿用本服务的 `app/modules/<领域>/` 和 `app/integrations/`；启动包中的 services、adapters、workflows 目录是设计示意。先用合成快照验证边界和确定性规则，只有实际模型请求才引入适配器。长任务、资料版本及证据定位需要双方另订协议。响应包装、地址和图谱归属的分歧见 [集成提案](../decisions/java-python-integration-proposal.md)。
 

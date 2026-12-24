@@ -201,6 +201,9 @@ importers:
       simple-git-hooks:
         specifier: ^2.13.1
         version: 2.14.0
+      terser:
+        specifier: 5.31.0
+        version: 5.31.0
       typescript:
         specifier: ~5.0.4
         version: 5.0.4

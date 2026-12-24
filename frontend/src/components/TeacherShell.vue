@@ -8,7 +8,7 @@
       <span class="spacer"></span>
       <a class="space-link" @click="go('/teacher/profile')">◉ 个人空间</a>
       <span class="who">{{ user.name }} 老师</span>
-      <button class="btn btn-sm" @click="go('/teacher/login')">退出</button>
+      <SessionActions scope="teacher" />
     </header>
     <main class="main"><slot /></main>
   </div>
@@ -16,6 +16,7 @@
 
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
+import SessionActions from './SessionActions.vue'
 import { teacherStore } from '@/stores/demoData'
 
 defineProps<{ title?: string }>()
