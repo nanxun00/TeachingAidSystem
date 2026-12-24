@@ -40,7 +40,7 @@
 
 1. DBA 从待发布 Git SHA 取 `db/changelog/db.changelog-master.yaml` 和完整 SQL 目录。以实际生产库的脱敏副本验证备份恢复和旧版读写，核对历史校验和及待执行 SQL。Liquibase 使用与应用依赖相同的版本。按 `validate`、`status --verbose`、`update-sql`、DBA 复核、`update` 的顺序执行。通过受控配置提供 JDBC URL 和迁移账号。使用默认上下文。禁止执行 `legacy-cleanup`，除非另行评审其影响并获专项批准。
 2. `legacy-cleanup` 保留历史 ID、作者、路径和 SQL 正文。它隔离旧菜单及角色清理、访客删除、公告清空、演示媒体覆盖、生产清理和删表。原混合迁移中的性别列改由独立、带列存在前置条件的 changeset 补齐。兼容已迁移旧库的字段检查由准入基线补上。系统初始 seed 仍包含示例数据、默认账号和存储配置，需在交付前审核。直接导入未知存量表结构可能发生冲突。
-3. 部署主机使用 Oracle MySQL 8.0.46 或原有 8.4 客户端，用 root 拥有的 0600 文件 `cd/database.cnf` 保存独立准入账号，按[部署模式](#mysql-传输策略)配置 CA。隔离测试授予目标 schema 的 REFERENCES 以读取元数据，仅对 DATABASECHANGELOG 和 DATABASECHANGELOGLOCK 授予 SELECT，禁止读取业务表数据。禁用 DDL、DML 和授权能力。限制 TCP 来源。域名和端口取生产 Compose 实际解析的 DB_HOST、DB_PORT、DB_NAME，必须与应用连接到同一个 MySQL 实例。正式 HTTPS 使用 TLS 主机身份校验。生产证书、DNS 和最小权限实际授权需在服务器验收时核对。
+3. 部署主机使用 Oracle MySQL 8.0.46 或原有 8.4 客户端，用 root 拥有的 0600 文件 `cd/database.cnf` 保存独立准入账号，按[准入要求](#mysql-传输策略)配置 CA。隔离测试授予目标 schema 的 REFERENCES 以读取元数据，仅对 DATABASECHANGELOG 和 DATABASECHANGELOGLOCK 授予 SELECT，禁止读取业务表数据。禁用 DDL、DML 和授权能力。限制 TCP 来源。域名和端口取生产 Compose 实际解析的 DB_HOST、DB_PORT、DB_NAME，必须与应用连接到同一个 MySQL 实例。两种模式的准入均校验 MySQL 服务端身份。生产证书、DNS 和最小权限实际授权需在服务器验收时核对。
 4. CD 验签后，用该账号执行签名绑定的 `database.sql`。SQL 在只读事务中收集 MySQL 版本、锁、变更历史、表和视图类型、字段类型及可空性、索引和约束。与从 MySQL 8.4 真实迁移导出的 `database.baseline` 比较，允许向后兼容的额外对象。要求每项必需 changeset 存在且 checksum 精确匹配。错误、缺少可信文件、未准备数据库或锁占用会停止候选镜像导入和容器切换。CI 对空库快照做精确比对，新增默认 changeset 时必须审查并更新基线。
 5. 迁移期间暂停生产部署，避免准入查询之后仍有并发变更。管理员审核兼容性后再放行部署。准入规则检查已声明结构和迁移元数据，不能验证真实业务数据是否正确或记录曾否被手工伪造。保持应用自动迁移关闭。应用回滚只恢复镜像。破坏性或新旧版本不兼容的数据库变更须另行制定恢复窗口和经过演练的恢复方案。
 
@@ -55,25 +55,26 @@
 
 ## MySQL 传输策略
 
-传输策略只由 `java.env` 中的 `JAVA_DEPLOY_MODE` 决定。验签后，CD 从正式 Compose 解析出的同一套环境读取模式和数据库目标。Java 容器入口为 JDBC 固定对应的 sslMode。禁止另设数据源或 Liquibase URL 覆盖应用连接。
+验签后，CD 从正式 Compose 读取数据库目标。准入客户端和生产 JDBC 均固定使用 `VERIFY_IDENTITY`。应用的 HTTP 和 Cookie 行为继续由 `JAVA_DEPLOY_MODE` 控制。禁止另设数据源或 Liquibase URL 覆盖应用连接。
 
-| 模式 | 准入客户端和 JDBC | 准入文件 |
+| 模式 | 准入客户端 | 应用 JDBC |
 | --- | --- | --- |
-| 未设置或 `https` | `VERIFY_IDENTITY`，不回退 | 必须含绝对路径 ssl-ca |
-| `http-demo` | `DISABLED`，限授权隔离测试内网 | 仅需 user、password。兼容原有绝对路径 ssl-ca 行，但不启用 TLS |
-| 其他值或空字符串 | 拒绝 | 无 |
+| 未设置或 `https` | `VERIFY_IDENTITY` | `VERIFY_IDENTITY` |
+| `http-demo` | `VERIFY_IDENTITY` | `VERIFY_IDENTITY` |
+| 其他值或空字符串 | 拒绝 | 拒绝 |
 
-### 演示环境
+### 两种模式共用的准入配置
 
-`/opt/teaching-aid/java-backend/cd/database.cnf` 由 root 管理，root:root 0600。严格三行，无空行、注释或自定义连接参数。用独立只读账号替换占位值，不得使用 root、应用或迁移账号。
+`/opt/teaching-aid/java-backend/cd/database.cnf` 由 root 管理，root:root 0600。严格四行，无空行、注释或自定义连接参数。用独立只读账号替换占位值，不得使用 root、应用或迁移账号。
 
 ```ini
 [client]
 user=teaching_aid_reader
 password=<只读账号密码>
+ssl-ca=/opt/teaching-aid/java-backend/cd/mysql-ca.pem
 ```
 
-`/opt/teaching-aid/java-backend/java.env` 中相关字段如下，示例地址和库名须替换。保留原文件的其他必填项、prod profile 和关闭迁移设置。
+`/opt/teaching-aid/java-backend/java.env` 中相关字段如下，以下为演示环境，示例地址和库名须替换。保留原文件的其他必填项、prod profile 和关闭迁移设置。
 
 ```dotenv
 JAVA_DEPLOY_MODE=http-demo
@@ -86,13 +87,27 @@ DB_PWD=<应用账号密码>
 SPRING_LIQUIBASE_ENABLED=false
 ```
 
-非 TLS 连接不保护业务数据，也不校验服务端身份。仅允许合成数据和受控网络。为兼容 caching_sha2_password，演示准入使用 `--get-server-public-key`，JDBC 允许获取公钥。这不提供传输加密或服务器身份保证。若账号要求 TLS，不改共享实例或账号策略，应暂停并联系管理员。
+### 应用 JVM 的 MySQL 专用信任库
+
+从受信渠道获取 DBA 确认指纹的公开 CA 证书。核对 CA 有效期、Basic Constraints、服务端完整证书链和 SAN。IP 地址必须有相应 IP SAN，DNS 名必须匹配 DNS SAN。主机准入读取 PEM，容器中的 Connector/J 读取独立的 PKCS12，仅信任导入的证书。保留 JVM 原有 HTTPS 信任范围。
+
+在隔离的审核目录中，用 JDK 17+ 的 keytool 生成只含公共 CA 的无口令信任库。以下命令的 `changeit` 仅供 keytool 创建公开证书容器时使用。禁止导入私钥、客户端密钥或业务凭据。
+
+```bash
+test ! -e mysql-trust.p12 && keytool -importcert -alias mysql-ca \
+  -file mysql-ca.pem -keystore mysql-trust.p12 -storetype PKCS12 \
+  -J-Dkeystore.pkcs12.certProtectionAlgorithm=NONE \
+  -J-Dkeystore.pkcs12.macAlgorithm=NONE -storepass changeit
+keytool -list -keystore mysql-trust.p12 -storetype PKCS12 -storepass changeit
+```
+
+确认只有已批准的 trustedCertEntry。审批后由管理员在 java.env 同级预置 `mysql-trust.p12`，root:root 0644、普通文件、单链接、无扩展 ACL，父目录由 root 管理。正式 Compose 只读挂载到 `/app/mysql-trust.p12`，本地 Compose 可用 `JAVA_MYSQL_TRUST` 指向隔离夹具。入口拒绝缺失或空文件，JDBC 拒绝错误 CA 或主机名。信任库与准入 PEM 的指纹应一致。CA 轮换先测试候选与回退镜像，保留已审核旧信任库和配套 Compose。
 
 ### HTTPS 与独立迁移
 
-恢复 HTTPS 时，使用 `JAVA_DEPLOY_MODE=https` 和 HTTPS Origin。DB_HOST 必须与证书匹配，在 database.cnf 追加第四行 `ssl-ca=/绝对路径/ca.pem`。主机客户端读取此文件，Java 容器和独立 Liquibase 进程的 JVM 也须分别信任签发 CA。仅安装主机证书不会更新 JVM 信任库。
+恢复 HTTPS 时，使用 `JAVA_DEPLOY_MODE=https` 和 HTTPS Origin。主机客户端读取此文件，Java 容器和独立 Liquibase 进程的 JVM 也须分别信任签发 CA。仅安装主机证书不会更新 JVM 信任库。
 
-应用和 CD 不运行 Liquibase。经批准的独立迁移工具不自动读取 java.env，DBA 须使用相同目标和独立迁移账号。演示 JDBC URL 示例为 `jdbc:mysql://10.0.0.8:5001/teaching_aid?sslMode=DISABLED&allowPublicKeyRetrieval=true`。正式迁移使用 `jdbc:mysql://db.example.com:5001/teaching_aid?sslMode=VERIFY_IDENTITY`。CI 的 `--skip-ssl` 仅适用于临时容器，禁止用于共享实例。
+应用和 CD 不运行 Liquibase。独立迁移工具使用 DBA 批准的同一目标、独立迁移账号及 `sslMode=VERIFY_IDENTITY`。隔离迁移夹具仅负责迁移历史和基线测试。
 
 ## 2026-12-22 排障增量
 

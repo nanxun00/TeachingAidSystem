@@ -1125,19 +1125,17 @@ class DatabaseTransport(unittest.TestCase):
             run.assert_called_once()
             return run.call_args.args[0]
 
-    def test_only_explicit_demo_can_connect_without_ca(self):
-        for config in (self.reader, self.reader + self.ca):
-            args = self.check(config, "http-demo")
-            self.assertIn("--ssl-mode=DISABLED", args)
-            self.assertIn("--get-server-public-key", args)
-            self.assertIn("--host=10.0.0.8", args)
-            self.assertIn("--port=5001", args)
-        for mode in (None, "https"):
-            self.assertRaises(ValueError, self.check, self.reader, mode)
-            args = self.check(self.reader + self.ca, mode)
-            self.assertIn("--ssl-mode=VERIFY_IDENTITY", args)
-            self.assertNotIn("--ssl-mode=DISABLED", args)
-            self.assertRaisesRegex(ValueError, "query failed", self.check, self.reader + self.ca, mode, 1)
+    def test_admission_requires_verified_tls_in_every_mode(self):
+        for mode in (None, "https", "http-demo"):
+            with self.subTest(mode=mode):
+                self.assertRaises(ValueError, self.check, self.reader, mode)
+                args = self.check(self.reader + self.ca, mode)
+                self.assertEqual([arg for arg in args if arg.startswith("--ssl-mode=")],
+                                 ["--ssl-mode=VERIFY_IDENTITY"])
+                self.assertNotIn("--get-server-public-key", args)
+                self.assertIn("--host=10.0.0.8", args)
+                self.assertIn("--port=5001", args)
+                self.assertRaisesRegex(ValueError, "query failed", self.check, self.reader + self.ca, mode, 1)
         for mode in ("", "demo", "HTTP-DEMO"):
             self.assertRaises(ValueError, self.check, self.reader + self.ca, mode)
 
@@ -1169,6 +1167,23 @@ class Configuration(unittest.TestCase):
         self.assertIn("--spring.liquibase.enabled=false", (BASE / "entrypoint.sh").read_text())
         self.assertIn("--spring.sql.init.mode=never", (BASE / "entrypoint.sh").read_text())
         subprocess.run(["bash", BASE / "test-env.sh"], check=True)
+
+    def test_jdbc_identity_is_independent_of_http_mode(self):
+        config, = (BASE.parents[1] / "java-backend").glob("*/src/main/resources/config/application-prod.yml")
+        url, = [line.strip() for line in config.read_text().splitlines() if line.strip().startswith("url: jdbc:mysql:")]
+        options = url.split("?", 1)[1].split("&")
+        self.assertEqual([o for o in options if o.startswith("sslMode=")], ["sslMode=VERIFY_IDENTITY"])
+        self.assertIn("trustCertificateKeyStoreUrl=file:/app/mysql-trust.p12", options)
+        self.assertIn("fallbackToSystemTrustStore=false", options)
+        self.assertNotIn("allowPublicKeyRetrieval", url)
+        entry = (BASE / "entrypoint.sh").read_text()
+        self.assertNotIn("ssl-mode", entry)
+        self.assertNotIn("DISABLED", entry)
+        for name in ("compose.yaml", "compose.local.yaml"):
+            template = (BASE / name).read_text()
+            self.assertIn("target: /app/mysql-trust.p12", template)
+            self.assertIn("read_only: true", template)
+            self.assertIn("create_host_path: false", template)
 
     def test_production_network(self):
         text = (BASE / "compose.yaml").read_text()
@@ -1313,6 +1328,8 @@ class Installation(unittest.TestCase):
         (self.cd / "target").chmod(0o600)
         (self.base / "java.env").write_text("fixture\n")
         (self.base / "java.env").chmod(0o600)
+        (self.base / "mysql-trust.p12").touch(mode=0o644)
+        (self.base / "mysql-trust.p12").chmod(0o644)
         for name in ("data", "logs"):
             (self.base / name).mkdir(mode=0o700)
         self.owner = os.geteuid()
@@ -1326,6 +1343,16 @@ class Installation(unittest.TestCase):
 
     def rejected(self, pattern="untrusted installation"):
         self.assertRaisesRegex(ValueError, pattern, self.install)
+
+    def test_mysql_trust_store_must_be_readable_and_protected(self):
+        path = self.base / "mysql-trust.p12"
+        for mode in (0o600, 0o666):
+            with self.subTest(mode=mode):
+                path.chmod(mode)
+                self.rejected()
+        path.unlink()
+        path.symlink_to(self.base / "java.env")
+        self.rejected()
 
     def test_trusted_installation_accepted(self):
         self.install()

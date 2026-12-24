@@ -19,9 +19,10 @@ trap cleanup EXIT
 mkdir "$tmp/current" "$tmp/old"
 cp -r "$base/db" "$tmp/current/"
 git archive "$historical" "$base/db" | tar -x --strip-components=5 -C "$tmp/old"
-cp deploy/java-backend/ci/MigrateFixture.java "$tmp/"
+cp deploy/java-backend/ci/{MigrateFixture,JdbcTlsProbe}.java "$tmp/"
 copy=$(docker create --network none "$image")
 docker cp "$copy:/app/lib" "$tmp/lib"
+bash deploy/java-backend/ci/mysql-tls.sh "$image" "$tmp/tls"
 MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
 MYSQL_PASSWORD=$(openssl rand -hex 24)
 READER_PASSWORD=$(openssl rand -hex 24)
@@ -30,17 +31,20 @@ export FIXTURE_PASSWORD=$MYSQL_PASSWORD
 database() {
   [[ -z $container ]] || docker rm -fv "$container" >/dev/null
   container=
-  container=$(docker run -d --network "$network" --network-alias mysql --tmpfs /var/lib/mysql \
-    -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD -e MYSQL_DATABASE=fixture -e MYSQL_USER=fixture mysql:8.0.46 --skip-ssl)
+  container=$(docker run --pull=never -d --network "$network" --network-alias mysql --hostname mysql --tmpfs /var/lib/mysql \
+    -v "$tmp/tls/trusted.pem:/tls/ca.pem:ro" -v "$tmp/tls/server.pem:/tls/server.pem:ro" \
+    -v "$tmp/tls/server.key:/tls/server.key:ro" \
+    -e MYSQL_ROOT_PASSWORD -e MYSQL_PASSWORD -e MYSQL_DATABASE=fixture -e MYSQL_USER=fixture mysql:8.0.46 \
+    --ssl-ca=/tls/ca.pem --ssl-cert=/tls/server.pem --ssl-key=/tls/server.key --require-secure-transport=ON)
   for attempt in {1..90}; do
     if sql -e 'SELECT 1' >/dev/null 2>&1; then
       docker exec -e MYSQL_ROOT_PASSWORD -e READER_PASSWORD "$container" sh -ec '
-        printf "CREATE USER reader@localhost IDENTIFIED BY \\047%s\\047; GRANT REFERENCES ON fixture.* TO reader@localhost;\n" "$READER_PASSWORD" |
+        printf "CREATE USER reader IDENTIFIED BY \\047%s\\047 REQUIRE SSL; GRANT REFERENCES ON fixture.* TO reader;\n" "$READER_PASSWORD" |
           MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot
       '
       [[ $(sql -e 'SELECT VERSION()') == 8.0.46 ]]
-      [[ $(sql -e 'SELECT @@have_ssl') == DISABLED ]]
-      echo 'PASS MySQL 8.0.46 without TLS'
+      [[ $(sql -e 'SELECT @@require_secure_transport') == 1 ]]
+      echo 'PASS MySQL 8.0.46 requires secure transport'
       return
     fi
     sleep 1
@@ -49,10 +53,10 @@ database() {
 }
 sql() {
   docker exec -e MYSQL_PASSWORD -i "$container" sh -ec \
-    'MYSQL_PWD=$MYSQL_PASSWORD exec mysql --ssl-mode=DISABLED --get-server-public-key -h127.0.0.1 -ufixture -N -B fixture "$@"' sql "$@"
+    'MYSQL_PWD=$MYSQL_PASSWORD exec mysql --ssl-mode=VERIFY_IDENTITY --ssl-ca=/tls/ca.pem -hmysql -ufixture -N -B fixture "$@"' sql "$@"
 }
 migrate() {
-  docker run --rm --network "$network" -e FIXTURE_PASSWORD -v "$tmp:/fixture:ro" \
+  docker run --rm --pull=never --network "$network" -e FIXTURE_PASSWORD -v "$tmp:/fixture:ro" \
     eclipse-temurin:17-jdk-jammy java -cp '/fixture/lib/*' /fixture/MigrateFixture.java "/fixture/$1"
 }
 grant_reader() {
@@ -60,8 +64,8 @@ grant_reader() {
   grep -q 'ERROR 1142' "$tmp/denied"
   docker exec -e MYSQL_ROOT_PASSWORD "$container" sh -ec '
     MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot -e "
-      GRANT SELECT ON fixture.DATABASECHANGELOG TO reader@localhost;
-      GRANT SELECT ON fixture.DATABASECHANGELOGLOCK TO reader@localhost;"
+      GRANT SELECT ON fixture.DATABASECHANGELOG TO reader;
+      GRANT SELECT ON fixture.DATABASECHANGELOGLOCK TO reader;"
   '
   if reader -e 'SELECT 1 FROM sys_user LIMIT 1' >"$tmp/denied" 2>&1; then exit 1; fi
   grep -q 'ERROR 1142' "$tmp/denied"
@@ -69,7 +73,7 @@ grant_reader() {
 }
 reader() {
   docker exec -e READER_PASSWORD -i "$container" sh -ec \
-    'MYSQL_PWD=$READER_PASSWORD exec mysql -ureader -N -B fixture "$@"' reader "$@"
+    'MYSQL_PWD=$READER_PASSWORD exec mysql --ssl-mode=VERIFY_IDENTITY --ssl-ca=/tls/ca.pem -hmysql -ureader -N -B fixture "$@"' reader "$@"
 }
 snapshot() {
   reader <deploy/java-backend/cd/database.sql | LC_ALL=C sort >"$tmp/observed"
@@ -84,6 +88,14 @@ PY
 }
 database
 migrate current
+# Run the same candidate URL and bundled driver against the actual migrated tables.
+docker run --rm --pull never --user "$(id -u):$(id -g)" --network none -v "$tmp:/fixture" eclipse-temurin:17-jdk-jammy \
+  javac -proc:none --release 17 -cp '/fixture/lib/*' -d /fixture /fixture/JdbcTlsProbe.java
+chmod 0444 "$tmp/JdbcTlsProbe.class"
+DB_PWD=$FIXTURE_PASSWORD docker run --rm --pull never --network "$network" -e DB_PWD \
+  -v "$tmp/tls/trusted.p12:/app/mysql-trust.p12:ro" \
+  -v "$tmp/JdbcTlsProbe.class:/app/bin/JdbcTlsProbe.class:ro" --entrypoint java \
+  "$image" -cp '/app/bin:/app/lib/*' JdbcTlsProbe trusted
 grant_reader
 snapshot
 cmp deploy/java-backend/cd/database.baseline "$tmp/observed"

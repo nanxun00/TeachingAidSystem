@@ -107,6 +107,16 @@ sync
 
 ## 本地复验
 
+### 候选版本 JDBC TLS 验收清单
+
+在独立、可销毁的 Linux amd64 Docker 主机运行下方命令。冒烟测试使用 Docker Compose 2.30+、本机 Docker socket、OpenSSL、JDK 17+ 的 javac、curl 和 Python 3.11+。需要 18001 端口和可用的 MySQL、Redis 镜像。使用空白测试目录和夹具，禁止挂载现场 java.env、CA 私钥或生产卷。构建镜像后先执行 smoke-java.sh，通过后运行 integration.py。
+
+- [ ] 核对候选镜像摘要和 Connector/J 版本，确认没有自动迁移。测试信任库由候选 JRE 的 keytool 创建，证书只包含 DNS SAN `mysql`。
+- [ ] 在独立 MySQL 上用应用夹具账号验证受信 CA、匹配 SAN、会话加密和七个空视图的只读访问。错误 CA 要求证书链校验失败，错误 SAN 要求主机身份失败，网络超时、认证失败均不算通过。
+- [ ] `http-demo` 使用原有 HTTP、Cookie 行为。检查真实应用连接池的 TLS、liveness、readiness、Redis 故障恢复和正常退出。
+- [ ] 检查隔离部署、回退与清理。检查 `cd/database.py` 的真实准入另需隔离 MySQL 8.0.46、受信 CA、有匹配 SAN 的证书、独立只读账号和同版完整迁移历史。空视图和临时迁移测试不能替代完整准入。
+- [ ] 记录发布提交、镜像摘要、测试结果、各依赖版本和回退证据，交负责人审查。测试失败或未执行时保持部署关闭。
+
 从仓库根在独立 Linux Docker 测试主机运行。需 Python 3.11+、OpenSSH、Bash、Docker Compose、支持 OCI 离线摘要的镜像存储、空闲 18001。路径单测另需 PyYAML。预备 mysql:8.0.46、redis:7-alpine、python:3.12-slim。SSH 测试构建阶段需 Debian 软件源，执行阶段无外部网络。
 
 ```bash

@@ -12,6 +12,12 @@ services:
     ports:
       - "127.0.0.1:18001:8080"
     volumes:
+      - type: bind
+        source: ${JAVA_MYSQL_TRUST:-./mysql-trust.p12}
+        target: /app/mysql-trust.p12
+        read_only: true
+        bind:
+          create_host_path: false
       - files:/app/data/file
       - logs:/app/logs
     restart: "on-failure:3"
