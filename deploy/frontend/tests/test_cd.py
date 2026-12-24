@@ -49,10 +49,10 @@ class Package(unittest.TestCase):
         (self.folder / "image.tar.gz").write_bytes(b"test archive")
         self.set_manifest()
 
-    def set_manifest(self, versions=None, issued_at=None):
+    def set_manifest(self, versions=None, issued_at=None, digest=DIGEST):
         (self.folder / "allowed-versions").write_text(versions or f"{SHA}\n{OLD}\n")
         (self.folder / "manifest.sig").unlink(missing_ok=True)
-        runner.write_manifest(self.folder, SHA, TASK, DIGEST, CONFIG, cd=self.cd,
+        runner.write_manifest(self.folder, SHA, TASK, digest, CONFIG, cd=self.cd,
                               template=self.cd / "release-compose.yaml", issued_at=issued_at)
         runner.sign(self.folder, self.key.read_text())
         self.wire = io.BytesIO()
@@ -182,6 +182,136 @@ class Package(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale"):
             engine.deploy(self.cd, docker, SHA, TASK, self.wire)
         self.assertEqual(docker.mock_calls, [])
+
+    def test_double_unpack_delivers_identical_files(self):
+        dest = self.root / "root-packet"
+        dest.mkdir()
+
+        def dispatch(cd, sha, task, stream):
+            self.assertEqual((cd, sha, task), (self.cd, SHA, TASK))
+            protocol.unpack(stream, dest)
+
+        protocol.receive(f"submit {SHA} {TASK}", self.wire, self.cd, dispatch)
+        for name in protocol.LIMITS:
+            self.assertEqual((dest / name).read_bytes(), (self.folder / name).read_bytes())
+
+    def test_signed_manifest_with_invalid_digest_is_rejected(self):
+        self.set_manifest(digest="sha256:invalid")
+        with self.assertRaisesRegex(ValueError, "invalid digest"):
+            self.verify()
+
+    def test_incompatible_wire_header_stops_before_dispatch(self):
+        dispatch = Mock()
+        wire = io.BytesIO(self.wire.getvalue().replace(b"TAV1 4", b"TAV2 4", 1))
+        with self.assertRaisesRegex(ValueError, "invalid protocol"):
+            protocol.receive(f"submit {SHA} {TASK}", wire, self.cd, dispatch)
+        dispatch.assert_not_called()
+
+    def test_bootstrap_rejects_missing_mismatch_and_existing_container(self):
+        permit = self.cd / "bootstrap.sha"
+        for contents, live, error, report in (
+            (None, None, FileNotFoundError, "file=bootstrap.sha"),
+            (f"{SHA} sha256:{'e' * 64}\n", None, engine.BootstrapError, "bootstrap-sha-or-digest-mismatch"),
+            (f"{SHA} {DIGEST}\n", {"existing": True}, engine.BootstrapError, "bootstrap-container-exists"),
+        ):
+            with self.subTest(report=report):
+                if contents is not None:
+                    permit.write_text(contents)
+                self.wire.seek(0)
+                docker = Mock()
+                docker.live.return_value = live
+                with self.assertRaises(error):
+                    try:
+                        engine.deploy(self.cd, docker, SHA, TASK, self.wire)
+                    except error as exc:
+                        diagnostic = engine.deployment_diagnostic(exc, Path(engine.__file__).parent)
+                        self.assertIn("at bootstrap-authorization", diagnostic)
+                        self.assertIn("function=check_bootstrap", diagnostic)
+                        if contents is not None:
+                            self.assertIn(report, diagnostic)
+                            self.assertEqual(permit.read_text(), contents)
+                        else:
+                            self.assertIn("errno=2", diagnostic)
+                            self.assertIn(report, engine.deployment_diagnostic(exc, self.cd))
+                        raise
+                docker.config.assert_not_called()
+                docker.load.assert_not_called()
+                docker.up.assert_not_called()
+
+    @patch("engine.decompress")
+    @patch("engine.verify_archive", return_value=(CONFIG, DIGEST, [DIGEST]))
+    def test_first_install_commits_and_rejects_replayed_task(self, verify, decompress):
+        permit = self.cd / "bootstrap.sha"
+        permit.write_text(f"{SHA} {DIGEST}\n")
+        docker = Mock()
+        docker.live.return_value = None
+        docker.load.return_value = DIGEST
+        engine.deploy(self.cd, docker, SHA, TASK, self.wire)
+        self.assertEqual(engine.record(self.cd / "image.env")["commit_sha"], SHA)
+        self.assertFalse(permit.exists())
+        self.assertFalse((self.cd / "pending.json").exists())
+        self.wire.seek(0)
+        with self.assertRaisesRegex(ValueError, "replayed"):
+            engine.deploy(self.cd, docker, SHA, TASK, self.wire)
+        docker.up.assert_called_once()
+
+    @patch("engine.decompress")
+    @patch("engine.verify_archive", return_value=(CONFIG, DIGEST, [DIGEST]))
+    def test_prestart_failures_keep_first_install_permit(self, verify, decompress):
+        permit = self.cd / "bootstrap.sha"
+        for operation in ("config", "load"):
+            with self.subTest(operation=operation):
+                permit.write_text(f"{SHA} {DIGEST}\n")
+                self.wire.seek(0)
+                docker = Mock()
+                docker.live.return_value = None
+                getattr(docker, operation).side_effect = subprocess.CalledProcessError(9, ["fixture"])
+                with self.assertRaises(subprocess.CalledProcessError):
+                    engine.deploy(self.cd, docker, SHA, TASK, self.wire)
+                self.assertTrue(permit.exists())
+                docker.up.assert_not_called()
+                self.assertFalse((self.cd / "pending.json").exists())
+
+    @patch("engine.decompress")
+    @patch("engine.verify_archive", return_value=(CONFIG, DIGEST, [DIGEST]))
+    def test_start_failure_restores_previous_version(self, verify, decompress):
+        previous = dict(commit_sha=OLD, deployment_id="gha-11-1", image_digest=DIGEST,
+                        image_id=DIGEST, result="healthy")
+        engine.atomic(self.cd / "image.env", previous)
+        docker = Mock()
+        docker.image_id.return_value = DIGEST
+        docker.load.return_value = DIGEST
+        docker.up.side_effect = [subprocess.CalledProcessError(9, ["fixture"]), None]
+        with self.assertRaises(subprocess.CalledProcessError) as raised:
+            engine.deploy(self.cd, docker, SHA, TASK, self.wire)
+        self.assertEqual(raised.exception.deployment_stage, "start")
+        self.assertEqual(docker.up.call_args.args, (previous,))
+        self.assertEqual(engine.record(self.cd / "image.env"), previous)
+        self.assertFalse((self.cd / "pending.json").exists())
+
+    def test_pending_transaction_reconciled_before_new_deployment(self):
+        previous = dict(commit_sha=OLD, deployment_id="gha-11-1", image_digest=DIGEST,
+                        image_id=DIGEST, result="healthy")
+        journal = self.cd / "pending.json"
+        journal.write_text(json.dumps(dict(previous=previous, deployment_id="gha-13-1")))
+        docker = Mock()
+        with self.assertRaisesRegex(RuntimeError, "interrupted deployment reconciled"):
+            engine.deploy(self.cd, docker, SHA, TASK, self.wire)
+        docker.up.assert_called_once_with(previous)
+        docker.load.assert_not_called()
+        self.assertFalse(journal.exists())
+
+    def test_diagnostic_does_not_leak_exception_contents(self):
+        error = subprocess.CalledProcessError(
+            17, ["fixture", "secret-argument"], output="secret-output", stderr="secret-stderr"
+        )
+        error.deployment_stage = "compose-config"
+        report = engine.deployment_diagnostic(error, self.cd)
+        self.assertIn("CalledProcessError at compose-config", report)
+        self.assertIn("exit=17", report)
+        self.assertNotIn("secret", report)
+        error = FileNotFoundError(2, "secret-message", "/untrusted/secret-filename")
+        self.assertNotIn("secret", engine.deployment_diagnostic(error, self.cd))
 
     @patch("engine.decompress")
     @patch("engine.verify_archive", return_value=(CONFIG, DIGEST, [DIGEST]))

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -125,6 +126,54 @@ def stage(name):
         if not hasattr(error, "deployment_stage"):
             error.deployment_stage = name
         raise
+
+
+class BootstrapError(ValueError):
+    """Only fixed authorization reasons are reported by the launcher."""
+
+
+def check_bootstrap(cd, docker, sha, digest):
+    permit = cd / "bootstrap.sha"
+    if docker.live():
+        raise BootstrapError("bootstrap-container-exists")
+    if permit.is_symlink():
+        raise BootstrapError("bootstrap-symlink")
+    # Preserve the exact SHA and manifest Digest authorization.
+    if permit.read_text().strip() != sha + " " + digest:
+        raise BootstrapError("bootstrap-sha-or-digest-mismatch")
+
+
+def deployment_diagnostic(error, cd):
+    """Report trusted source locations and fixed metadata, never exception text."""
+    fields = [f"Vue deployment failed: {type(error).__name__}",
+              f"at {getattr(error, 'deployment_stage', 'transaction')}"]
+    location = None
+    for frame, line in traceback.walk_tb(error.__traceback__):
+        path = Path(frame.f_code.co_filename)
+        if path.parent == cd and path.name in {"engine.py", "protocol.py", "image.py"}:
+            location = f"{path.name}:{line} function={frame.f_code.co_name}"
+    if location is not None:
+        fields.append(location)
+    if isinstance(error, BootstrapError):
+        fields.append(f"reason={error.args[0]}")
+    if isinstance(error, subprocess.CalledProcessError):
+        fields.append(f"exit={error.returncode}")
+    if isinstance(error, OSError):
+        if error.errno is not None:
+            fields.append(f"errno={error.errno}")
+        names = {*CODE, "bootstrap.sha", "target", "site.json", "allowed_signers",
+                 "compose.yaml", "release-compose.yaml", "deploy.lock", "pending.json",
+                 "releases", "backups", "logs", "incoming", "image.env",
+                 "manifest.json", "manifest.sig", "allowed-versions", "image.tar.gz", "image.tar"}
+        for value in (error.filename, error.filename2):
+            if not isinstance(value, str):
+                continue
+            path = Path(value)
+            if path in {Path("/usr/bin/docker"), Path("/usr/bin/ssh-keygen")}:
+                fields.append(f"file={path}")
+            elif path.is_relative_to(cd) and path.name in names:
+                fields.append(f"file={path.name}")
+    return " ".join(fields)
 
 
 def image_ref(version):
@@ -266,7 +315,8 @@ def deploy(cd, docker, sha, task, stream):
             work = Path(tmp)
             signal.alarm(300)
             try:
-                unpack(stream, work)
+                with stage("unpack"):
+                    unpack(stream, work)
             finally:
                 signal.alarm(0)
             with stage("signature-and-policy"):
@@ -274,25 +324,24 @@ def deploy(cd, docker, sha, task, stream):
             release = cd / "releases" / task
             journal = cd / "pending.json"
             state, backup = cd / "image.env", cd / "backups/image.env"
-            if journal.exists():
-                recover(cd, docker)
-                raise RuntimeError("interrupted deployment reconciled; review and retry")
-            require(not release.exists(), "replayed deployment ID")
-            previous = record(state)
-            if previous is None and backup.exists():
-                previous = record(backup)
-                docker.healthy(previous)
-                atomic(state, previous)
-            if previous:
-                require(previous["commit_sha"] in ancestors[1:] and sha != previous["commit_sha"],
-                        "duplicate, stale or divergent release")
-                docker.healthy(previous)
-                require(docker.image_id(previous) == previous["image_id"], "rollback image unavailable")
-            else:
-                permit = cd / "bootstrap.sha"
-                require(not docker.live() and not permit.is_symlink()
-                        and permit.read_text().strip() == sha + " " + meta["image_digest"],
-                        "first deployment requires explicit pinned authorization")
+            with stage("state-and-recovery"):
+                if journal.exists():
+                    recover(cd, docker)
+                    raise RuntimeError("interrupted deployment reconciled; review and retry")
+                require(not release.exists(), "replayed deployment ID")
+                previous = record(state)
+                if previous is None and backup.exists():
+                    previous = record(backup)
+                    docker.healthy(previous)
+                    atomic(state, previous)
+                if previous:
+                    require(previous["commit_sha"] in ancestors[1:] and sha != previous["commit_sha"],
+                            "duplicate, stale or divergent release")
+                    docker.healthy(previous)
+                    require(docker.image_id(previous) == previous["image_id"], "rollback image unavailable")
+                else:
+                    with stage("bootstrap-authorization"):
+                        check_bootstrap(cd, docker, sha, meta["image_digest"])
             with stage("compose-config"):
                 docker.config(meta)
             with stage("archive-verify"):
@@ -301,21 +350,24 @@ def deploy(cd, docker, sha, task, stream):
                 configuration, config_digest, layers = verify_archive(archive, meta["image_digest"], sha)
                 require(configuration == meta["configuration"], "unexpected configuration hash in image")
             image_id = docker.load(archive, dict(meta, config_digest=config_digest, diff_ids=layers))
-            release.mkdir(mode=0o700)
-            for file in ("manifest.json", "manifest.sig", "allowed-versions", "image.tar.gz"):
-                os.rename(work / file, release / file)
+            with stage("release-files"):
+                release.mkdir(mode=0o700)
+                for file in ("manifest.json", "manifest.sig", "allowed-versions", "image.tar.gz"):
+                    os.rename(work / file, release / file)
             txn = dict(commit_sha=sha, image_digest=meta["image_digest"], deployment_id=task,
                        image_id=image_id, config_digest=config_digest, configuration=configuration,
                        started=now(), result="pending", previous=previous)
             with stage("compose-config"):
                 docker.config(txn)
             result = cd / "logs" / (task + ".json")
-            if previous:
-                atomic(backup, previous)
-            else:
-                permit.unlink()
-            atomic(result, txn)
-            atomic(journal, txn)
+            with stage("transaction-journal"):
+                if previous:
+                    atomic(backup, previous)
+                else:
+                    with stage("consume-bootstrap"):
+                        (cd / "bootstrap.sha").unlink()
+                atomic(result, txn)
+                atomic(journal, txn)
             try:
                 with stage("start"):
                     docker.up(txn)
@@ -323,16 +375,18 @@ def deploy(cd, docker, sha, task, stream):
                     docker.healthy(txn)
                 current = dict(txn, finished=now(), result="healthy")
                 del current["previous"]
-                atomic(state, current)
-                atomic(backup, current)
-                atomic(result, dict(current, previous=previous))
-                journal.unlink()
+                with stage("commit-state"):
+                    atomic(state, current)
+                    atomic(backup, current)
+                    atomic(result, dict(current, previous=previous))
+                    journal.unlink()
             except BaseException:
                 handlers = {sig: signal.signal(sig, signal.SIG_IGN)
                             for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)}
                 try:
                     if journal.exists():
-                        recover(cd, docker)
+                        with stage("rollback"):
+                            recover(cd, docker)
                 finally:
                     for sig, handler in handlers.items():
                         signal.signal(sig, handler)
@@ -346,8 +400,9 @@ if __name__ == "__main__":
         signal.signal(signum, interrupted)
     try:
         require(os.geteuid() == 0 and len(sys.argv) == 3, "invalid execution context")
-        trusted(CD)
-        deploy(CD, Docker(CD), sys.argv[1], sys.argv[2], sys.stdin.buffer)
+        with stage("installation"):
+            trusted(CD)
+            docker = Docker(CD)
+        deploy(CD, docker, sys.argv[1], sys.argv[2], sys.stdin.buffer)
     except Exception as error:
-        phase = getattr(error, "deployment_stage", "transaction")
-        sys.exit(f"Vue deployment failed: {type(error).__name__} at {phase}")
+        sys.exit(deployment_diagnostic(error, CD))
