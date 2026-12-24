@@ -4,6 +4,9 @@ set -euo pipefail
 image=${1:?provide the tested application image}
 historical=5ff3dab
 base=java-backend/continew-server/src/main/resources
+# Prepare disposable test runtime images.
+docker pull mysql:8.0.46
+docker pull eclipse-temurin:17-jdk-jammy
 network="java-db-test-$(openssl rand -hex 6)"
 tmp=$(mktemp -d)
 container=

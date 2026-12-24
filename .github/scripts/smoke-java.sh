@@ -61,6 +61,10 @@ docker run --rm --pull never --network none --entrypoint sh "$CI_IMAGE" -ec \
 javac -proc:none --release 17 -cp "$CI_TLS_DIR/driver.jar" -d "$CI_TLS_DIR" ci/JdbcTlsProbe.java
 chmod 0444 "$CI_TLS_DIR/JdbcTlsProbe.class"
 compose_ci config -q
+
+# Prepare disposable infrastructure images.
+compose_ci pull mysql redis
+
 compose_ci up -d --wait --wait-timeout 150 mysql redis
 compose_ci exec -T mysql sh -ec 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -ufixture fixture' < ci/empty-views.sql
 # Empty placeholders only. The separate migration job owns actual schema checks.
