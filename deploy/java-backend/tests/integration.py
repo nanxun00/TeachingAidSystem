@@ -91,7 +91,15 @@ volumes:
             docker("run", "--pull=never", "-d", "--name", self.name + "-" + alias,
                    "--label", "jcd-test=" + self.name, "--network", network, "--network-alias", alias,
                    *(v for key in env for v in ("-e", key)), *args, env={**os.environ, **env})
-        service("mysql", "--tmpfs", "/var/lib/mysql", "mysql:8.0.46", MYSQL_DATABASE="fixture",
+        tls = self.base / "tls"
+        subprocess.run(["bash", BASE / "ci/mysql-tls.sh", BASE_IMAGE, tls], check=True)
+        shutil.copy(tls / "trusted.p12", self.base / "mysql-trust.p12")
+        service("mysql", "--tmpfs", "/var/lib/mysql",
+                "-v", f"{tls}/trusted.pem:/tls/ca.pem:ro",
+                "-v", f"{tls}/server.pem:/tls/server.pem:ro",
+                "-v", f"{tls}/server.key:/tls/server.key:ro",
+                "mysql:8.0.46", "--ssl-ca=/tls/ca.pem", "--ssl-cert=/tls/server.pem",
+                "--ssl-key=/tls/server.key", "--require-secure-transport=ON", MYSQL_DATABASE="fixture",
                 MYSQL_USER="fixture", MYSQL_PASSWORD=values["DB_PWD"], MYSQL_ROOT_PASSWORD=secrets.token_hex(32))
         service("teaching-aid-redis", "redis:7-alpine", "sh", "-ec", 'exec redis-server --requirepass "$PASS" --save ""',
                 network=self.redis_network, PASS=values["REDIS_PWD"])
@@ -120,16 +128,20 @@ volumes:
         for kind in ("network", "volume", "container"):
             self.assertFalse(docker(kind, "ls", "-q", "--filter", "label=com.docker.compose.project=" + self.name))
 
-    def release(self, failed, previous=None):
+    def release(self, case, previous=None):
         sha = secrets.token_hex(20)
-        task = "gha-2-1" if failed else "gha-1-1"
+        serial = ("healthy", "invalid-start", "unhealthy", "tampered").index(case) + 1
+        task = f"gha-{serial}-1"
         tmp = self.base / task
         tmp.mkdir()
         tag = self.name + ":" + sha
         build = f"""FROM {self.name}:base
 LABEL org.opencontainers.image.source={protocol.SOURCE} org.opencontainers.image.revision={sha} org.opencontainers.image.version={sha} org.opencontainers.image.title=teaching-aid-java
 """
-        if failed:
+        if case == "unhealthy":
+            # A running container with no HTTP listener must fail the real, unchanged healthcheck.
+            build += 'ENTRYPOINT ["/bin/bash","-c","exec sleep 360"]\n'
+        elif case == "invalid-start":
             build += 'ENTRYPOINT ["/bin/bash","/app/entrypoint.sh","invalid-test-argument"]\n'
         docker("build", "--provenance=false", "-t", tag, "-", input=build.encode(), stderr=subprocess.DEVNULL)
         self.tags.append(tag)
@@ -139,11 +151,15 @@ LABEL org.opencontainers.image.source={protocol.SOURCE} org.opencontainers.image
             def fetch(d):
                 return archive.extractfile("blobs/sha256/" + d[7:])
             created = image.pack(tmp / "image.pack", fetch(digest).read(), digest, sha, fetch)
-        if not failed:
+        if case == "healthy":
             (self.cd / "bootstrap.sha").write_text(sha + " " + digest)
         (tmp / "allowed-versions").write_text(sha + "\n" + (previous or ""))
         runner.write_manifest(tmp, sha, task, digest, created)
         runner.sign(tmp, self.key.read_text())
+        if case == "tampered":
+            # Keep the original signature, change the signed payload after packing.
+            with (tmp / "allowed-versions").open("a") as versions:
+                versions.write(secrets.token_hex(20) + "\n")
         with tempfile.TemporaryFile() as wire:
             protocol.send(tmp, wire)
             wire.seek(0)
@@ -176,7 +192,7 @@ LABEL org.opencontainers.image.source={protocol.SOURCE} org.opencontainers.image
 
         docker("image", "tag", BASE_IMAGE, self.name + ":base")
         self.tags.append(self.name + ":base")
-        sha = self.release(False)
+        sha = self.release("healthy")
         check_networks()
         before = engine.record(self.cd / "image.env")
         self.assertEqual(before["commit_sha"], sha)
@@ -196,12 +212,25 @@ LABEL org.opencontainers.image.source={protocol.SOURCE} org.opencontainers.image
         self.assertEqual(docker("exec", self.engine.container, "curl", "-fsS", "--max-time", "5",
                                 "http://127.0.0.1:8080/actuator/health/readiness"), '{"status":"UP"}')
         print("PASS 127.0.0.1:18001->8080, uid 10001 and isolated Python DNS:8000", flush=True)
-        with self.assertRaises((ValueError, subprocess.CalledProcessError, TimeoutError)):
-            self.release(True, sha)
-        self.assertEqual(json.loads((self.cd / "logs/gha-2-1.json").read_text())["result"], "rolled_back")
+        live_id = docker("inspect", "-f", "{{.Id}}", self.engine.container)
+        with self.assertRaisesRegex(ValueError, "payload mismatch"):
+            self.release("tampered", sha)
+        self.assertEqual(docker("inspect", "-f", "{{.Id}}", self.engine.container), live_id)
         self.assertEqual(engine.record(self.cd / "image.env"), before)
-        self.assertTrue((self.cd / "consumed" / "gha-2-1").is_file())
-        self.engine.healthy(before)
+        print("PASS tampered payload rejected before switching containers", flush=True)
+        for serial, case in enumerate(("invalid-start", "unhealthy"), 2):
+            with self.subTest(case=case):
+                with self.assertRaises((ValueError, subprocess.CalledProcessError, TimeoutError)) as error:
+                    self.release(case, sha)
+                if case == "unhealthy":
+                    self.assertIn("container unhealthy", str(error.exception))
+                task = f"gha-{serial}-1"
+                self.assertEqual(json.loads((self.cd / ("logs/" + task + ".json")).read_text())["result"], "rolled_back")
+                self.assertEqual(engine.record(self.cd / "image.env"), before)
+                self.assertTrue((self.cd / "consumed" / task).is_file())
+                self.assertFalse((self.cd / "pending.json").exists())
+                self.engine.healthy(before)
+                print(f"PASS {case}: rolled back to {before['image_digest']}", flush=True)
         check_networks()
         self.assertEqual(docker("inspect", "-f", "{{.Id}} {{.State.StartedAt}}", ai, redis), started)
         self.assertEqual(docker("exec", self.engine.container, "curl", "-fsS", "--max-time", "5",

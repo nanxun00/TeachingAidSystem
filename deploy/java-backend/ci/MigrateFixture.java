@@ -16,7 +16,9 @@ class MigrateFixture {
         }
         System.setProperty("liquibase.changelogLockWaitTimeInMinutes", "0");
         try (Connection connection = DriverManager.getConnection(
-                "jdbc:mysql://mysql:3306/fixture?sslMode=DISABLED&allowPublicKeyRetrieval=true",
+                "jdbc:mysql://mysql:3306/fixture?sslMode=VERIFY_IDENTITY"
+                        + "&trustCertificateKeyStoreUrl=file:/fixture/tls/trusted.p12"
+                        + "&trustCertificateKeyStoreType=PKCS12&fallbackToSystemTrustStore=false",
                 "fixture", System.getenv("FIXTURE_PASSWORD"));
              DirectoryResourceAccessor sources = new DirectoryResourceAccessor(Path.of(args[0]));
              Liquibase liquibase = new Liquibase("db/changelog/db.changelog-master.yaml", sources,

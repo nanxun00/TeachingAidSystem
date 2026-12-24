@@ -83,7 +83,7 @@ Java 与 Python 共用 hit。仅 Java SSH 公钥受专属 forced command 约束�
 
 ### 数据库准入文件
 
-先核对 [MySQL 8.0.46 接入要求](java-database-deployment-risk.md#mysql-8046-首次接入)及[两种模式的配置示例](java-database-deployment-risk.md#mysql-传输策略)。从 #29 更新时，保持部署关闭，确认无未完成事务，将旧文件备份到 C 外。仅替换受签名保护的 `C/database.py`（root:root 0600，无 ACL），核对未变的 `database.sql` 和 `database.baseline`。在受信源码和安装目录分别运行 `sha256sum database.py database.sql database.baseline`，与批准的同一发布 SHA 逐项比较。应用入口和 JDBC 配置随新版 Java 镜像交付。核对 `C/database.cnf`、`J/java.env` 的现场值，不覆盖其他配置。回滚镜像不恢复外部配置，切换前核实回退版本的连接策略。
+保持部署关闭，确认无未完成事务。按[MySQL 传输策略](java-database-deployment-risk.md#mysql-传输策略)先审核并准备 `J/mysql-trust.p12`（root:root 0644，仅公共 CA）。此次升级同时变更 `engine.py`、`database.py`、两个 Compose 模板及应用镜像。管理员从同一批准发布提交的受信副本按下文完整核对安装文件，保留现场配置、授权及事务状态。两份模板必须一致。将旧受控文件和信任库备份到受控目录外，记录镜像摘要及文件摘要，联动验证回退版本。部署入口继续执行原有验签、文件完整性和数据库准入。
 
 将同一发布提交的 `database.py`、`database.sql` 和 `database.baseline` 安装到 `C`，所有者为 root，禁止部署账号写入。三项文件的 SHA256 同时进入发布签名。另由 root 安装 `C/database.cnf`，权限 0600。该文件保存在服务器本地，详见[数据库准入与迁移流程](java-database-deployment-risk.md#数据库准入与迁移流程)。
 

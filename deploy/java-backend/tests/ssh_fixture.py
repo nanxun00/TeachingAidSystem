@@ -33,6 +33,8 @@ def install():
         run("install", "-m600", "compose.yaml", CD / name)
     (CD / "target").write_text("teaching-aid-java\nbackend\n")
     (CD.parent / "java.env").touch()
+    (CD.parent / "mysql-trust.p12").touch()
+    (CD.parent / "mysql-trust.p12").chmod(0o644)
     (CD / "authorization.json").write_bytes(fixture.p.canonical({"enabled": True}))
     run("install", "-m440", "cd/java.sudoers", "/etc/sudoers.d/teaching-aid-java-cd")
     run("visudo", "-c")

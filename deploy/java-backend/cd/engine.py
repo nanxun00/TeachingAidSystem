@@ -102,6 +102,8 @@ def installation(cd=CD, owner=0, data_owner=10001, incoming_owner=None, top=None
             continue
         _trusted_file(path, owner, private=True)
     _trusted_file(cd.parent / "java.env", owner, private=True)
+    # Public CA certificates only. The unprivileged JVM needs read access.
+    _trusted_file(cd.parent / "mysql-trust.p12", owner, mode=0o644)
     for name in ("data", "logs"):
         path = cd.parent / name
         st = path.lstat()
