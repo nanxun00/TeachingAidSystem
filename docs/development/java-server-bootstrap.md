@@ -67,9 +67,11 @@ Java 与 Python 共用 hit。仅 Java SSH 公钥受专属 forced command 约束�
 | `C/allowed_signers`、`C/target` | root:root | 0600 | root 安装独立验签文件及两行项目名、服务名 |
 | `C/compose.yaml`、`C/release-compose.yaml` | root:root | 0600 | root 安装生产生效配置与批准的发布模板，均来自同一份经批的 deploy/java-backend/compose.yaml |
 | `J/java.env` | root:root | 0600 | root 或受控配置系统注入 Java 应用运行参数 |
+| `J/mysql-trust.p12` | root:root | 0644 | 仅含审核过的公共 CA，单链接普通文件，无扩展 ACL，容器 UID 10001 只读使用 |
 | `C/incoming` | hit:hit | 0700 | root 初始化，接收器唯一可写的部署目录 |
 | `C/incoming/gha-<run_id>-<attempt>` 及上传文件 | hit:hit | 目录 0700，文件 0600 | 接收器独占创建，限额、限时、拒绝重名并清理 |
 | `C/.deploy.<随机值>` 及工作副本 | root:root | 目录 0700，文件 0600 | 受控入口创建，在同一文件系统内验签、校验和清理 |
+| `C/mysql-ca.pem` | root:root | 0600 | 首装由管理员安装经核准的 MySQL CA 普通文件，单链接、无扩展 ACL。升级保留现场证书，核对 `database.cnf` 中唯一的 `ssl-ca=/opt/teaching-aid/java-backend/cd/mysql-ca.pem`。 |
 | `C/deploy.lock`、`C/image.env`、`C/backups/image.env`、`C/database.cnf` | root:root | 0600 | 受控入口或管理员创建；存在时入口校验 root 属主、常规文件、硬链接 1、无扩展 ACL、无组/其他权限。不得预填假状态；`database.cnf` 见数据库准入 |
 | `C/authorization.json` | root:root | 0600 | 管理员在首装版本核准后按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)原子创建/撤销的服务器端独立部署授权，内容固定为单行 canonical `{"enabled":true}`。默认不存在即关闭；缺失、关闭、非法内容或权限异常均拒绝新部署；不得预建为开启 |
 | `/etc/sudoers.d` | root:root | 0750 或系统安全默认值 | root 核实 include 及父目录，不更改系统默认权限 |
@@ -183,7 +185,7 @@ ss -ltn 'sport = :18001'
 - [ ] 按最终提交逐项核对文件流、参数、锁、路径、权限和 sudoers。确认现有服务、卷、备份、首装、回退和故障演练计划。
 - [ ] 另行审核[迁移风险](java-migration-audit.md)、[本地定时任务副作用与存储路径](java-docker.md)。禁用 Liquibase 和 SnailJob 仍无法阻止应用内日志清理及公告任务。未经批准不连接生产库、不启动生产容器。
 
-## 七、hit 首装命令（仅供授权窗口使用）
+## 七、首装、升级和回退（仅供授权窗口使用）
 
 先由 root 检查。将客户端地址和主机名设为真实验收来源，逐一检查可能命中的 Match 规则。若 hit 私有组、UID、父目录、已有免密权限或登录路径不符合预期，停止。不得对现有安装执行首装命令。
 
@@ -198,7 +200,9 @@ getfacl -p / /opt /opt/teaching-aid
 docker compose version
 ```
 
-从 root 控制的同版审核副本 deploy/java-backend 目录执行。另备 root 专属 /root/java-approved 目录，含已核验的 allowed_signers、java.env 和 database.cnf。不要从 hit 可写位置安装。以下 Bash 块不登记登录密钥，不启用授权。
+### 首次安装
+
+先把批准提交的只读审核副本放入 root 控制的 /root/java-reviewed/完整提交号/ 下，核对目录链、来源、文件摘要和 ACL，设置 SHA。SRC 指向审核副本的 deploy/java-backend，A 单独保存服务器专用材料。另备 root 专属 /root/java-approved 目录，含已核验的 allowed_signers、java.env、database.cnf、mysql-ca.pem 和 mysql-trust.p12。按[数据库传输策略](java-database-deployment-risk.md#mysql-传输策略)核对公共 CA 指纹、有效期及 P12 条目。生产地址固定为 `DB_HOST=192.168.3.116`、`DB_PORT=5010`。不要从 hit 可写位置安装。以下 Bash 块不登记登录密钥，不启用授权。
 
 ```bash
 (
@@ -208,12 +212,19 @@ J=/opt/teaching-aid/java-backend
 C=$J/cd
 S=/etc/sudoers.d/teaching-aid-java-cd
 A=/root/java-approved
+# SHA 为管理员独立核准的完整提交号，审核副本位于 root 独占目录。
+[[ ${SHA:?请先设置批准的提交号} =~ ^[0-9a-f]{40}$ ]] || exit 1
+SRC=/root/java-reviewed/$SHA/deploy/java-backend
+test -d "$SRC" && test ! -L "$SRC" || exit 1
+test -s "$SRC/compose.yaml" || exit 1
+test -s "$A/mysql-trust.p12" || exit 1
+test -s "$A/mysql-ca.pem" || exit 1
 test "$(id -u)" = 0
 test "$(id -u hit)" = 1002
 test "$(id -gn hit)" = hit
 test -d /opt/teaching-aid
 test ! -e "$S" && test ! -L "$S" || exit 1
-visudo -cf cd/java.sudoers
+visudo -cf "$SRC/cd/java.sudoers"
 mkdir "$J"
 chgrp hit "$J"
 chmod 0750 "$J"
@@ -221,20 +232,334 @@ install -d -g hit -m 0750 "$C"
 install -d -o hit -g hit -m 0700 "$C/incoming"
 install -d -m 0700 "$C"/{backups,logs,releases,consumed}
 install -d -o 10001 -g 10001 -m 0750 "$J"/{data,logs}
-install -g hit -m 0750 cd/{receive,deploy.sh} "$C/"
-install -g hit -m 0640 cd/{protocol,engine,image}.py "$C/"
-install -m 0600 cd/database.{py,sql,baseline} compose.yaml "$A"/{database.cnf,allowed_signers} "$C/"
-install -m 0600 compose.yaml "$C/release-compose.yaml"
+install -g hit -m 0750 "$SRC"/cd/{receive,deploy.sh} "$C/"
+install -g hit -m 0640 "$SRC"/cd/{protocol,engine,image}.py "$C/"
+install -m 0600 "$SRC"/cd/database.{py,sql,baseline} "$SRC/compose.yaml" "$A"/{database.cnf,allowed_signers} "$C/"
+install -m 0600 "$A/mysql-ca.pem" "$C/"  # 仅首装
+install -o root -g root -m 0644 "$A/mysql-trust.p12" "$J/"
+install -m 0600 "$SRC/compose.yaml" "$C/release-compose.yaml"
 install -m 0600 "$A/java.env" "$J/"
 printf '%s\n' teaching-aid-java backend > "$C/target"
 getfacl -Rp "$J"
-install -m 0440 cd/java.sudoers "$S"
+install -m 0440 "$SRC/cd/java.sudoers" "$S"
 visudo -c
 sudo -l -U hit
 )
 ```
 
 复核权限及 ACL 后，按第四节逐行登记 Java 登录公钥。仅当实际路径确认是 /home/hit/.ssh/authorized_keys 且已存在时，管理员可用受信编辑器打开 `/home/hit/.ssh/authorized_keys` 追加。检查原有行未改变，验证 Java 密钥不能执行 id 或建立转发，保留管理会话直至确认其他入口可用。不得在此次初始化创建 bootstrap.sha 或 authorization.json。
+
+### 已有服务器升级
+
+先关闭 `JAVA_CD_ENABLED` 并按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)原子关闭服务器授权，等待在途任务结束。保留管理会话。以下各块由 root 在同一专用 Bash 会话依次执行，预先设置批准的完整 SHA，将对应只读审核副本放在 `/root/java-reviewed/$SHA/`。核实 SRC 下的源码和模板均来自同版批准提交，A 仅存放独立审批的现场材料。先确认目录链、现有文件及锁符合权限表，检查 ACL、磁盘、健康镜像 ID、摘要及可回退性。停止接收新上传，确保没有在用的 receive 进程。保持原有 java.env、SSH、sudoers、签名公钥及事务记录。
+
+#### 持锁备份
+
+`B` 位于白名单目录外，含数据库凭据，必须 root 独占并按凭据保管。记录绝对路径和批准 SHA。确认部署已停且目录链可信后，锁不存在时按下方命令独占创建。已有锁必须是 root:root 0600、无扩展 ACL、单链接普通文件。若校验失败，保持授权关闭并排查，切勿删除或替换锁。每个文件分别记录存在状态；缺失项用 ABSENT 表示，无摘要。备份完成前禁止覆盖受信文件。
+
+```bash
+set -euo pipefail
+umask 077
+J=/opt/teaching-aid/java-backend
+C=$J/cd
+A=/root/java-approved
+# SHA 为管理员独立核准的完整提交号，审核副本位于 root 独占目录。
+[[ ${SHA:?请先设置批准的提交号} =~ ^[0-9a-f]{40}$ ]] || exit 1
+SRC=/root/java-reviewed/$SHA/deploy/java-backend
+test -d "$SRC" && test ! -L "$SRC" || exit 1
+test -s "$SRC/compose.yaml" || exit 1
+test "$(id -u)" = 0
+test -d "$C"
+# 路径及其所有父目录已核验。拒绝修补或替换现有异常锁。
+check_private_file() {
+  python3 -IB - "$1" <<'PYFILE'
+import errno, os, stat, sys
+path = sys.argv[1]
+st = os.lstat(path)
+if (not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or st.st_gid != 0
+        or stat.S_IMODE(st.st_mode) != 0o600 or st.st_nlink != 1):
+    sys.exit("受控文件属主、类型、权限或链接数异常")
+for name in ("system.posix_acl_access", "system.posix_acl_default"):
+    try:
+        os.getxattr(path, name, follow_symlinks=False)
+    except OSError as exc:
+        if exc.errno not in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP):
+            raise
+    else:
+        sys.exit("受控文件存在扩展 ACL")
+PYFILE
+}
+L=$C/deploy.lock
+test ! -L "$L"
+if ! test -e "$L"; then
+  (set -C; : > "$L")
+fi
+check_private_file "$L"
+exec 9<>"$L"
+flock -n 9
+check_private_file "$L"
+test "$L" -ef "/proc/$$/fd/9"
+test ! -e "$C/pending.json"
+test ! -L "$C/pending.json"
+B=$(mktemp -d /root/java-bootstrap.XXXXXXXX)
+printf '记录本次备份目录 %s\n' "$B"
+mkdir "$B/cd"
+files=(cd/{deploy.sh,receive,engine.py,protocol.py,image.py,database.py,database.sql,database.baseline}
+       cd/{compose.yaml,release-compose.yaml,mysql-ca.pem,database.cnf} mysql-trust.p12)
+for f in "${files[@]}"; do
+  test ! -L "$J/$f"
+  if test -e "$J/$f"; then
+    test -f "$J/$f"
+    test "$(stat -c '%u:%h' "$J/$f")" = 0:1
+    cp -a -- "$J/$f" "$B/$f"
+    cmp "$J/$f" "$B/$f"
+    printf 'PRESENT %s\n' "$f" >> "$B/state"
+    (cd "$B" && sha256sum "$f") >> "$B/SHA256SUMS"
+  else
+    printf 'ABSENT %s\n' "$f" >> "$B/state"
+  fi
+done
+cp -a "$C/image.env" "$B/healthy.json"
+docker inspect --format '{{.Image}}' teaching-aid-java-backend > "$B/image.id"
+(cd "$B" && sha256sum state healthy.json image.id >> SHA256SUMS && sha256sum -c SHA256SUMS)
+sync
+touch "$B/complete"
+sync
+```
+
+将清单摘要登记到独立受控记录。核对 healthy.json 与 image.id、健康探针及旧发布 SHA。上述升级适用于有健康基线的服务器。尚无健康版本时按首装审批处理。升级阶段拒绝在任何未知的安装目录中运行。
+
+#### 安装已核验的批准版本
+
+按下文双端验证准备材料。已有 PEM 原位保留。现场缺少 PEM 时，需 DBA 核准后从 A 安装。仅在 database.cnf 缺失或 CA 路径错误且已获替换批准时，准备审核过的 `$A/database.cnf`（root:root 0600），在维护会话设置 `CNF_REPLACE_APPROVED=yes`。已有配置若存在异常链接、ACL 或权限，先停下调查。禁止输出口令。P12 已与批准文件一致时沿用，避免改变活动容器绑定的 inode。轮换需单独审批并验证新旧服务端证书链。
+
+```bash
+test -f "$B/complete"
+check_private_file "$C/deploy.lock"
+test "$C/deploy.lock" -ef "/proc/$$/fd/9"
+flock -n 9
+(cd "$B" && sha256sum -c SHA256SUMS)
+test -s "$A/mysql-trust.p12"
+if ! test -e "$C/mysql-ca.pem"; then
+  test -s "$A/mysql-ca.pem"
+  install -o root -g root -m 0600 "$A/mysql-ca.pem" "$C/"
+fi
+test -s "$C/mysql-ca.pem"
+cnf=$C/database.cnf
+test ! -L "$cnf"
+if test -e "$cnf"; then
+  check_private_file "$cnf"
+fi
+if ! test -e "$cnf" || ! grep -Fxq "ssl-ca=$C/mysql-ca.pem" "$cnf"; then
+  test "${CNF_REPLACE_APPROVED:-no}" = yes
+  check_private_file "$A/database.cnf"
+  grep -Fxq "ssl-ca=$C/mysql-ca.pem" "$A/database.cnf"
+  install -o root -g root -m 0600 "$A/database.cnf" "$cnf"
+  cmp -s "$A/database.cnf" "$cnf"
+fi
+unset CNF_REPLACE_APPROVED
+check_private_file "$cnf"
+test -s "$cnf"
+python3 -IB - "$cnf" <<'PYCNF'
+import sys
+from pathlib import Path
+cnf = Path(sys.argv[1])
+lines = cnf.read_bytes().splitlines()
+if len(lines) != 4 or lines[0] != b"[client]":
+    sys.exit("准入配置必须为四行")
+options = {}
+for line in lines[1:]:
+    key, sep, value = line.partition(b"=")
+    if not sep or not value or key in options:
+        sys.exit("准入配置含空项或重复项")
+    options[key] = value
+if (options.keys() != {b"user", b"password", b"ssl-ca"}
+        or options[b"ssl-ca"] != bytes(cnf.parent / "mysql-ca.pem")):
+    sys.exit("准入选项或 CA 路径错误")
+PYCNF
+if ! cmp -s "$A/mysql-trust.p12" "$J/mysql-trust.p12"; then
+  install -o root -g root -m 0644 "$A/mysql-trust.p12" "$J/"
+fi
+install -o root -g root -m 0600 "$SRC/compose.yaml" "$C/compose.yaml"
+install -o root -g root -m 0600 "$SRC/compose.yaml" "$C/release-compose.yaml"
+install -o root -g root -m 0600 "$SRC"/cd/database.{py,sql,baseline} "$C/"
+install -o root -g hit -m 0640 "$SRC"/cd/{engine,protocol,image}.py "$C/"
+install -o root -g hit -m 0750 "$SRC"/cd/{receive,deploy.sh} "$C/"
+for f in cd/{deploy.sh,receive,engine.py,protocol.py,image.py,database.py,database.sql,database.baseline}; do
+  cmp "$SRC/$f" "$J/$f"
+done
+cmp "$SRC/compose.yaml" "$C/compose.yaml"
+cmp "$SRC/compose.yaml" "$C/release-compose.yaml"
+cmp "$A/mysql-trust.p12" "$J/mysql-trust.p12"
+getfacl -p "$J/mysql-trust.p12" "$C/mysql-ca.pem" "$C/database.cnf"
+sync
+```
+
+确认两份模板与批准源的 SHA-256 相同。签名清单中的 approved 同时绑定受控代码与 release-compose.yaml。保持与发布端相同的 LF 字节。切勿在 C 内暂存旧文件或生成 Python 缓存。
+
+### 双端 TLS 验证与渲染
+
+首装和升级均须执行。生产 `java.env` 保持 `DB_HOST=192.168.3.116`、`DB_PORT=5010`。向 DBA 核实监听映射、完整证书链和叶证书 IP SAN 包含该 IP。主机和容器须均能路由至该地址。检查 CA 有效期、CA:TRUE 和 SHA-256 指纹，用 `keytool -list -v -storetype PKCS12 -keystore "$J/mysql-trust.p12" -storepass changeit` 对照 `openssl x509 -in "$C/mysql-ca.pem" -noout -fingerprint -sha256 -dates`，只允许核准的公共 trustedCertEntry。CA 轮换在隔离环境验证新旧镜像、双端正反例及回退窗口后再同步切换，重建容器并复查挂载。
+
+在安装源与目标、权限、ACL 及 Python 模块已独立核验后运行。用同版批准的不可变镜像引用设置 JAVA_IMAGE_REF。首装前可先做配置渲染与主机验证，容器验证在受控启动后执行。输出仅限指定字段。
+
+```bash
+set -euo pipefail
+J=/opt/teaching-aid/java-backend
+C=$J/cd
+test -s "$J/mysql-trust.p12"
+test -s "$C/mysql-ca.pem"
+cmp "$C/compose.yaml" "$C/release-compose.yaml"
+python3 -IB - "$C" <<'PYCHECK'
+import sys
+from pathlib import Path
+cd = Path(sys.argv[1])
+sys.path.insert(0, str(cd))
+import engine
+engine.installation(cd)
+engine._trusted_file(cd / "database.cnf", 0, mode=0o600)
+engine._trusted_file(cd / "mysql-ca.pem", 0, mode=0o600)
+PYCHECK
+export JAVA_IMAGE_REF="${JAVA_IMAGE_REF:?请提供批准的不可变镜像引用}"
+docker compose --project-directory "$J" --project-name teaching-aid-java --env-file /dev/null \
+  -f "$C/compose.yaml" config --format json | python3 -IB -c '
+import json, sys
+s = json.load(sys.stdin)["services"]["backend"]
+e = s["environment"]
+if (e["DB_HOST"], e["DB_PORT"]) != ("192.168.3.116", "5010"):
+    sys.exit("数据库地址不符")
+v, = [m for m in s["volumes"] if m["target"] == "/app/mysql-trust.p12"]
+if (v["type"] != "bind" or v["source"] != "/opt/teaching-aid/java-backend/mysql-trust.p12"
+        or v["read_only"] is not True or v["bind"]["create_host_path"] is not False):
+    sys.exit("信任库挂载不符")
+print(v)'
+env -i PATH=/usr/bin:/bin HOME=/dev/null MYSQL_TEST_LOGIN_FILE=/dev/null/.mylogin.cnf \
+  /usr/bin/mysql --defaults-file="$C/database.cnf" --protocol=TCP --connect-timeout=8 \
+  --ssl-mode=VERIFY_IDENTITY --host=192.168.3.116 --port=5010 \
+  --execute="SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_cipher','Ssl_version'); SELECT @@server_uuid;"
+```
+
+主机使用独立准入账号，确认非空密码套件和 TLS 1.2/1.3。正式准入仍由 database.check 读取同一配置执行完整基线验证。容器端在切换前用相同镜像、网络与挂载的隔离预演实例，切换后用实际 backend。核对以下结果及 `docker inspect` 的镜像 ID、网络和只读绑定。只读探针须从批准镜像的 /app/config/application-prod.yml 读取生产 URL，用容器环境替换 DB_HOST、DB_PORT、DB_NAME，使用镜像 /app/lib 中的 Connector/J 和应用账号，通过下方审核探针执行。检查有效参数 sslMode=VERIFY_IDENTITY、trustCertificateKeyStoreUrl=file:/app/mysql-trust.p12、trustCertificateKeyStoreType=PKCS12、fallbackToSystemTrustStore=false。执行与主机相同的两条 SQL，比较 server_uuid 和 TLS 会话。可用 DBA 对该应用连接的会话观测交叉核实。禁止将口令放入命令行或日志。仓库 JdbcTlsProbe 使用隔离夹具地址，仅用于本地正负例。
+
+```bash
+docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/mysql-trust.p12"}}{{.Type}} {{.Source}} {{.Destination}} {{.RW}}{{end}}{{end}}' teaching-aid-java-backend
+docker exec --user 10001:10001 teaching-aid-java-backend /bin/bash -ec '
+  test -s /app/mysql-trust.p12 && test -r /app/mysql-trust.p12
+  test "$DB_HOST" = 192.168.3.116 && test "$DB_PORT" = 5010
+  sha256sum /app/mysql-trust.p12'
+sha256sum "$J/mysql-trust.p12"
+```
+
+实际挂载必须为 bind、源为 J/mysql-trust.p12、RW 为 false、两端文件摘要一致。旧容器缺挂载时在受控重建后核验；只更新磁盘模板无法改变已运行容器。
+
+容器验证使用以下只读探针。先在离线审核区以 JDK 17 编译、审核并登记 class 摘要，再由管理员在同一 Java 容器执行。使用应用包内的 Connector/J、生产 URL 和容器已有环境。示例使用 Bash 临时目录，须允许 UID 10001 写入 /tmp。若生产禁写，则在同镜像、同网络、同绑定的受控一次性容器只读挂载已审计 class，并核实实际应用数据库会话。禁止提交生成物。
+
+```java
+import java.nio.file.*;
+import java.sql.*;
+import java.util.*;
+
+public class VerifyMysql {
+    public static void main(String[] args) throws Exception {
+        var env = System.getenv();
+        String url = Files.readAllLines(Path.of("/app/config/application-prod.yml")).stream()
+            .map(String::trim).filter(s -> s.startsWith("url: jdbc:mysql:"))
+            .findFirst().orElseThrow().substring(5);
+        for (String key : List.of("DB_HOST", "DB_PORT", "DB_NAME")) {
+            String value = Objects.requireNonNull(env.get(key));
+            if (!value.matches("[A-Za-z0-9_.-]+")) throw new IllegalArgumentException(key);
+            url = url.replaceAll("[$][{]" + key + "(:[^}]*)?[}]", value);
+        }
+        if (!url.startsWith("jdbc:mysql://192.168.3.116:5010/" + env.get("DB_NAME") + "?"))
+            throw new IllegalStateException("Unexpected target");
+        var params = new Properties();
+        for (String part : url.substring(url.indexOf('?') + 1).split("&")) {
+            String[] pair = part.split("=", 2);
+            if (params.put(pair[0], pair[1]) != null) throw new IllegalStateException("Duplicate parameter");
+        }
+        if (!"VERIFY_IDENTITY".equals(params.getProperty("sslMode"))
+                || !"file:/app/mysql-trust.p12".equals(params.getProperty("trustCertificateKeyStoreUrl"))
+                || !"PKCS12".equals(params.getProperty("trustCertificateKeyStoreType"))
+                || !"false".equals(params.getProperty("fallbackToSystemTrustStore")))
+            throw new IllegalStateException("TLS policy mismatch");
+        try (var db = DriverManager.getConnection(url, env.get("DB_USER"), env.get("DB_PWD"));
+             var stmt = db.createStatement()) {
+            try (var rs = stmt.executeQuery("SELECT @@server_uuid")) {
+                rs.next();
+                System.out.println(rs.getString(1));
+            }
+            try (var rs = stmt.executeQuery("SHOW SESSION STATUS WHERE Variable_name IN ('Ssl_cipher','Ssl_version')")) {
+                var status = new HashMap<String,String>();
+                while (rs.next()) status.put(rs.getString(1), rs.getString(2));
+                if (status.get("Ssl_cipher").isBlank()
+                        || !Set.of("TLSv1.2", "TLSv1.3").contains(status.get("Ssl_version")))
+                    throw new IllegalStateException("TLS not negotiated");
+                System.out.println(status);
+            }
+        }
+    }
+}
+```
+
+```bash
+# 离线目录中保存为 VerifyMysql.java
+javac -proc:none --release 17 VerifyMysql.java
+sha256sum VerifyMysql.class
+# 管理员核对批准摘要后，从持有审核文件的目录执行
+docker exec -i --user 10001:10001 teaching-aid-java-backend /bin/bash -ec '
+  umask 077
+  d=$(mktemp -d)
+  trap "rm -f -- $d/VerifyMysql.class; rmdir -- $d" EXIT
+  cat > "$d/VerifyMysql.class"
+  timeout 30 java -cp "$d:/app/lib/*" VerifyMysql' < VerifyMysql.class
+```
+
+### 中途升级失败
+
+保持双重授权关闭。备份未完成时核实尚未安装文件，重新备份。安装开始后遇错即停，保留 B。Shell 退出后从可信记录恢复 J、C、B，重新执行持锁备份块中从设置 Bash 选项至检查 pending.json 的部分（含 check_private_file 定义），重新取得同一 deploy.lock，确认无活动事务。若出现 pending.json，先按[中断恢复流程](java-cd-operations.md)使用对应版本恢复，禁止手工覆盖事务记录。尚未切换镜像时按下方恢复文件，修正问题后从新备份重新开始。
+
+### 升级完成后恢复部署授权
+
+核对安装边界、摘要、模板、主机准入、隔离 JDBC 验证及回退兼容性后，执行 `flock -u 9` 和 `exec 9>&-` 释放维护锁。按[授权启停步骤](java-cd-operations.md#服务器端部署授权启停与紧急停止)由 root 原子启用 authorization.json，复核属主、0600 和内容，再按变更审批恢复 JAVA_CD_ENABLED。原已关闭的授权需独立批准。首装须先核准 bootstrap.sha。仅重跑同一批准 main push 的全部任务，核对新 attempt、实际容器挂载、双端 TLS、健康探针和 image.env。失败立即关闭授权并保留日志。
+
+### 完整回滚
+
+先关闭双重授权，等在途部署结束。部署事务已启动时先按[事务恢复流程](java-cd-operations.md)恢复健康镜像并核查 pending.json。已成功提交的新版本需要通过原有签名、祖先及准入流程发布获批的回退版本，核准其与旧模板、证书、数据库的兼容性后再恢复安装文件。记录 B/healthy.json 和 B/image.id 对应的旧版本，核对镜像实际 ID；保留消费记录、日志、image.env 与数据库状态。以下 Bash 在重新持有维护锁、核对独立记录的备份摘要并确认无事务后运行，B 指向本次 root 专属备份。先复核旧版本安装清单对原缺失文件的要求。若旧模板或镜像无法安全使用恢复后的信任材料，保持关闭并改用经验证的兼容版本。
+
+```bash
+set -euo pipefail
+test -f "$B/complete"
+check_private_file "$C/deploy.lock"
+flock -n 9
+check_private_file "$C/deploy.lock"
+test "$C/deploy.lock" -ef "/proc/$$/fd/9"
+test ! -e "$C/pending.json"
+test ! -L "$C/pending.json"
+(cd "$B" && sha256sum -c SHA256SUMS)
+while read -r status f; do
+  case "$status" in
+    PRESENT)
+      if cmp -s "$B/$f" "$J/$f" && test "$(stat -c '%u:%g:%a' "$B/$f")" = "$(stat -c '%u:%g:%a' "$J/$f")"; then
+        continue
+      fi
+      cp -a --remove-destination -- "$B/$f" "$J/$f"
+      cmp "$B/$f" "$J/$f" ;;
+    ABSENT)
+      # 仅归档本次新增项。保留证书和凭据，避免在 cd 内遗留未知条目。
+      if test -e "$J/$f"; then
+        test -f "$J/$f"
+        test ! -L "$J/$f"
+        mkdir -p "$B/added/$(dirname "$f")"
+        test ! -e "$B/added/$f"
+        mv -- "$J/$f" "$B/added/$f"
+      fi ;;
+    *) exit 1 ;;
+  esac
+done < "$B/state"
+sync
+```
+
+核对还原后的属主、模式、ACL、原始存在状态及 SHA-256。若原先缺失的文件仍被健康容器使用，先在受控窗口切回经核准的兼容配置，保留所有证书。挂载文件曾替换时通过受控流程重建 backend，再核对镜像 ID、挂载、双端 TLS 和就绪探针。旧环境未通过 TLS 验证时保持授权关闭。回滚期间不得重放任务、伪造版本记录或启用降级连接。
 
 ## HTTP 受控演示
 

@@ -35,7 +35,7 @@ for item in (cd + "/deploy.sh", cd + "/engine.py"):
     check(item, False, True)
 for item in (cd + "/protocol.py", cd + "/image.py", cd + "/receive", cd + "/database.py",
              cd + "/database.sql", cd + "/database.baseline", cd + "/allowed_signers",
-             cd + "/target", cd + "/compose.yaml", cd + "/release-compose.yaml"):
+             cd + "/mysql-ca.pem", cd + "/target", cd + "/compose.yaml", cd + "/release-compose.yaml"):
     check(item, False, True)
 ' || exit 65
 exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/root LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \

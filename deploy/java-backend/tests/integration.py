@@ -10,7 +10,9 @@ import tarfile
 import tempfile
 import time
 import unittest
+from functools import partial
 from pathlib import Path
+from unittest.mock import patch
 
 BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE / "cd"))
@@ -94,6 +96,10 @@ volumes:
         tls = self.base / "tls"
         subprocess.run(["bash", BASE / "ci/mysql-tls.sh", BASE_IMAGE, tls], check=True)
         shutil.copy(tls / "trusted.p12", self.base / "mysql-trust.p12")
+        (self.base / "mysql-trust.p12").chmod(0o644)
+        # The isolated fixture belongs to the test runner, not production root.
+        self.enterContext(patch.object(engine, "_check_trust_store",
+                                       partial(engine._check_trust_store, owner=os.geteuid())))
         service("mysql", "--tmpfs", "/var/lib/mysql",
                 "-v", f"{tls}/trusted.pem:/tls/ca.pem:ro",
                 "-v", f"{tls}/server.pem:/tls/server.pem:ro",

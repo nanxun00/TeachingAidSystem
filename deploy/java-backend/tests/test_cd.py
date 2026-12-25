@@ -1103,7 +1103,7 @@ class Package(unittest.TestCase):
 
 class DatabaseTransport(unittest.TestCase):
     reader = "[client]\nuser=reader\npassword=fixture-only\n"
-    ca = "ssl-ca=/etc/mysql/ca.pem\n"
+
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -1111,6 +1111,7 @@ class DatabaseTransport(unittest.TestCase):
         self.cd = Path(tmp.name)
         for name in ("database.sql", "database.baseline"):
             shutil.copy(BASE / "cd" / name, self.cd)
+        self.ca = f"ssl-ca={self.cd}/mysql-ca.pem\n"
         self.env = dict(DB_HOST="10.0.0.8", DB_PORT="5001", DB_NAME="fixture", DB_USER="app")
 
     def check(self, config, mode=None, status=0):
@@ -1142,8 +1143,97 @@ class DatabaseTransport(unittest.TestCase):
     def test_demo_still_requires_separate_reader_and_strict_options(self):
         for config in (self.reader.replace("reader", "root"), self.reader.replace("reader", "app"),
                        self.reader + "user=other", self.reader + "ssl-mode=DISABLED",
+                       self.reader + "ssl-ca=/etc/mysql/ca.pem",
                        self.reader + "ssl-ca=relative", self.reader.replace("fixture-only", "")):
             self.assertRaises(ValueError, self.check, config, "http-demo")
+
+
+class RenderedTrustStore(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.trust = root / "mysql-trust.p12"
+        self.trust.write_bytes(b"fixture")
+        self.trust.chmod(0o644)
+        # Simulate only root ownership on a non-root runner. Keep real mode, links and ACLs.
+        lstat = Path.lstat
+
+        def fixture_stat(path):
+            st = lstat(path)
+            if path == self.trust:
+                return os.stat_result((*st[:4], 0, *st[5:]))
+            return st
+
+        self.enterContext(patch.object(Path, "lstat", fixture_stat))
+        self.docker = engine.Docker(root / "cd")
+        self.version = {"image_digest": "sha256:" + "a" * 64}
+        self.mount = dict(type="bind", source=str(self.trust), target="/app/mysql-trust.p12",
+                          read_only=True, bind={"create_host_path": False})
+        self.env = dict(APPLICATION_URL="https://ui.invalid", SERVER_PORT="8080",
+                        SPRING_LIQUIBASE_ENABLED="false", SNAIL_JOB_ENABLED="false",
+                        AI_PYTHON_URL="http://teaching-aid-python:8000")
+
+    def render(self, volumes):
+        service = dict(image=engine.image_ref(self.version), container_name=self.docker.container,
+                       pull_policy="never", user="10001:10001", environment=self.env, volumes=volumes,
+                       ports=[dict(host_ip="127.0.0.1", published="18001", target=8080)])
+        self.docker.compose = Mock(return_value=json.dumps(
+            dict(name=self.docker.project, services={"backend": service})))
+        return self.docker.config(self.version)
+
+    def test_valid_mount(self):
+        self.assertEqual(self.render([self.mount]), self.env)
+        self.docker.compose.assert_called_once_with(self.version, "config", "--format", "json")
+
+    def test_missing_store(self):
+        self.trust.unlink()
+        self.assertRaises(FileNotFoundError, self.render, [self.mount])
+
+    def test_empty_store(self):
+        self.trust.write_bytes(b"")
+        self.assertRaisesRegex(ValueError, "invalid MySQL trust store", self.render, [self.mount])
+
+    def test_invalid_rendered_mounts(self):
+        for change in (dict(source="/tmp/mysql-trust.p12"), dict(target="/app/other.p12"),
+                       dict(read_only=False), dict(bind={"create_host_path": True}),
+                       dict(bind={}), dict(type="volume")):
+            with self.subTest(change=change):
+                self.assertRaisesRegex(ValueError, "trust store mount", self.render,
+                                       [dict(self.mount, **change)])
+        for mounts in ([], [self.mount, self.mount]):
+            self.assertRaisesRegex(ValueError, "trust store mount", self.render, mounts)
+
+    def test_recheck_before_recreation(self):
+        self.render([self.mount])
+        self.trust.write_bytes(b"")
+        self.assertRaisesRegex(ValueError, "invalid MySQL trust store", self.docker.up, self.version)
+        self.assertEqual(self.docker.compose.call_count, 2)
+
+    def test_reject_changed_owner_before_recreation(self):
+        self.render([self.mount])
+        st = self.trust.lstat()
+        with patch.object(Path, "lstat", return_value=os.stat_result((*st[:4], 10001, *st[5:]))):
+            self.assertRaisesRegex(ValueError, "untrusted installation", self.docker.up, self.version)
+        self.assertEqual(self.docker.compose.call_count, 2)
+
+    def test_reject_changed_mode_before_recreation(self):
+        self.render([self.mount])
+        for mode in (0o600, 0o664, 0o666, 0o4644):
+            with self.subTest(mode=mode):
+                self.trust.chmod(mode)
+                self.assertRaisesRegex(ValueError, "untrusted installation", self.docker.up, self.version)
+
+    def test_reject_hard_link_before_recreation(self):
+        self.render([self.mount])
+        self.trust.with_suffix(".link").hardlink_to(self.trust)
+        self.assertRaisesRegex(ValueError, "untrusted installation", self.docker.up, self.version)
+
+    def test_reject_extended_acl_before_recreation(self):
+        self.render([self.mount])
+        with patch.object(engine.os, "getxattr", return_value=b"acl") as acl:
+            self.assertRaisesRegex(ValueError, "ACL", self.docker.up, self.version)
+            acl.assert_called_once_with(self.trust, "system.posix_acl_access", follow_symlinks=False)
 
 
 class Configuration(unittest.TestCase):
@@ -1322,13 +1412,14 @@ class Installation(unittest.TestCase):
             (self.cd / name).chmod(0o600)
         for name in ("releases", "backups", "logs", "consumed", "incoming"):
             (self.cd / name).mkdir(mode=0o700)
+        (self.cd / "mysql-ca.pem").touch(mode=0o600)
         (self.cd / "allowed_signers").write_text("fixture\n")
         (self.cd / "allowed_signers").chmod(0o600)
         (self.cd / "target").write_text("teaching-aid-java\nbackend\n")
         (self.cd / "target").chmod(0o600)
         (self.base / "java.env").write_text("fixture\n")
         (self.base / "java.env").chmod(0o600)
-        (self.base / "mysql-trust.p12").touch(mode=0o644)
+        (self.base / "mysql-trust.p12").write_bytes(b"fixture")
         (self.base / "mysql-trust.p12").chmod(0o644)
         for name in ("data", "logs"):
             (self.base / name).mkdir(mode=0o700)
@@ -1343,6 +1434,23 @@ class Installation(unittest.TestCase):
 
     def rejected(self, pattern="untrusted installation"):
         self.assertRaisesRegex(ValueError, pattern, self.install)
+
+    def test_mysql_ca_installation(self):
+        ca = self.cd / "mysql-ca.pem"
+        self.install()
+        original = Path.lstat
+
+        def wrong_owner(path):
+            if path == ca:
+                return Mock(st_mode=0o100600, st_uid=self.owner + 1, st_nlink=1)
+            return original(path)
+
+        with patch.object(Path, "lstat", wrong_owner):
+            self.rejected()
+        ca.chmod(0o664)
+        self.rejected()
+        ca.unlink()
+        self.assertRaises(FileNotFoundError, self.install)
 
     def test_mysql_trust_store_must_be_readable_and_protected(self):
         path = self.base / "mysql-trust.p12"
