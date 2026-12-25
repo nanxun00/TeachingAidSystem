@@ -408,3 +408,14 @@ GitHub Actions 发布尚未执行。包级写权限、GitHub Actions 缓存与�
 | `uv run --locked pytest -q` | 633 passed，8 skipped，42.44 秒 |
 | 跳过原因 | 8 项 PostgreSQL 集成未配置 `TEST_DATABASE_URL`；Milvus 真实测试已执行，不再跳过 |
 | 环境安全 | 地址、用户名、密码和数据库名仅从已被 Git 忽略的 `.env` 读取，测试未输出密码 |
+
+## 2026-12-24 · C 模块批量出题
+
+验证 `QuestionAIService.generate_many()` 的行为；全部使用合成数据和确定性生成器。
+
+| 验证 | 结果 |
+| --- | --- |
+| 批量测试 | `uv run --locked python -m pytest tests/test_question_ai_batch.py -q` 5 项通过：count=3 返回 3 条且 `draftId` 唯一、批内重复被标注、生成器每次收到 `count=1`、`count>1` 调 `generate()` 抛 `ValueError`、与既有草稿重复被标注 |
+| C 模块与契约 | `tests/test_question_ai_batch.py tests/test_question_ai_draft.py tests/test_question_ai_generation.py tests/test_grading_ai.py tests/test_question_ai_llm.py tests/test_grading_ai_llm.py tests/contract/test_question_grading_contracts.py ...` 93 passed |
+| 全量 | `uv run --locked pytest -q` 351 passed；`test_app`、`test_uvicorn` 3 项 Windows 临时目录权限 error，与改动无关 |
+| 覆盖边界 | 不调用模型；LLM 批量 = 循环 N 次单条调用，真实耗时与成本未测；某条生成失败时整批抛错，不返回部分结果 |

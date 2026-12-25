@@ -495,3 +495,13 @@ Document 仍未完成 PDF、进一步重复内容/页眉页脚清洗、旧格式
 - 对齐发现的差异（均未擅自改公共契约，建议见 INTERFACES.md §8）：① C 用 `kpId`/`chapterPath` 与另一套状态枚举，需映射（C 侧已实现，B 侧契约测试同步固定）；② D 的 `KnowledgeRelationInput.relationType` 只接受 `PREREQUISITE/RELATED/PARALLEL`，不接受 B 的 `CONTAINS`；③ D 的输入是 5 字段投影，B 的完整关系对象需投影后传入（`extra=forbid`）；④ 已用真实链路验证 B 的先修关系方向与 D 的 `LearningService` 先修归因一致（`possibleUpstreamCause=true`）；⑤ A 的扩展 Chunk 可直接交给 B，B 只读取公共字段；⑥ B 的 `find_evidence(retrieval_evidences=...)` 原样透传 A 的公开 `RetrievalEvidence`。
 - 验证（本地 Python 3.14 + 同版本约束依赖，无 uv/3.12）：`tests/knowledge_graph` + 两个图谱契约测试文件共 214 项通过（本次新增 27 项）；全仓未跑（本机缺少 A 模块新依赖），以 CI 为准。
 - 待负责人确认：知识点/关系 ID 规则冻结、B↔C 字段与状态枚举是否统一、D 是否消费 `CONTAINS` 及由谁做投影、公共 `python-data.md` 是否补充 B 扩展字段与 `GraphEvidence`/`KnowledgeGraphView`、HTTP 路由与异步任务归属、Neo4j 依赖与实例。
+
+## 2026-12-24 · C 模块批量出题
+
+分支 `feature/python-question-batch`，基线 `647bcd6`。补齐 `GenerationRequest.count` 一直未落地的缺口：以前要 5 道题只会静默返回 1 道。
+
+- `app/modules/question_ai/service.py`：新增 `QuestionAIService.generate_many()`，按 `count` 逐条生成、逐条评估，并把同批已生成的草稿作为后续条目的查重候选；`count > 1` 时每条 `draftId` 追加 `-1`/`-2`… 保证唯一。`generate()` 现在只接受 `count == 1`，大于 1 抛 `ValueError`，不再静默只出一条。
+- 同批内题干完全相同的情况现在会写入 `warnings`（以前只有语义相似才提示，精确重复没有警告）；`duplicate_check.exact_duplicate` 与 `exact_matched_question_ids` 本来就有。
+- 测试：新增 `tests/test_question_ai_batch.py` 5 项。C 模块与契约测试 93 passed；全量 `uv run --locked pytest -q` 为 351 passed（`test_app`、`test_uvicorn` 3 项仍因 Windows 临时目录权限报错）。
+- 文档：`CONTRACTS.md` §3.1 补 `generate_many`，§8「批量生成」一行改为“已实现同步批量，是否改由任务系统托管待确认”。
+- 说明：本次基于本地分支（`main` 还停在 12-15 的 `ca68bd8`；`ghfast.top` 镜像和 GitHub 直连都失败，未能同步到 12-24 的 `31caa42`）。网络恢复后需再合一次 main。

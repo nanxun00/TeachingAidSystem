@@ -75,10 +75,17 @@ C 目前**只使用两类关系**，且仅用于出题难度与覆盖度参考�
 ```python
 service.generate(request: GenerationRequest, *, existing_drafts: Sequence[QuestionDraft] = ())
     -> QuestionDraft
+service.generate_many(request: GenerationRequest, *, existing_drafts: Sequence[QuestionDraft] = ())
+    -> list[QuestionDraft]   # 按 request.count 生成多条
 service.evaluate(draft: QuestionDraft) -> QuestionQualityReport
 service.check_duplicates(draft: QuestionDraft, existing: Sequence[QuestionDraft])
     -> DuplicateCheckResult
 ```
+
+`generate()` 只接受 `count == 1`（大于 1 会抛 `ValueError`）；需要多条时用
+`generate_many()`。`generate_many()` 逐条调用生成器、逐条评估，并把**同批已生成的草稿**
+作为后续条目的查重候选；`count > 1` 时每条 `draftId` 会追加 `-1`、`-2`… 以保证唯一。
+生成器仍一次只返回一条，Mock 与 LLM 生成器都不需要改接口。
 
 `GenerationRequest` 入参：
 
@@ -220,7 +227,7 @@ C 不使用 HTTP 状态码（路由归技术负责人），只在 Service 层约
 | 查重阈值 | 默认 0.85，可配置 | 阈值由谁配置、是否允许按课程覆盖 |
 | `confidence` 语义 | 表示"判定可靠程度"，不表示得分率 | Java/前端展示时是否需附口径说明 |
 | HTTP 路由 | 未实现 | 是否由 C 提供 `/api/v1/internal/...`，或全部走 Java 转发 |
-| 批量生成 | `count` 字段存在但 Mock 生成器只返回单条 | 批量是否由任务系统托管 |
+| 批量生成 | **已实现同步批量**：`generate_many()` 按 `count` 返回多条，`draftId` 追加序号，批内与历史草稿都参与查重 | 批量是否改由任务系统异步托管、以及失败中间态如何返回（当前同步调用，一条失败整批报错） |
 | 与 Agent 的 Tool 名 | 草案（§6） | 是否采用该命名 |
 
 ## 9. 兼容性说明
