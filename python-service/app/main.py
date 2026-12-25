@@ -78,6 +78,12 @@ def create_app(
     )
     application.state.settings = config
     application.include_router(router)
+    if config.enable_paper_learning_routes:
+        from app.api.student_analysis import router as analysis_router
+        from app.api.teacher_paper import router as teacher_router
+
+        application.include_router(teacher_router)
+        application.include_router(analysis_router)
     if include_document_routes:
         application.include_router(document_router)
 

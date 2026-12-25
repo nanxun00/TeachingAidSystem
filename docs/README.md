@@ -47,6 +47,7 @@
 | [Python 公共数据](contracts/python-data.md) | 资源与证据、委托身份、Envelope、任务事件及后续数据类型 |
 | [Python Service](contracts/python-services.md) | 各模块公开接口、公共装配、目标调用流程及候选 REST 路径 |
 | [双向业务调用提案](contracts/java-python-bidirectional-proposal.md) | 检索、成绩摘要、长任务及失败响应的候选报文 |
+| [D 模块接口清单（跨模块对齐稿）](contracts/python-d-module-contract.md) | 组卷、学情分析的 Schema、Service、样例及 A/B/Java 待确认项 |
 
 ## Development 与 Guides
 

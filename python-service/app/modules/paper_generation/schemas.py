@@ -28,6 +28,9 @@ class PaperConstraint(Contract):
     duration_minutes: int | None = Field(default=None, ge=1)
     question_count_by_type: dict[Identifier, int]
     required_knowledge_point_ids: tuple[Identifier, ...] = ()
+    knowledge_point_scores: dict[Identifier, float] = Field(default_factory=dict)
+    knowledge_point_ratios: dict[Identifier, float] = Field(default_factory=dict)
+    scoring_point_by_question: dict[Identifier, Identifier] = Field(default_factory=dict)
     target_difficulty_ratio: dict[str, float] = Field(default_factory=dict)
     previous_question_sets: tuple[tuple[Identifier, ...], ...] = ()
     max_overlap_ratio: float | None = Field(default=None, ge=0, le=1)
@@ -56,6 +59,7 @@ class ConstraintCheck(Contract):
     actual_type_counts: dict[str, int]
     actual_difficulty_ratio: dict[str, float]
     covered_knowledge_point_ids: tuple[str, ...]
+    actual_knowledge_point_scores: dict[str, float] = Field(default_factory=dict)
 
 
 class PaperDraft(Contract):

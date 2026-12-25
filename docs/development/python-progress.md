@@ -495,3 +495,38 @@ Document 仍未完成 PDF、进一步重复内容/页眉页脚清洗、旧格式
 - 对齐发现的差异（均未擅自改公共契约，建议见 INTERFACES.md §8）：① C 用 `kpId`/`chapterPath` 与另一套状态枚举，需映射（C 侧已实现，B 侧契约测试同步固定）；② D 的 `KnowledgeRelationInput.relationType` 只接受 `PREREQUISITE/RELATED/PARALLEL`，不接受 B 的 `CONTAINS`；③ D 的输入是 5 字段投影，B 的完整关系对象需投影后传入（`extra=forbid`）；④ 已用真实链路验证 B 的先修关系方向与 D 的 `LearningService` 先修归因一致（`possibleUpstreamCause=true`）；⑤ A 的扩展 Chunk 可直接交给 B，B 只读取公共字段；⑥ B 的 `find_evidence(retrieval_evidences=...)` 原样透传 A 的公开 `RetrievalEvidence`。
 - 验证（本地 Python 3.14 + 同版本约束依赖，无 uv/3.12）：`tests/knowledge_graph` + 两个图谱契约测试文件共 214 项通过（本次新增 27 项）；全仓未跑（本机缺少 A 模块新依赖），以 CI 为准。
 - 待负责人确认：知识点/关系 ID 规则冻结、B↔C 字段与状态枚举是否统一、D 是否消费 `CONTAINS` 及由谁做投影、公共 `python-data.md` 是否补充 B 扩展字段与 `GraphEvidence`/`KnowledgeGraphView`、HTTP 路由与异步任务归属、Neo4j 依赖与实例。
+
+## 2026-12-14 · D 模块跨模块接口清单
+
+- 新增[D 模块接口清单](../contracts/python-d-module-contract.md)，按接口对齐通知整理核心 Schema、两个 Service 的入参/返回、关键字段来源与空值规则、异常/权限边界、A/B/Java/Agent 连接关系和待确认项。明确它是现有实现的对齐稿，不是已冻结的公共 API。
+- 将现有组卷与学情合成输入分别交给 D Service 实际执行，新增对应 JSON 输出样例；已在文档索引和 D 模块说明中建立入口。
+- 当前工作仍在 `feature/python-paper-learning`；Java 正式候选题/作答字段、A 检索和 B 图谱公开 Service、教研阈值以及共同契约测试仍待各方确认。本轮未运行完整 pytest、未提交、未推送。
+
+## 2026-12-21 · D 课程分析与知识点分值组卷
+
+基于 e2fd60b 的 feature/python-paper-learning-contracts，覆盖 FR-PG 和 FR-LA。D 内部增加 Java 快照转换、A 检索与 B 先修查询编排、知识点分值与比例约束、独立复核和样例。未更改公共 Schema 或 HTTP 路由。教师端字段、作答补充信息与真实授权仍待确认。详见[D 接口清单](../contracts/python-d-module-contract.md)。
+
+## 2026-12-21 · D 模块返回适配与异常处理
+
+D 模块补充组卷 questionIds 和个人学情 report.full 返回转换，增加无解、空记录、数据越界和图谱变化验证。先修成环时整份报告暂停因果推断。详见[D 接口清单](../contracts/python-d-module-contract.md)。未新增公共路由，正式学生授权及教师约束仍待对接。
+
+
+## D 模块 · 新版学生学情样例 · 2026-12-21
+
+新增 D 内部学生学情读取入口，支持同卷多次考试、逐题得分与耗时、得分率和正确率分开显示。仅本地样例验证，未改公共接口或接入线上 Java。
+
+
+## D 模块 · 新版个人学情与课程资料
+基于 e2fd60b 本地工作区，java_analysis.py 增加 analyze_with_resources，使用已有课程工作流串联 B 图谱和 A 检索。补充多次考试、判分缺失、汇总不一致和权限测试，新增合成 JSON 与公共模型兼容审核稿。未变更公共接口。等待平台审核和真实联调。
+
+## 2026-12-21 · D 教师智能组卷
+
+基线 e2fd60b，本地分支 feature/python-paper-learning-contracts。新增 schemas/teacher_paper.py、api/teacher_paper.py、教师快照转换、合成夹具和 HTTP 测试，更新[公共契约](../contracts/java-python-five-operations.md#教师组卷扩展)。默认应用和学生模型未修改。已在本地独立进程验证，实际 Java 地址和服务授权仍需联调。
+
+## 2026-12-24 · D 统一应用
+
+个人分支快进到 3de3a20。按 EduAiPythonClient 配置增加教师组卷和学情分析可选路由、新版学生模型、分课程汇总及 HTTP 测试。默认开关关闭，旧学生组卷路径保留。[公共契约](../contracts/java-python-five-operations.md#教师组卷扩展)记录启动及兼容边界。待真实 Java 进程联调和服务权限配置。
+
+## 2026-12-24 · D 与 Java 客户端联调
+
+使用仓库 3de3a20 的 EduAiPythonClient 对本机统一服务完成 HTTP 验证。教师入口已对齐 EduAiService 整数分折算与零分归属，补充 4 个测试和公共契约。未改动 Java 源码。待测试环境验证真实题库、作答记录、认证与限流。

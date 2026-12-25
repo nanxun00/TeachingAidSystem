@@ -1,0 +1,73 @@
+{
+  "drafts": [
+    {
+      "paperDraftId": "93e62aed-9cb3-5cf0-98cd-097a308161df",
+      "courseId": "course-fixture",
+      "candidateSetVersion": "snapshot-1",
+      "variantIndex": 1,
+      "selectedQuestionIds": [
+        "q-queue",
+        "q-stack"
+      ],
+      "selectedQuestions": [
+        {
+          "questionId": "q-queue",
+          "questionType": "short",
+          "score": 5.0,
+          "difficulty": "medium",
+          "knowledgePointIds": [
+            "kp-queue"
+          ],
+          "active": true,
+          "courseId": "course-fixture"
+        },
+        {
+          "questionId": "q-stack",
+          "questionType": "single",
+          "score": 5.0,
+          "difficulty": "medium",
+          "knowledgePointIds": [
+            "kp-stack"
+          ],
+          "active": true,
+          "courseId": "course-fixture"
+        }
+      ],
+      "totalScore": 10.0,
+      "durationMinutes": 30,
+      "constraintCheck": {
+        "totalScoreSatisfied": true,
+        "typeCountsSatisfied": true,
+        "knowledgeCoverageSatisfied": true,
+        "candidateMembershipSatisfied": true,
+        "noDuplicateQuestions": true,
+        "overlapSatisfied": true,
+        "actualTotalScore": 10.0,
+        "actualTypeCounts": {
+          "short": 1,
+          "single": 1
+        },
+        "actualDifficultyRatio": {
+          "medium": 1.0
+        },
+        "coveredKnowledgePointIds": [
+          "kp-queue",
+          "kp-stack"
+        ],
+        "actualKnowledgePointScores": {}
+      },
+      "algorithmName": "deterministic_depth_first",
+      "algorithmVersion": "1.0.0",
+      "randomSeed": null
+    }
+  ],
+  "diagnostic": {
+    "feasible": true,
+    "hardConstraintViolations": [],
+    "softConstraintWarnings": [],
+    "missingKnowledgePoints": [],
+    "candidateShortages": {},
+    "relaxationSuggestions": [],
+    "diagnosticSummary": "已生成 1 套草稿，所有硬约束均通过复核。"
+  }
+}
