@@ -23,7 +23,7 @@ PROJECT = "teaching-aid-java"
 CONTAINER = "teaching-aid-java-backend"
 INSTALLED_CODE = ("deploy.sh", "engine.py", "protocol.py", "image.py", "receive",
                   "database.py", "database.sql", "database.baseline")
-INSTALLED_FILES = INSTALLED_CODE + ("allowed_signers", "target", "compose.yaml", "release-compose.yaml")
+INSTALLED_FILES = INSTALLED_CODE + ("mysql-ca.pem", "allowed_signers", "target", "compose.yaml", "release-compose.yaml")
 STATE_FILES = ("deploy.lock", "pending.json", "image.env", "backups/image.env", "bootstrap.sha",
                "database.cnf")
 AUTHORIZATION = "authorization.json"
@@ -63,6 +63,13 @@ def _trusted_file(path, owner, private=False, mode=None):
     else:
         _require(not st.st_mode & (0o077 if private else 0o022), "untrusted installation")
     _no_acl(path)
+    return st
+
+
+def _check_trust_store(path, owner=0):
+    # Public CA certificates only. The unprivileged JVM needs read access.
+    st = _trusted_file(path, owner, mode=0o644)
+    _require(st.st_size > 0, "invalid MySQL trust store")
 
 
 def _check_search_path(cd):
@@ -102,8 +109,7 @@ def installation(cd=CD, owner=0, data_owner=10001, incoming_owner=None, top=None
             continue
         _trusted_file(path, owner, private=True)
     _trusted_file(cd.parent / "java.env", owner, private=True)
-    # Public CA certificates only. The unprivileged JVM needs read access.
-    _trusted_file(cd.parent / "mysql-trust.p12", owner, mode=0o644)
+    _check_trust_store(cd.parent / "mysql-trust.p12", owner)
     for name in ("data", "logs"):
         path = cd.parent / name
         st = path.lstat()
@@ -329,6 +335,14 @@ class Docker:
     def _config(self, version):
         cfg = json.loads(self.compose(version, "config", "--format", "json"))
         service = cfg["services"]["backend"]
+        trust = self.cd.parent / "mysql-trust.p12"
+        _check_trust_store(trust)
+        mounts = [v for v in service.get("volumes", []) if v.get("target") == "/app/mysql-trust.p12"]
+        require(len(mounts) == 1 and mounts[0].get("type") == "bind"
+                and mounts[0].get("source") == str(trust)
+                and mounts[0].get("read_only") is True
+                and mounts[0].get("bind", {}).get("create_host_path") is False,
+                "invalid MySQL trust store mount")
         port, = service["ports"]
         env = service["environment"]
         validate_origin(env)
@@ -383,6 +397,7 @@ class Docker:
         return data
 
     def up(self, version):
+        self.config(version)
         self.live()
         require(self.image_id(version) == version["image_id"], "local image changed")
         self.compose(version, "up", "-d", "--no-deps", "--no-build", "--pull", "never",

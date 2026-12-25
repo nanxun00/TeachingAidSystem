@@ -31,9 +31,10 @@ def install():
     run("install", "-m600", "cd/database.py", "cd/database.sql", "cd/database.baseline", CD)
     for name in ("compose.yaml", "release-compose.yaml"):
         run("install", "-m600", "compose.yaml", CD / name)
+    (CD / "mysql-ca.pem").touch(mode=0o600)
     (CD / "target").write_text("teaching-aid-java\nbackend\n")
     (CD.parent / "java.env").touch()
-    (CD.parent / "mysql-trust.p12").touch()
+    (CD.parent / "mysql-trust.p12").write_bytes(b"fixture")
     (CD.parent / "mysql-trust.p12").chmod(0o644)
     (CD / "authorization.json").write_bytes(fixture.p.canonical({"enabled": True}))
     run("install", "-m440", "cd/java.sudoers", "/etc/sudoers.d/teaching-aid-java-cd")
