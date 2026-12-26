@@ -1294,21 +1294,24 @@ class RenderedTrustStore(unittest.TestCase):
         return self.docker.config(self.version)
 
     def test_valid_mount(self):
+        # Compose 2.40.3 omits create_host_path=false from rendered JSON.
+        self.assertEqual(self.render([dict(self.mount, bind={})]), self.env)
+        self.docker.compose.assert_called_once_with(self.version, "config", "--format", "json")
         self.assertEqual(self.render([self.mount]), self.env)
         self.docker.compose.assert_called_once_with(self.version, "config", "--format", "json")
 
     def test_missing_store(self):
         self.trust.unlink()
-        self.assertRaises(FileNotFoundError, self.render, [self.mount])
+        self.assertRaises(FileNotFoundError, self.render, [dict(self.mount, bind={})])
 
     def test_empty_store(self):
         self.trust.write_bytes(b"")
-        self.assertRaisesRegex(ValueError, "invalid MySQL trust store", self.render, [self.mount])
+        self.assertRaisesRegex(ValueError, "invalid MySQL trust store", self.render, [dict(self.mount, bind={})])
 
     def test_invalid_rendered_mounts(self):
         for change in (dict(source="/tmp/mysql-trust.p12"), dict(target="/app/other.p12"),
                        dict(read_only=False), dict(bind={"create_host_path": True}),
-                       dict(bind={}), dict(type="volume")):
+                       dict(bind=None), dict(type="volume")):
             with self.subTest(change=change):
                 self.assertRaisesRegex(ValueError, "trust store mount", self.render,
                                        [dict(self.mount, **change)])

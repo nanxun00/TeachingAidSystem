@@ -345,7 +345,8 @@ class Docker:
         require(len(mounts) == 1 and mounts[0].get("type") == "bind"
                 and mounts[0].get("source") == str(trust)
                 and mounts[0].get("read_only") is True
-                and mounts[0].get("bind", {}).get("create_host_path") is False,
+                and isinstance(mounts[0].get("bind"), dict)
+                and mounts[0]["bind"].get("create_host_path", False) is False,
                 "invalid MySQL trust store mount")
         port, = service["ports"]
         env = service["environment"]
