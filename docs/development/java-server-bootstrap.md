@@ -200,6 +200,12 @@ getfacl -p / /opt /opt/teaching-aid
 docker compose version
 ```
 
+### 统一安装清单
+
+首装和升级都从批准的 root 独占只读副本运行 [admin.py](../../deploy/java-backend/admin.py)。该工具留在审核副本中。它按 engine.INSTALLED_CODE 安装程序，将同一份 compose.yaml 安装为两份模板，核对现场提供的 allowed_signers、target 和 mysql-ca.pem，最后运行完整 installation()。禁止复制整个 cd/ 或使用 *.py。runner.py 仅供 Actions 使用。任何失败都保持授权关闭，按备份清单恢复，校验通过前禁止交付。
+
+运行前独立核对批准提交和工具摘要。使用全新、无字节码缓存的审核树，保持 admin.py、cd 下的文件和全部父目录归 root 所有，禁止组和其他用户写入及符号链接。工具会在导入维护模块前检查目录链和文件权限。维护工具仅允许管理员从受信副本直接调用，禁止给 SSH 交付账号添加该工具的 sudo 权限。
+
 ### 首次安装
 
 先把批准提交的只读审核副本放入 root 控制的 /root/java-reviewed/完整提交号/ 下，核对目录链、来源、文件摘要和 ACL，设置 SHA。SRC 指向审核副本的 deploy/java-backend，A 单独保存服务器专用材料。另备 root 专属 /root/java-approved 目录，含已核验的 allowed_signers、java.env、database.cnf、mysql-ca.pem 和 mysql-trust.p12。按[数据库传输策略](java-database-deployment-risk.md#mysql-传输策略)核对公共 CA 指纹、有效期及 P12 条目。生产地址固定为 `DB_HOST=192.168.3.116`、`DB_PORT=5010`。不要从 hit 可写位置安装。以下 Bash 块不登记登录密钥，不启用授权。
@@ -232,14 +238,12 @@ install -d -g hit -m 0750 "$C"
 install -d -o hit -g hit -m 0700 "$C/incoming"
 install -d -m 0700 "$C"/{backups,logs,releases,consumed}
 install -d -o 10001 -g 10001 -m 0750 "$J"/{data,logs}
-install -g hit -m 0750 "$SRC"/cd/{receive,deploy.sh} "$C/"
-install -g hit -m 0640 "$SRC"/cd/{protocol,engine,image}.py "$C/"
-install -m 0600 "$SRC"/cd/database.{py,sql,baseline} "$SRC/compose.yaml" "$A"/{database.cnf,allowed_signers} "$C/"
+install -m 0600 "$A"/{database.cnf,allowed_signers} "$C/"
 install -m 0600 "$A/mysql-ca.pem" "$C/"  # 仅首装
 install -o root -g root -m 0644 "$A/mysql-trust.p12" "$J/"
-install -m 0600 "$SRC/compose.yaml" "$C/release-compose.yaml"
 install -m 0600 "$A/java.env" "$J/"
 printf '%s\n' teaching-aid-java backend > "$C/target"
+/usr/bin/python3 -IB "$SRC/admin.py" init
 getfacl -Rp "$J"
 install -m 0440 "$SRC/cd/java.sudoers" "$S"
 visudo -c
@@ -250,6 +254,8 @@ sudo -l -U hit
 复核权限及 ACL 后，按第四节逐行登记 Java 登录公钥。仅当实际路径确认是 /home/hit/.ssh/authorized_keys 且已存在时，管理员可用受信编辑器打开 `/home/hit/.ssh/authorized_keys` 追加。检查原有行未改变，验证 Java 密钥不能执行 id 或建立转发，保留管理会话直至确认其他入口可用。不得在此次初始化创建 bootstrap.sha 或 authorization.json。
 
 ### 已有服务器升级
+
+旧容器退出时，先执行下文持锁检查并隔离已确认的 runner.py。保留隔离备份及路径，退出维护会话释放锁，再按[旧容器恢复](java-cd-operations.md#旧容器退出后的人工恢复)处理。复验健康后重新从持锁备份开始升级。禁止恢复 runner.py 到受检目录。
 
 先关闭 `JAVA_CD_ENABLED` 并按[运行手册](java-cd-operations.md#服务器端部署授权启停与紧急停止)原子关闭服务器授权，等待在途任务结束。保留管理会话。以下各块由 root 在同一专用 Bash 会话依次执行，预先设置批准的完整 SHA，将对应只读审核副本放在 `/root/java-reviewed/$SHA/`。核实 SRC 下的源码和模板均来自同版批准提交，A 仅存放独立审批的现场材料。先确认目录链、现有文件及锁符合权限表，检查 ACL、磁盘、健康镜像 ID、摘要及可回退性。停止接收新上传，确保没有在用的 receive 进程。保持原有 java.env、SSH、sudoers、签名公钥及事务记录。
 
@@ -301,6 +307,20 @@ check_private_file "$L"
 test "$L" -ef "/proc/$$/fd/9"
 test ! -e "$C/pending.json"
 test ! -L "$C/pending.json"
+# 若唯一额外项为已核实的 Actions 副本，先移至白名单外，保留隔离路径。
+if test -e "$C/runner.py" || test -L "$C/runner.py"; then
+  test -f "$C/runner.py" && test ! -L "$C/runner.py" || exit 1
+  test "$(stat -c '%u:%h' "$C/runner.py")" = 0:1
+  # 以原安装版本为准。本次交付增加了计时，新版 Runner 字节会不同。
+  cmp "$C/runner.py" "${ORIGINAL_SRC:?原审批副本的 deploy/java-backend 路径}/cd/runner.py"
+  Q=$(mktemp -d "$J/java-cd-quarantine.XXXXXXXX")
+  printf '记录隔离路径 %s\n' "$Q"
+  cp -a "$C/runner.py" "$Q/runner.py.before"
+  cmp "$C/runner.py" "$Q/runner.py.before"
+  mv -T "$C/runner.py" "$Q/runner.py"
+  cmp "$Q/runner.py" "$Q/runner.py.before"
+  test ! -e "$C/runner.py"
+fi
 B=$(mktemp -d /root/java-bootstrap.XXXXXXXX)
 printf '记录本次备份目录 %s\n' "$B"
 mkdir "$B/cd"
@@ -380,16 +400,7 @@ PYCNF
 if ! cmp -s "$A/mysql-trust.p12" "$J/mysql-trust.p12"; then
   install -o root -g root -m 0644 "$A/mysql-trust.p12" "$J/"
 fi
-install -o root -g root -m 0600 "$SRC/compose.yaml" "$C/compose.yaml"
-install -o root -g root -m 0600 "$SRC/compose.yaml" "$C/release-compose.yaml"
-install -o root -g root -m 0600 "$SRC"/cd/database.{py,sql,baseline} "$C/"
-install -o root -g hit -m 0640 "$SRC"/cd/{engine,protocol,image}.py "$C/"
-install -o root -g hit -m 0750 "$SRC"/cd/{receive,deploy.sh} "$C/"
-for f in cd/{deploy.sh,receive,engine.py,protocol.py,image.py,database.py,database.sql,database.baseline}; do
-  cmp "$SRC/$f" "$J/$f"
-done
-cmp "$SRC/compose.yaml" "$C/compose.yaml"
-cmp "$SRC/compose.yaml" "$C/release-compose.yaml"
+/usr/bin/python3 -IB "$SRC/admin.py" upgrade
 cmp "$A/mysql-trust.p12" "$J/mysql-trust.p12"
 getfacl -p "$J/mysql-trust.p12" "$C/mysql-ca.pem" "$C/database.cnf"
 sync
@@ -567,7 +578,7 @@ sync
 
 ### 变更与发布顺序
 
-1. 保持部署授权关闭，确认无 pending 事务。以 #27 为起点，只需由 root 更新 `C/engine.py`（root:hit 0640，无 ACL），备份放在 C 外。与批准 SHA 的代码核对 SHA256，签名清单自动绑定新摘要。首次安装仍按上文安装同一版所有文件。保留 MySQL 8.0.46 准入、原数据库文件、SSH、sudoers、签名及状态记录。
+1. 保持部署授权关闭，确认无 pending 事务。由 root 依照[统一安装清单](#统一安装清单)首装或升级同一批准提交，核对签名清单和摘要，备份置于 C 外。保留 MySQL 8.0.46 准入、原数据库文件、SSH、sudoers、签名及状态记录。
 2. 在 `J/java.env` 中明确设置下列两行，替换成浏览器实际使用的小写 DNS 名或 IPv4 地址，禁止通配符、路径、结尾斜杠和查询串。不要改为 dev profile。Java 容器入口和 CD 都校验该组合。仅更改 URL 无法启用 HTTP。
 
    ```dotenv

@@ -9,6 +9,6 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
 DOCKER
 trap 'docker image rm "$tag"' EXIT
 tar -cf - cd/{receive,deploy.sh,protocol.py,engine.py,image.py,database.py,database.sql,database.baseline,runner.py,java.sudoers} \
-  compose.yaml tests/{test_cd.py,ssh_fixture.py} |
+  admin.py compose.yaml tests/{test_cd.py,ssh_fixture.py} |
   docker run --network none --rm -i "$tag" sh -ec \
-    'mkdir /fixture; cd /fixture; tar -xf -; python3 -B tests/ssh_fixture.py'
+    'mkdir /fixture; cd /fixture; tar --no-same-owner -xf -; chmod -R go-w cd compose.yaml; python3 -B tests/ssh_fixture.py'
