@@ -42,6 +42,20 @@ ROOT
 5. 检查镜像引用与 ID、Compose 归属、运行状态、重启次数和 Docker healthy。Docker 存活检查启动宽限 90 秒，每 15 秒检查一次，超时 5 秒，重试三次。部署使用约 180 秒轮询窗口，单次调用可跨过截止时间。宿主机分别 GET `http://127.0.0.1:18001/actuator/health/liveness` 和 `/actuator/health/readiness`，均需 200 且 JSON 仅含 status=UP。前者仅看 livenessState，后者还要求 readinessState、db、redis。AI 不在其中。
 6. 成功才原子写入健康状态、更新备份、记录上一版、清除事务并返回[精确回执](java-cd-protocol.md)。GitHub 必须同时取得零退出码和匹配回执。日志不得包含完整环境、令牌或凭据。
 
+### 旧容器退出后的人工恢复
+
+旧容器已退出且 image.env 存在时先停止排队交付。保留 image.env、backups/image.env、pending.json、consumed/、数据库、挂载和当前配置。存在 pending.json 时先走事务恢复。首次部署仅适用于没有当前记录和备份、没有同名容器且 bootstrap.sha 明确固定批准提交和镜像摘要的现场。禁止把故障版本当作首装处理。
+
+由运维关闭 GitHub 入口并将服务器 authorization.json 原子设为仅含 `{"enabled":false}` 加 LF（root:root 0600），等在途任务退出。先按[安装手册](java-server-bootstrap.md)核验目录、清除已核准的多余 runner.py、核对现场版本及备份。在**升级前**从 root 专属审批副本使用与现场兼容的维护工具（管理工具和它导入的模块取自同一批准修复副本），独立核准旧发布的完整提交号、镜像 ID、签名记录、旧模板及镜像可用性。先调查退出原因，确认原配置和旧版支持当前 MySQL 地址、证书 SAN、信任库及库结构。旧版无法兼容时停止，另行审批配置恢复或兼容版本方案。
+
+仅在运维明确同意重建已退出的旧 backend 容器后，由 root 执行以下命令。SRC 为批准的 deploy/java-backend 目录，两个参数来自独立的健康版本记录。命令会取得部署锁，要求当前及备份记录相同，校验 Compose 归属、退出状态、引用、本地镜像 ID、数据库只读准入，再以禁止拉取和构建的方式按原记录重建 backend。保留原始记录、持久化数据及配置。旧容器实例的本地可写层会被替换，事先保存所需诊断资料。
+
+```bash
+/usr/bin/python3 -IB "$SRC/admin.py" restore-exited "${APPROVED_COMMIT:?}" "${APPROVED_IMAGE_ID:?}"
+```
+
+失败时保持授权关闭，保留记录和日志。健康检查超时或重建失败后先检查实际容器状态，禁止自动重试或切换候选镜像。成功须再次确认 Docker healthy、重启数 0、liveness 与 readiness 均 UP。完成同版升级及双端 TLS 验收后再恢复授权和交付。正常提交和失败回滚仍由事务程序执行。
+
 ## 服务器端部署授权启停与紧急停止
 
 服务器端授权独立于 GitHub 仓库变量 `JAVA_CD_ENABLED`，文件为 `/opt/teaching-aid/java-backend/cd/authorization.json`（root:root 0600）。默认不存在即关闭；必须同时满足 `JAVA_CD_ENABLED=true` 与服务器端 `{"enabled":true}` 才允许新部署。以下命令由 root 在可信控制台执行，写入同目录临时文件后原子替换并 `sync`（`.authorization.*` 临时名在受信清单允许范围内；残留时下次正常替换清理）。
@@ -101,7 +115,7 @@ sync
 ## 离线导入故障与升级
 
 - Docker 29.1.3 传统 overlay2 不接受只有 OCI 索引的归档。即使导入成功，离线加载的 RepoDigests 也可能为空。不要切换共享 Docker 后端，不要通过拉取或改标签修复。
-- 升级前关闭 Java CD 和服务器授权，确认无在途交付或未决事务。管理员在受信目录外备份，按初始化清单安装同一批准提交的 `cd/engine.py`、`cd/image.py`，将生产模板同时安装为 `cd/compose.yaml`、`cd/release-compose.yaml`。核对属主、权限、ACL 和文件摘要。Runner 端的 runner.py 不安装到服务器。无需在 java.env 中配置 JAVA_IMAGE_REF。
+- 升级前关闭 Java CD 和服务器授权，确认无在途交付或未决事务。管理员在受信目录外备份，按[统一安装清单](java-server-bootstrap.md#统一安装清单)安装全部同版程序与模板。核对属主、权限、ACL 和文件摘要。Runner 端的 runner.py 不安装到服务器。无需在 java.env 中配置 JAVA_IMAGE_REF。
 - 失败日志中 compose-config、database-admission、oci-archive、image-load、image-inspect、container-start、health-check 分别定位配置、准入、归档、加载、镜像查询与校验、启动、探针。回退阶段另标 rollback-start 或 rollback-health。事务前失败可能只有 Actions stderr 和 consumed 记录。保留消费记录，禁止重放。首装按新 main 发布重新核准 bootstrap.sha，不复用旧任务。
 - 独立复验使用两台临时 Docker 29.1.3 DinD 测试实例，分别使用传统 overlay2 和 containerd。仅在可销毁的本地测试环境运行，镜像为 docker:29.1.3-dind、网络 none、无宿主目录绑定，外层需有静态编译工具链。对各实例运行 `JAVA_TEST_DIND=<容器ID> python3 -B deploy/java-backend/tests/image_import.py`。结束后移除测试实例及其专属匿名卷。
 

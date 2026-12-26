@@ -1,4 +1,5 @@
 """No production paths, SSH connections, Docker daemon or database required."""
+from contextlib import redirect_stderr, redirect_stdout
 import errno
 import fcntl
 import io
@@ -19,6 +20,8 @@ import engine
 import image
 import protocol as p
 import runner
+sys.path.insert(0, str(BASE))
+import admin
 
 SHA = "a" * 40
 OLD = "b" * 40
@@ -50,6 +53,7 @@ class Package(unittest.TestCase):
                                   rootfs=dict(type="layers", diff_ids=[image.digest(b"layer")]),
                                   config={"User": "10001:10001", "Labels": labels}))
         blobs = {image.digest(b): b for b in (config, b"layer")}
+        self.blobs = blobs
         conf, layer = [dict(size=len(v), digest=k) for k, v in blobs.items()]
         self.raw = p.canonical(dict(schemaVersion=2, mediaType=image.TYPES[0], config=conf, layers=[layer]))
         self.digest = image.digest(self.raw)
@@ -238,6 +242,113 @@ class Package(unittest.TestCase):
             client.return_value.open.side_effect = [token, response]
             self.assertRaisesRegex(ValueError, "SHA tag", runner.prepare, self.cd / "download",
                                    SHA, TASK, image.digest(b"other"), "fixture", "fixture")
+
+    def test_runner_round_trip_without_server_runner(self):
+        folder = self.cd / "download"
+        token = io.BytesIO(b'{"token":"fixture"}')
+        manifest = io.BytesIO(self.raw)
+        manifest.headers = {"Docker-Content-Digest": self.digest}
+        with patch.object(runner, "build_opener") as client, patch.object(subprocess, "run") as git:
+            client.return_value.open.side_effect = [token, manifest, *map(io.BytesIO, self.blobs.values())]
+            git.side_effect = lambda cmd, stdout, **kw: stdout.write((SHA + "\n").encode())
+            runner.prepare(folder, SHA, TASK, self.digest, "fixture", "private-token")
+        runner.sign(folder, self.key.read_text())
+        self.assertFalse((self.cd / "runner.py").exists())
+        key = self.cd / "login"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
+        run = subprocess.run
+
+        def dispatch(cd, sha, task, packet):
+            dest = cd / "verified"
+            dest.mkdir()
+            p.unpack(packet, folder=dest)
+            p.verify(dest, cd, sha, task)
+
+        def local(cmd, **kwargs):
+            if cmd[0] != "ssh":
+                return run(cmd, **kwargs)
+            p.receive(cmd[-1], kwargs["stdin"], self.cd, dispatch)
+            return subprocess.CompletedProcess(cmd, 0, receipt)
+
+        receipt = f"VERIFIED {TASK} {SHA} {self.digest}\n".encode()
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(subprocess, "run", side_effect=local), redirect_stderr(err), redirect_stdout(out):
+            runner.deliver(folder, SHA, TASK, self.digest, "local.invalid", "22", "hit", "", key.read_text())
+        self.assertEqual(out.getvalue().encode(), receipt)
+        log = err.getvalue()
+        for marker in ("packet-ready", "ssh-start", "receive-start", "upload-complete", "eof",
+                       "receive-complete", "dispatch-end", "ssh-end"):
+            self.assertIn("java-cd " + marker, log)
+        for name in p.LIMITS:
+            self.assertIn(f"received {name} bytes={(folder / name).stat().st_size} sha256=ok hash_ms=", log)
+        for secret in ("private-token", "PRIVATE KEY", self.digest, "local.invalid"):
+            self.assertNotIn(secret, log)
+
+    def test_manual_restore_preserves_baseline(self):
+        self.authorize(False)
+        engine.atomic(self.cd / "backups/image.env", self.previous)
+        self.docker.live.return_value = {
+            "State": {"Status": "exited"}, "Image": self.previous["image_id"],
+            "Config": {"Image": engine.image_ref(self.previous)}}
+        before = self.state.read_bytes()
+        admin.restore(self.cd, self.docker, OLD, self.previous["image_id"])
+        self.assertEqual([call[0] for call in self.docker.method_calls],
+                         ["live", "image_id", "admit", "up", "healthy"])
+        self.docker.healthy.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            admin.restore(self.cd, self.docker, OLD, self.previous["image_id"])
+        self.assertEqual(self.state.read_bytes(), before)
+        self.assertEqual((self.cd / "backups/image.env").read_bytes(), before)
+        self.assertFalse(self.record().exists())
+
+    def test_manual_restore_fails_closed(self):
+        def restore():
+            admin.restore(self.cd, self.docker, OLD, self.previous["image_id"])
+
+        self.assertRaises(ValueError, restore)
+        self.authorize(False)
+        self.assertRaises(ValueError, restore)
+        engine.atomic(self.cd / "backups/image.env", self.previous)
+        self.journal.touch()
+        self.assertRaises(ValueError, restore)
+        self.journal.unlink()
+        self.docker.live.return_value = {"State": {"Status": "running"}}
+        self.assertRaises(ValueError, restore)
+        self.assertRaises(ValueError, admin.restore, self.cd, self.docker, SHA, self.previous["image_id"])
+        (self.cd / "compose.yaml").write_text("drift")
+        self.assertRaisesRegex(ValueError, "template", restore)
+        self.docker.up.assert_not_called()
+
+    def test_restore_refuses_missing_image_and_failed_database_admission(self):
+        self.authorize(False)
+        engine.atomic(self.cd / "backups/image.env", self.previous)
+        self.docker.live.return_value = {
+            "State": {"Status": "exited"}, "Image": self.previous["image_id"],
+            "Config": {"Image": engine.image_ref(self.previous)}}
+        self.docker.image_id.return_value = image.digest(b"wrong")
+        self.assertRaises(ValueError, admin.restore, self.cd, self.docker, OLD, self.previous["image_id"])
+        self.docker.admit.assert_not_called()
+        self.docker.image_id.return_value = self.previous["image_id"]
+        self.docker.admit.side_effect = ValueError("database admission failed")
+        self.assertRaisesRegex(ValueError, "admission failed", admin.restore,
+                               self.cd, self.docker, OLD, self.previous["image_id"])
+        self.docker.up.assert_not_called()
+
+        self.docker.admit.side_effect = lambda version: self.authorize(True)
+        self.assertRaisesRegex(ValueError, "disable deployment", admin.restore,
+                               self.cd, self.docker, OLD, self.previous["image_id"])
+        self.docker.up.assert_not_called()
+
+    def test_corrupt_frame_reports_failure_without_dispatch(self):
+        data = bytearray(self.wire.getvalue())
+        data[-1] ^= 1
+        dispatch = Mock()
+        log = io.StringIO()
+        with redirect_stderr(log), self.assertRaisesRegex(ValueError, "corrupt frame"):
+            p.receive(COMMAND, io.BytesIO(data), self.cd, dispatch)
+        self.assertIn("sha256=failed", log.getvalue())
+        self.assertNotIn("upload-complete", log.getvalue())
+        dispatch.assert_not_called()
 
     def test_receipt_required(self):
         key = self.cd / "login"
@@ -1461,6 +1572,46 @@ class Installation(unittest.TestCase):
         path.unlink()
         path.symlink_to(self.base / "java.env")
         self.rejected()
+
+    def test_shared_install_manifest(self):
+        site = {"allowed_signers", "target", "mysql-ca.pem"}
+        for name in set(engine.INSTALLED_FILES) - site:
+            (self.cd / name).unlink()
+        (self.cd / "database.cnf").touch(mode=0o600)
+        before = set(self.cd.iterdir())
+        trusted = engine._trusted_file
+        run = subprocess.run
+
+        def local_install(cmd, **kwargs):
+            self.assertEqual(cmd[0], "/usr/bin/install")
+            return run([cmd[0], *cmd[5:]], **kwargs)
+
+        # Exercise real install and installation() using only the test account.
+        install_check = engine.installation
+
+        def verify_install(cd):
+            install_check(cd, owner=self.owner, data_owner=self.owner, incoming_owner=self.owner, top=self.base)
+
+        def trusted_file(path, uid, **kw):
+            return trusted(path, self.owner, **kw)
+
+        with patch.object(engine, "_trusted_file", side_effect=trusted_file), \
+                patch.object(engine, "installation", side_effect=verify_install), \
+                patch.object(subprocess, "run", side_effect=local_install):
+            for phase in ("init", "upgrade"):
+                with self.subTest(phase=phase):
+                    if phase == "upgrade":
+                        (self.cd / "engine.py").write_text("stale")
+                    admin.install(BASE, self.cd)
+                    self.assertEqual(set(self.cd.iterdir()), before | {self.cd / n for n in engine.INSTALLED_FILES})
+                    self.assertEqual(p.approved(self.cd), p.approved(BASE / "cd", BASE / "compose.yaml"))
+                    self.assertFalse((self.cd / "runner.py").exists())
+            for unexpected in ("runner.py", "backup.py", "cd.bak"):
+                extra = self.cd / unexpected
+                extra.touch()
+                with self.assertRaisesRegex(ValueError, "unexpected installation entry"):
+                    admin.install(BASE, self.cd)
+                extra.unlink()
 
     def test_trusted_installation_accepted(self):
         self.install()

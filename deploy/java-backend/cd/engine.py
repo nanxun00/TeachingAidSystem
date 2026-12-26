@@ -116,6 +116,10 @@ def installation(cd=CD, owner=0, data_owner=10001, incoming_owner=None, top=None
         _require(stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode)
                  and st.st_uid == data_owner, "invalid data or log mount")
     _require((cd / "target").read_text().splitlines() == [PROJECT, "backend"], "wrong target")
+    check_entries(cd, owner)
+
+
+def check_entries(cd, owner=0):
     allowed = set(INSTALLED_FILES) | {"releases", "backups", "logs", "consumed", "incoming",
                                       "deploy.lock", "pending.json", "image.env", "bootstrap.sha",
                                       "database.cnf", AUTHORIZATION}
