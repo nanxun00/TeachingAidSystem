@@ -101,6 +101,7 @@ def test_learning_plan_handles_prerequisite_cycles_without_claiming_causality() 
     ))
     assert [step.knowledge_point_id for step in report.learning_plan.steps] == ["kp-a", "kp-b"]
     assert report.learning_plan.warnings
+    assert not any(f.possible_upstream_cause for f in report.prerequisite_findings)
 
 
 def test_resources_and_practices_are_only_recommended_for_explicit_point_matches() -> None:

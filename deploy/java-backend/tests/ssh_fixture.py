@@ -26,15 +26,24 @@ def install():
     run("install", "-d", "-m700", "-o", "hit", "-g", "hit", CD / "incoming")
     for name in ("logs", "backups", "releases", "consumed"):
         (CD / name).mkdir()
-    run("install", "-g", "hit", "-m750", "cd/receive", "cd/deploy.sh", CD)
-    run("install", "-g", "hit", "-m640", "cd/protocol.py", "cd/engine.py", "cd/image.py", CD)
-    run("install", "-m600", "cd/database.py", "cd/database.sql", "cd/database.baseline", CD)
-    for name in ("compose.yaml", "release-compose.yaml"):
-        run("install", "-m600", "compose.yaml", CD / name)
+    (CD / "allowed_signers").write_text("fixture\n")
+    (CD / "database.cnf").touch(mode=0o600)
+    (CD / "mysql-ca.pem").touch(mode=0o600)
     (CD / "target").write_text("teaching-aid-java\nbackend\n")
     (CD.parent / "java.env").touch()
-    (CD.parent / "mysql-trust.p12").touch()
+    (CD.parent / "mysql-trust.p12").write_bytes(b"fixture")
     (CD.parent / "mysql-trust.p12").chmod(0o644)
+    Path("admin.py").chmod(0o600)
+    module = Path("cd/engine.py")
+    saved = module.read_bytes()
+    module.write_bytes(b'raise RuntimeError("untrusted module executed")\n')
+    module.chmod(0o666)
+    denied = subprocess.run(["python3", "-IB", "admin.py", "init"], capture_output=True, timeout=15)
+    if denied.returncode == 0 or b"unsafe maintenance source file" not in denied.stderr:
+        raise AssertionError("root must check the source before importing engine")
+    module.write_bytes(saved)
+    module.chmod(0o644)
+    run("python3", "-IB", "admin.py", "init")
     (CD / "authorization.json").write_bytes(fixture.p.canonical({"enabled": True}))
     run("install", "-m440", "cd/java.sudoers", "/etc/sudoers.d/teaching-aid-java-cd")
     run("visudo", "-c")
@@ -76,6 +85,25 @@ class Ssh(unittest.TestCase):
         self.assertFalse((CD / "deploy.lock").exists())
         (CD / "allowed_signers").write_bytes(b"")
         denied(fixture.COMMAND, pkg.wire.getvalue(), b"deployment failed: CalledProcessError")
+        lock_inode = (CD / "deploy.lock").stat().st_ino
+        def upgrade():
+            return subprocess.run(["bash", "-ec",
+                                   'exec 9<>"$1/deploy.lock"; flock -n 9; python3 -IB admin.py upgrade',
+                                   "fixture", CD], capture_output=True, timeout=20)
+
+        self.assertNotEqual(upgrade().returncode, 0)
+        (CD / "authorization.json").write_bytes(fixture.p.canonical({"enabled": False}))
+        (CD / "runner.py").touch()
+        self.assertIn(b"unexpected installation entry", upgrade().stderr)
+        (CD / "runner.py").unlink()
+        (CD / "pending.json").touch()
+        self.assertNotEqual(upgrade().returncode, 0)
+        (CD / "pending.json").unlink()
+        result = upgrade()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((CD / "deploy.lock").stat().st_ino, lock_inode)
+        self.assertFalse((CD / "runner.py").exists())
+        (CD / "authorization.json").write_bytes(fixture.p.canonical({"enabled": True}))
         (CD / "allowed_signers").write_bytes(pkg.signers.read_bytes())
         (CD / "bootstrap.sha").write_text(fixture.SHA + " " + pkg.digest)
         # A legitimate session must pass sudo and SSHSIG verification, then stop at

@@ -23,7 +23,7 @@ PROJECT = "teaching-aid-java"
 CONTAINER = "teaching-aid-java-backend"
 INSTALLED_CODE = ("deploy.sh", "engine.py", "protocol.py", "image.py", "receive",
                   "database.py", "database.sql", "database.baseline")
-INSTALLED_FILES = INSTALLED_CODE + ("allowed_signers", "target", "compose.yaml", "release-compose.yaml")
+INSTALLED_FILES = INSTALLED_CODE + ("mysql-ca.pem", "allowed_signers", "target", "compose.yaml", "release-compose.yaml")
 STATE_FILES = ("deploy.lock", "pending.json", "image.env", "backups/image.env", "bootstrap.sha",
                "database.cnf")
 AUTHORIZATION = "authorization.json"
@@ -63,6 +63,13 @@ def _trusted_file(path, owner, private=False, mode=None):
     else:
         _require(not st.st_mode & (0o077 if private else 0o022), "untrusted installation")
     _no_acl(path)
+    return st
+
+
+def _check_trust_store(path, owner=0):
+    # Public CA certificates only. The unprivileged JVM needs read access.
+    st = _trusted_file(path, owner, mode=0o644)
+    _require(st.st_size > 0, "invalid MySQL trust store")
 
 
 def _check_search_path(cd):
@@ -102,14 +109,17 @@ def installation(cd=CD, owner=0, data_owner=10001, incoming_owner=None, top=None
             continue
         _trusted_file(path, owner, private=True)
     _trusted_file(cd.parent / "java.env", owner, private=True)
-    # Public CA certificates only. The unprivileged JVM needs read access.
-    _trusted_file(cd.parent / "mysql-trust.p12", owner, mode=0o644)
+    _check_trust_store(cd.parent / "mysql-trust.p12", owner)
     for name in ("data", "logs"):
         path = cd.parent / name
         st = path.lstat()
         _require(stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode)
                  and st.st_uid == data_owner, "invalid data or log mount")
     _require((cd / "target").read_text().splitlines() == [PROJECT, "backend"], "wrong target")
+    check_entries(cd, owner)
+
+
+def check_entries(cd, owner=0):
     allowed = set(INSTALLED_FILES) | {"releases", "backups", "logs", "consumed", "incoming",
                                       "deploy.lock", "pending.json", "image.env", "bootstrap.sha",
                                       "database.cnf", AUTHORIZATION}
@@ -329,6 +339,15 @@ class Docker:
     def _config(self, version):
         cfg = json.loads(self.compose(version, "config", "--format", "json"))
         service = cfg["services"]["backend"]
+        trust = self.cd.parent / "mysql-trust.p12"
+        _check_trust_store(trust)
+        mounts = [v for v in service.get("volumes", []) if v.get("target") == "/app/mysql-trust.p12"]
+        require(len(mounts) == 1 and mounts[0].get("type") == "bind"
+                and mounts[0].get("source") == str(trust)
+                and mounts[0].get("read_only") is True
+                and isinstance(mounts[0].get("bind"), dict)
+                and mounts[0]["bind"].get("create_host_path", False) is False,
+                "invalid MySQL trust store mount")
         port, = service["ports"]
         env = service["environment"]
         validate_origin(env)
@@ -383,6 +402,7 @@ class Docker:
         return data
 
     def up(self, version):
+        self.config(version)
         self.live()
         require(self.image_id(version) == version["image_id"], "local image changed")
         self.compose(version, "up", "-d", "--no-deps", "--no-build", "--pull", "never",
@@ -555,6 +575,26 @@ def deploy(cd, docker, sha, task, stream):
             print(f"VERIFIED {task} {sha} {meta['image_digest']}", flush=True)
 
 
+def failure_message(error):
+    phase = getattr(error, "deployment_stage", "transaction")
+    message = f"Java deployment failed: {type(error).__name__} [{phase}]"
+    if phase == "database-admission" and isinstance(error, ValueError) and str(error).startswith("database admission "):
+        return message + " " + str(error)
+    if phase != "transaction":
+        return message
+    # Only reviewed code locations cross SSH. Skip require() to identify its caller.
+    trace = error.__traceback__
+    locations = []
+    while trace:
+        frame = trace.tb_frame
+        code = frame.f_code
+        if frame.f_globals is globals() or frame.f_globals is vars(sys.modules["protocol"]):
+            if code.co_name not in ("require", "<module>"):
+                locations.append(f"{Path(code.co_filename).name}:{code.co_name}:{trace.tb_lineno}")
+        trace = trace.tb_next
+    return " ".join([message, *locations])
+
+
 if __name__ == "__main__":
     os.umask(0o077)
     for signum in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGALRM):
@@ -564,6 +604,4 @@ if __name__ == "__main__":
         loaded_from(CD)
         deploy(CD, Docker(CD), sys.argv[1], sys.argv[2], sys.stdin.buffer)
     except Exception as error:
-        detail = str(error) if isinstance(error, ValueError) and str(error).startswith("database admission ") else ""
-        phase = getattr(error, "deployment_stage", "transaction")
-        sys.exit(f"Java deployment failed: {type(error).__name__} [{phase}]" + (" " + detail if detail else ""))
+        sys.exit(failure_message(error))

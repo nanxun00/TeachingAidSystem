@@ -75,7 +75,32 @@ class PaperGenerationService:
                 relaxation_suggestions=("请由教师或 Java 业务流程补充候选题或调整题型数量。",),
             ))
 
-        required = set(constraints.required_knowledge_point_ids)
+        targets_by_point = {
+            key: _score(value) for key, value in constraints.knowledge_point_scores.items()
+        }
+        targets_by_point.update({
+            key: target_score * _score(value)
+            for key, value in constraints.knowledge_point_ratios.items()
+        })
+        if sum(targets_by_point.values()) > target_score:
+            return PaperGenerationResult(diagnostic=ConstraintDiagnostic(
+                feasible=False, diagnostic_summary="知识点目标分值之和超过试卷总分。",
+            ))
+        scoring_points: dict[str, str] = {}
+        if targets_by_point:
+            for question in usable:
+                points = set(question.knowledge_point_ids)
+                owner = constraints.scoring_point_by_question.get(question.question_id)
+                if owner is None and len(points) == 1:
+                    owner = next(iter(points))
+                if owner not in points:
+                    return PaperGenerationResult(diagnostic=ConstraintDiagnostic(
+                        feasible=False,
+                        diagnostic_summary="请为候选题指定唯一且属于该题的计分知识点。",
+                        hard_constraint_violations=(question.question_id,),
+                    ))
+                scoring_points[question.question_id] = owner
+        required = set(constraints.required_knowledge_point_ids) | set(targets_by_point)
         available = {point for item in usable for point in item.knowledge_point_ids}
         missing = tuple(sorted(required - available))
         if missing:
@@ -107,6 +132,7 @@ class PaperGenerationService:
             selected: list[CandidateQuestion] = []
             selected_score = Decimal(0)
             selected_points: set[str] = set()
+            point_totals = dict.fromkeys(targets_by_point, Decimal(0))
             solution: list[CandidateQuestion] | None = None
             exhausted = False
             generated_sets = [set(d.selected_question_ids) for d in drafts]
@@ -124,6 +150,8 @@ class PaperGenerationService:
                     return False
                 slots = sum(remaining_types.values())
                 if slots == 0:
+                    if point_totals != targets_by_point:
+                        return False
                     if selected_score != target_score or not required.issubset(selected_points):
                         return False
                     ids = {item.question_id for item in selected}
@@ -139,6 +167,17 @@ class PaperGenerationService:
                     return True
                 if start >= len(ordered):
                     return False
+                if targets_by_point:
+                    remaining = target_score - selected_score
+                    if sum(targets_by_point.values()) - sum(point_totals.values()) > remaining:
+                        return False
+                    capacity = point_totals.copy()
+                    for candidate in ordered[start:]:
+                        point = scoring_points[candidate.question_id]
+                        if point in capacity and remaining_types[candidate.question_type]:
+                            capacity[point] += _score(candidate.score)
+                    if any(capacity[k] < v for k, v in targets_by_point.items()):
+                        return False
 
                 available_types = Counter(item.question_type for item in ordered[start:])
                 if any(available_types[kind] < count for kind, count in remaining_types.items()):
@@ -159,6 +198,11 @@ class PaperGenerationService:
                     item = ordered[index]
                     if remaining_types.get(item.question_type, 0) <= 0:
                         continue
+                    owner = scoring_points.get(item.question_id)
+                    if owner in point_totals:
+                        if point_totals[owner] + _score(item.score) > targets_by_point[owner]:
+                            continue
+                        point_totals[owner] += _score(item.score)
                     points_before = selected_points.copy()
                     remaining_types[item.question_type] -= 1
                     selected.append(item)
@@ -175,6 +219,8 @@ class PaperGenerationService:
                     if selected_score <= target_score and not exceeds_overlap and search(index + 1):
                         return True
                     selected_points.clear()
+                    if owner in point_totals:
+                        point_totals[owner] -= _score(item.score)
                     selected_points.update(points_before)
                     selected_score -= _score(item.score)
                     selected.pop()
@@ -212,7 +258,13 @@ class PaperGenerationService:
             ) if constraints.max_overlap_ratio is not None else True
             deviations = [abs(difficulty_ratio.get(key, 0.0) - value) for key, value in desired.items()]
             warnings = ("实际难度分布与目标比例存在偏差。",) if deviations and max(deviations) > 0.10 else ()
+            verified = dict.fromkeys(targets_by_point, Decimal(0))
+            for question in solution:
+                point = scoring_points.get(question.question_id)
+                if point in verified:
+                    verified[point] += _score(question.score)
             check = ConstraintCheck(
+                actual_knowledge_point_scores={k: float(v) for k, v in verified.items()},
                 total_score_satisfied=(
                     sum((_score(item.score) for item in solution), Decimal(0)) == target_score
                 ),
@@ -227,7 +279,7 @@ class PaperGenerationService:
                 covered_knowledge_point_ids=covered,
             )
             # Refuse any draft that fails a hard postcondition.
-            if not all((check.total_score_satisfied, check.type_counts_satisfied,
+            if verified != targets_by_point or not all((check.total_score_satisfied, check.type_counts_satisfied,
                         check.knowledge_coverage_satisfied, check.candidate_membership_satisfied,
                         check.no_duplicate_questions, check.overlap_satisfied)):
                 return PaperGenerationResult(drafts=tuple(drafts), diagnostic=ConstraintDiagnostic(
@@ -267,6 +319,12 @@ class PaperGenerationService:
     @staticmethod
     def _validate_constraints(constraints: PaperConstraint) -> list[str]:
         issues: list[str] = []
+        if constraints.knowledge_point_scores.keys() & constraints.knowledge_point_ratios.keys():
+            issues.append("同一知识点不能同时指定分值和比例。")
+        if any(v <= 0 for v in constraints.knowledge_point_scores.values()):
+            issues.append("知识点分值必须为正数。")
+        if any(not 0 < v <= 1 for v in constraints.knowledge_point_ratios.values()):
+            issues.append("知识点比例必须大于 0 且不超过 1。")
         if not constraints.question_count_by_type:
             issues.append("必须指定至少一种题型数量。")
         if any(count < 0 for count in constraints.question_count_by_type.values()):

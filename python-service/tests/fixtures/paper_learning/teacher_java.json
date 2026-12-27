@@ -1,0 +1,68 @@
+{
+  "request": {
+    "constraints": {
+      "courseId": "c01",
+      "candidateSetVersion": "demo-v1",
+      "totalScore": 10,
+      "durationMinutes": 30,
+      "questionCountByType": {
+        "single": 1,
+        "short": 1
+      },
+      "requiredKnowledgePointIds": [
+        "kp1",
+        "kp2"
+      ],
+      "knowledgePointScores": {
+        "kp1": 4
+      },
+      "knowledgePointRatios": {
+        "kp2": 0.6
+      },
+      "targetDifficultyRatio": {
+        "medium": 1
+      }
+    },
+    "candidates": [
+      {
+        "questionId": "q1",
+        "courseId": "c01",
+        "questionType": "single",
+        "score": 4,
+        "difficulty": "medium",
+        "knowledgePointIds": [
+          "kp1"
+        ],
+        "active": true
+      },
+      {
+        "questionId": "q2",
+        "courseId": "c01",
+        "questionType": "single",
+        "score": 5,
+        "difficulty": "medium",
+        "knowledgePointIds": [
+          "kp1"
+        ],
+        "active": true
+      },
+      {
+        "questionId": "q3",
+        "courseId": "c01",
+        "questionType": "short",
+        "score": 6,
+        "difficulty": "medium",
+        "knowledgePointIds": [
+          "kp2"
+        ],
+        "active": true
+      }
+    ]
+  },
+  "response": {
+    "questionIds": [
+      "q1",
+      "q3"
+    ]
+  }
+}

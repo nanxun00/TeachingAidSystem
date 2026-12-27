@@ -39,8 +39,8 @@ def check(cd, env):
     options = dict(line.split("=", 1) for line in lines[1:])
     require(len(options) == len(lines) - 1 and all(options.values())
             and options.keys() == {"user", "password", "ssl-ca"}
-            and options["ssl-ca"].startswith("/"),
-            "invalid database options or missing absolute CA path")
+            and options["ssl-ca"] == str(cd / "mysql-ca.pem"),
+            "invalid database options or incorrect MySQL CA path")
     require(re.fullmatch(r"[a-zA-Z0-9_]+", options["user"]) and options["user"] != "root"
             and options["user"] != env["DB_USER"], "database admission requires a separate reader")
     require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", env["DB_HOST"])

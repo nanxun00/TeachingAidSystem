@@ -1,8 +1,10 @@
 # 组卷与学情分析首版
 
-> 状态：进行中（模块内部基线已实现，待负责人审核与 Java 联调）｜更新：2026-12-06｜范围：成员 D
+> 状态：进行中（模块内部基线已实现，待负责人审核与 Java 联调）｜更新：2026-12-21｜范围：成员 D
 
 本文记录 `paper_generation` 与 `learning_analytics` 的首版模块行为。代码位于 `app/modules/`；公共 HTTP DTO、路由与跨团队契约保持不变。项目目录采用 `python-service/`，是仓库当前目录规范对任务书中 `python-backend/` 的映射。
+
+跨模块对齐使用仓库级 [D 模块接口清单](../../../../docs/contracts/python-d-module-contract.md)；该清单区分当前内部实现与待 A/B/Java 确认的传输契约。
 
 ## 智能组卷
 
@@ -22,7 +24,7 @@
 
 先修关系只有在图谱输入标记为 `CONFIRMED` 且先修点自身表现偏弱时才报告“可能上游原因”；待确认关系只显示为线索，不作事实判断。资源推荐只使用调用方按知识点关联的真实 `RetrievalEvidence`；练习推荐只使用同课程、有效且显式包含该知识点 ID 的题目候选。没有证据或练习时不造内容，并在报告中提示。
 
-Service 不调用 LLM；自然语言解释、可信权限上下文、真实 Java 分页、A/B Service 装配、历史试卷及 AB 卷联调均待后续对接。输入快照必须先由可信上游按资源范围授权，不能把请求体里的学生 ID 当作权限凭据。
+Service 不调用 LLM；自然语言解释、可信权限上下文、真实 Java 分页、生产 A/B Service 装配、历史试卷及 AB 卷联调均待后续对接。输入快照必须先由可信上游按资源范围授权，不能把请求体里的学生 ID 当作权限凭据。
 
 ## 调用边界与联调准备
 
@@ -48,13 +50,32 @@ learning_report = LearningService().analyze(authorized_learning_snapshot)
 
 Java 应校验权限后提供候选/作答快照，接收 `PaperGenerationResult` / `LearningAnalysisReport`，由 Java 决定保存与展示。前端只展示结构化指标、冲突诊断、引用来源与建议，不自行重算算法。
 
+## 课程分析与教师组卷
+
+从 [Java 作答适配](../../../app/modules/learning_analytics/java_snapshot.py) 构造授权快照，交给 [课程分析](../../../app/modules/learning_analytics/workflow.py) 查询 B 的先修关系和 A 的资料。教师侧通过 [候选题适配](../../../app/modules/paper_generation/java_snapshot.py) 传入筛选后的题目和明确分值要求。参数与限制见接口清单第 3.3 节。可在服务目录执行 `uv run --locked pytest -q tests/test_d_course_workflow.py` 复现内存联调。
+
 ## 验证
+
+Java 端组卷消费单套题目编号，个人学情消费报告文字。调用方式和合成输入输出见[返回适配说明](../../../../docs/contracts/python-d-module-contract.md#34-java-返回适配与限制)。在以下命令中，第一条同时检查 Java 返回格式和 A/B/D 离线协作。
 
 在 `python-service/` 执行：
 
 ```bash
-uv run --locked pytest -q tests/test_paper_generation.py tests/test_learning_analytics.py
+uv run --locked pytest -q tests/test_d_java_responses.py tests/test_d_course_workflow.py tests/test_paper_generation.py tests/test_learning_analytics.py tests/contract/test_knowledge_graph_interfaces.py
 uv run --locked pytest -q
 ```
 
 当前实现与实测范围见[Python 进度](../../../../docs/development/python-progress.md)和[评测账本](../../../../docs/development/python-evaluation.md)。
+
+
+### 新版学生作答
+
+[合成 JSON](../../../tests/fixtures/paper_learning/java_student_analysis.json) 包含 request 和 response。基础分析调用 StudentAnalysisRequest.model_validate(payload).analyze，带课程资料的异步调用见[接入审核稿](../../../../docs/contracts/python-d-module-contract.md#java-新版个人学情接入审核稿)。两者均需调用方预先核验记录归属。服务目录执行 `uv run --locked pytest -q tests/test_d_java_analysis.py tests/test_d_course_workflow.py`。
+
+### 教师组卷 HTTP 联调
+
+[公共契约和启动命令](../../../../docs/contracts/java-python-five-operations.md#教师组卷扩展)适用于 Java 传入 constraints 和 candidates 的教师单套组卷。独立工厂 create_teacher_app 复用系统异常处理和请求追踪。学生旧版仍沿用原数据模型。
+
+### 统一应用接入（2026-12-24）
+
+在启动 app.main:app 前设置 ENABLE_PAPER_LEARNING_ROUTES=true，按[公共契约](../../../../docs/contracts/java-python-five-operations.md#教师组卷扩展)调用 /paper/generate/teacher 和 /analysis。旧独立工厂仅保留早期测试用途。

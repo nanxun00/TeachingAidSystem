@@ -65,7 +65,7 @@ if [[ $0 == */sftp ]]; then
   offset=$(stat -c %s -- "$target/$archive.part")
   record "reput $offset"
   count=$(grep -c '^reput ' "$DEPLOY_TEST_DIR/calls")
-  if [[ $mode == deadline ]]; then /bin/sleep 3; fi
+  if [[ $mode == deadline ]]; then /bin/sleep "$((PYTHON_UPLOAD_BUDGET_SECONDS + 2))"; fi
   if [[ $mode == exhausted ]]; then exit 255; fi
   if [[ $mode == persistent-corruption ]]; then
     printf 'x' > "$target/$archive.part"
@@ -207,7 +207,9 @@ for mode in corrupt oversized; do
 done
 FIXTURE_MODE=exhausted run_case 'Upload retry exhaustion' "$ed25519" 1 \
   $'mkdir\nreput 0\nreput 0\nreput 0\nreput 0\ncleanup' 'after four attempts'
-FIXTURE_MODE=deadline PYTHON_UPLOAD_BUDGET_SECONDS=1 run_case 'Upload deadline' "$ed25519" 1 \
+# Bash SECONDS can tick immediately. Leave time for mkdir and the initial
+# probe so the deadline interrupts SFTP, not setup.
+FIXTURE_MODE=deadline PYTHON_UPLOAD_BUDGET_SECONDS=5 run_case 'Upload deadline' "$ed25519" 1 \
   $'mkdir\nreput 0\ncleanup' 'upload deadline expired'
 FIXTURE_MODE=bad-host run_case 'Host key rejection' "$ed25519" 1 'mkdir'
 FIXTURE_MODE=existing-task run_case 'Refuse another attempt directory' "$ed25519" 1 'mkdir'

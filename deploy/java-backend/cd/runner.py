@@ -7,13 +7,14 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from image import TYPES, digest, pack
 from protocol import (DIGEST, IMAGE, NAMESPACE, REPOSITORY, REPOSITORY_ID, TARGET, approved,
-                      canonical, checksum, require, send, task_identity, validate_ids)
+                      canonical, checksum, require, send, task_identity, timing, validate_ids)
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = IMAGE.split("/", 1)[1]
@@ -105,9 +106,16 @@ def deliver(folder, sha, task, expected, host, port, user, known, secret):
                 "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "ConnectTimeout=15",
                 "-o", "ServerAliveInterval=15", host, f"submit {sha} {task}"]
         with tempfile.TemporaryFile() as packet:
+            start = time.monotonic()
             send(folder, packet)
+            timing("packet-ready", start, packet.tell())
             packet.seek(0)
-            result = subprocess.run(args, stdin=packet, stdout=subprocess.PIPE, timeout=1850, check=True)
+            ssh_start = time.monotonic()
+            timing("ssh-start", ssh_start)
+            try:
+                result = subprocess.run(args, stdin=packet, stdout=subprocess.PIPE, timeout=1850, check=True)
+            finally:
+                timing("ssh-end", ssh_start)
         require(result.stdout == f"VERIFIED {task} {sha} {expected}\n".encode(), "no verified receipt")
         print(result.stdout.decode().strip())
 

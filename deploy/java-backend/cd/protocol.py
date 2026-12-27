@@ -8,7 +8,9 @@ import shutil
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -88,6 +90,12 @@ def send(folder, out):
             shutil.copyfileobj(src, out, 1 << 20)
 
 
+def timing(event, start, size=None):
+    detail = "" if size is None else f" bytes={size}"
+    print(f"java-cd {event}{detail} elapsed_ms={(time.monotonic() - start) * 1000:.1f}",
+          file=sys.stderr, flush=True)
+
+
 def unpack(src, folder=None, spool=None):
     """Only server-defined names. The SSH account can pass bytes, never a pathname, to root."""
     def read_line():
@@ -96,11 +104,15 @@ def unpack(src, folder=None, spool=None):
             spool.write(line)
         return line
 
+    start = time.monotonic()
     require(read_line() == HEADER, "invalid protocol or count")
     for name, limit in LIMITS.items():
+        frame = time.monotonic()
         match = re.fullmatch(re.escape(name.encode()) + rb" ([1-9][0-9]{0,9}) ([a-f0-9]{64})\n", read_line())
         require(match and int(match[1]) <= limit, "bad filename, order or size")
         left = int(match[1])
+        hash_seconds = 0.0
+        progress = frame
         digest = hashlib.sha256()
         dest = (folder / name).open("xb") if folder else None
         try:
@@ -108,16 +120,32 @@ def unpack(src, folder=None, spool=None):
                 block = src.read(min(left, 1 << 20))
                 require(block, "truncated payload")
                 left -= len(block)
+                before_hash = time.monotonic()
                 digest.update(block)
+                hash_seconds += time.monotonic() - before_hash
                 if spool:
                     spool.write(block)
+                    if time.monotonic() - progress >= 30:
+                        timing(f"receiving-{name}", frame, int(match[1]) - left)
+                        progress = time.monotonic()
                 if dest:
                     dest.write(block)
-            require(digest.hexdigest().encode() == match[2], "corrupt frame")
+            valid = digest.hexdigest().encode() == match[2]
+            if spool:
+                status = "ok" if valid else "failed"
+                print(f"java-cd received {name} bytes={int(match[1])} sha256={status} "
+                      f"hash_ms={hash_seconds * 1000:.1f} frame_ms={(time.monotonic() - frame) * 1000:.1f}",
+                      file=sys.stderr, flush=True)
+            require(valid, "corrupt frame")
         finally:
             if dest:
                 dest.close()
+    if spool:
+        timing("upload-complete", start, spool.tell())
+    eof = time.monotonic()
     require(not src.read(1), "extra payload")
+    if spool:
+        timing("eof", eof)
 
 
 SIGNATURE_TTL = timedelta(minutes=60)
@@ -179,7 +207,9 @@ def verify(folder, cd, sha, task):
                     issued_at=data["issued_at"], expires_at=data["expires_at"],
                     image_digest=data["image_digest"], approved=approved(cd),
                     files={n: checksum(folder / n) for n in ("image.pack", "allowed-versions")})
-    require(raw == canonical(expected), "manifest, destination, approved code or payload mismatch")
+    require(data.get("approved") == expected["approved"], "approved code or template mismatch")
+    require(data.get("files") == expected["files"], "signed payload mismatch")
+    require(raw == canonical(expected), "manifest or destination mismatch")
     require(checksum(cd / "compose.yaml") == expected["approved"]["release-compose.yaml"],
             "active compose differs from approved template")
     versions = (folder / "allowed-versions").read_text("ascii").splitlines()
@@ -214,9 +244,16 @@ def receive(command, src, cd=CD, dispatch=invoke):
     try:
         # Anonymous spool: no privileged traversal of a writable upload tree.
         with tempfile.TemporaryFile(dir=stage) as packet:
+            start = time.monotonic()
+            timing("receive-start", start)
             unpack(src, spool=packet)
+            timing("receive-complete", start, packet.tell())
             packet.seek(0)
-            dispatch(cd, sha, task, packet)
+            before_dispatch = time.monotonic()
+            try:
+                dispatch(cd, sha, task, packet)
+            finally:
+                timing("dispatch-end", before_dispatch)
     finally:
         stage.rmdir()
 

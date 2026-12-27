@@ -1,6 +1,6 @@
 # Java CD 运行与恢复手册
 
-> 2026-12-20 · 运行前核对[初始化清单](java-server-bootstrap.md)、[安全边界](java-cd-security.md)与[数据库审批](java-database-deployment-risk.md)。下列服务器步骤须另行授权。
+> 2026-12-27 · 运行前核对[初始化清单](java-server-bootstrap.md)、[安全边界](java-cd-security.md)与[数据库审批](java-database-deployment-risk.md)。下列服务器步骤须另行授权。
 
 生产 SSH 用户固定为 hit。按[初始化清单](java-server-bootstrap.md)核查 UID、组和全部 sudo 规则。Java 密钥只执行 receive，接收器使用 `sudo -k -n` 忽略缓存凭据并禁止交互，root 入口复核 SUDO_USER。不要对整个 hit 账号设置 ForceCommand。撤销 Java 登录权限时只撤销该公钥，保留 Python 和管理入口。切换版本时须同步安装同版签名校验范围内的代码。
 
@@ -41,6 +41,20 @@ ROOT
 4. 保存 releases/任务号下的四个已验文件和 logs/任务号.json。image.env 与 backups/image.env 为 JSON 状态，包含版本和本地镜像 ID。切换前先原子持久化 pending.json（含旧版快照并 fsync 目录），随后才写 result 与删除首装 bootstrap.sha；成功/回滚/恢复删除 pending.json 时对目录 fsync。仅对 backend 执行 up --no-deps --no-build --pull never --force-recreate。全程不操作 Python。失败、回滚和恢复都不删除 consumed/ 记录。
 5. 检查镜像引用与 ID、Compose 归属、运行状态、重启次数和 Docker healthy。Docker 存活检查启动宽限 90 秒，每 15 秒检查一次，超时 5 秒，重试三次。部署使用约 180 秒轮询窗口，单次调用可跨过截止时间。宿主机分别 GET `http://127.0.0.1:18001/actuator/health/liveness` 和 `/actuator/health/readiness`，均需 200 且 JSON 仅含 status=UP。前者仅看 livenessState，后者还要求 readinessState、db、redis。AI 不在其中。
 6. 成功才原子写入健康状态、更新备份、记录上一版、清除事务并返回[精确回执](java-cd-protocol.md)。GitHub 必须同时取得零退出码和匹配回执。日志不得包含完整环境、令牌或凭据。
+
+### 旧容器退出后的人工恢复
+
+旧容器已退出且 image.env 存在时先停止排队交付。保留 image.env、backups/image.env、pending.json、consumed/、数据库、挂载和当前配置。存在 pending.json 时先走事务恢复。首次部署仅适用于没有当前记录和备份、没有同名容器且 bootstrap.sha 明确固定批准提交和镜像摘要的现场。禁止把故障版本当作首装处理。
+
+由运维关闭 GitHub 入口并将服务器 authorization.json 原子设为仅含 `{"enabled":false}` 加 LF（root:root 0600），等在途任务退出。先按[安装手册](java-server-bootstrap.md)核验目录、清除已核准的多余 runner.py、核对现场版本及备份。在**升级前**从 root 专属审批副本使用与现场兼容的维护工具（管理工具和它导入的模块取自同一批准修复副本），独立核准旧发布的完整提交号、镜像 ID、签名记录、旧模板及镜像可用性。先调查退出原因，确认原配置和旧版支持当前 MySQL 地址、证书 SAN、信任库及库结构。旧版无法兼容时停止，另行审批配置恢复或兼容版本方案。
+
+仅在运维明确同意重建已退出的旧 backend 容器后，由 root 执行以下命令。SRC 为批准的 deploy/java-backend 目录，两个参数来自独立的健康版本记录。命令会取得部署锁，要求当前及备份记录相同，校验 Compose 归属、退出状态、引用、本地镜像 ID、数据库只读准入，再以禁止拉取和构建的方式按原记录重建 backend。保留原始记录、持久化数据及配置。旧容器实例的本地可写层会被替换，事先保存所需诊断资料。
+
+```bash
+/usr/bin/python3 -IB "$SRC/admin.py" restore-exited "${APPROVED_COMMIT:?}" "${APPROVED_IMAGE_ID:?}"
+```
+
+失败时保持授权关闭，保留记录和日志。健康检查超时或重建失败后先检查实际容器状态，禁止自动重试或切换候选镜像。成功须再次确认 Docker healthy、重启数 0、liveness 与 readiness 均 UP。完成同版升级及双端 TLS 验收后再恢复授权和交付。正常提交和失败回滚仍由事务程序执行。
 
 ## 服务器端部署授权启停与紧急停止
 
@@ -98,10 +112,36 @@ sync
 
 回滚复用现行配置和持久化目录，不恢复数据库、文件或外部效果。releases/ 与 consumed/ 中的已用任务证据用于防重放，回滚与恢复均不撤销；失败任务的重试必须来自新的运行或运行尝试（新的 deployment_id）。Docker 导入后、pending.json 写入前中断可能留下已消费任务、空的 release 目录或本地镜像；首装事务在 journal 持久化后、候选启动前中断会由恢复删除残留 `bootstrap.sha` 并记录 `bootstrap_failed`，须人工核对后以新任务重试。硬中断可能在状态目录留下未完成的 `.atomic.*` 文件。仅允许 root 单链接、普通文件、0600 且无 ACL 的此类暂存文件留存，恢复只读取正式事务记录；由管理员在无活动部署时归档或清理。容量治理需单独批准，并保留当前版本、旧版、待恢复事务、消费记录及审计证据。
 
+### 收包完成后出现 `ValueError [transaction]`
+
+`transaction` 是 [engine.py](../../deploy/java-backend/cd/engine.py) 对未标记阶段异常的默认值。诊断补丁在此类错误后附加受信模块的文件名、函数名和行号。用**实际安装版本**定位最后一个调用点。输出省略通用 `require`、源码、路径、变量和原始异常文本。旧日志无法补回这些位置。
+
+先按 run 和 attempt 确定任务号。核对当时是否有旧 pending 触发恢复。在没有旧事务且消费记录完整保留时，缺少该任务的 consumed 表示尚未完成消费。此时无需调试 Docker 或更换运行容器。由获授权管理员在可信控制台按以下顺序只读取证。
+
+1. 对照**失败运行的提交**逐字节核对受信文件。以下沿用[安装手册](java-server-bootstrap.md)中的批准源目录 SRC 和安装目录 C。只输出差异文件名，任何读取错误同样需要核实。
+
+   ```bash
+   : "${SRC:?}" "${C:?}"
+   for f in deploy.sh engine.py protocol.py image.py receive database.py database.sql database.baseline; do
+     cmp -s "$SRC/cd/$f" "$C/$f" || printf 'check %s\n' "$f"
+   done
+   for f in release-compose.yaml compose.yaml; do
+     cmp -s "$SRC/compose.yaml" "$C/$f" || printf 'check %s\n' "$f"
+   done
+   ```
+
+2. 核对同号 releases 和 consumed、授权文件的属主、0600、单链接和无 ACL。运行 `printf '{"enabled":true}\n' | cmp - "$C/authorization.json"` 检查精确内容。仅解析 JSON 会漏掉空格和末尾换行的差异。
+3. 核对 image.env 的合法任务号、健康结果、两个摘要和旧提交。主记录缺失时才读取备份。用完整仓库的 `git rev-list <候选提交>` 核对首行和旧提交所在行。不要改写版本记录或创建首装许可来绕过失败。再核对签发时间、时钟偏差与身份信息。
+4. 只修复已确认的差异。升级受信代码须按安装手册停用双端授权、排空任务、持锁备份并安装与待发提交一致的全套文件。诊断补丁也改变签名绑定的摘要，不能与旧工作流混用。复核后在授权窗口使用新 attempt 或新运行，检查回执、消费记录、日志、双份健康版本、探针及 pending 清理结果。
+
+#### 2026-12-27 本地复验
+
+[失败作业](https://github.com/nanxun00/TeachingAidSystem/actions/runs/51973584380/job/160712477368) 对应 `7901da6`。四帧校验成功，allowed-versions 为 7421 字节，与该提交的 181 行历史长度相同，旧版 `b20f7f3` 在本地第 42 行。长度无法证明内容相同。使用临时签名包和模拟 Docker，在原版代码上分别替换安装目录中的 engine.py 为 `e02dcdb` 版本、改变授权空格、改变版本结果或使用非祖先，均复现同一错误和无记录现象。坏签名对照产生 CalledProcessError。原版单测 140 项通过，补丁后 143 项通过。未连接生产，具体拒绝条件待现场证据确认。
+
 ## 离线导入故障与升级
 
 - Docker 29.1.3 传统 overlay2 不接受只有 OCI 索引的归档。即使导入成功，离线加载的 RepoDigests 也可能为空。不要切换共享 Docker 后端，不要通过拉取或改标签修复。
-- 升级前关闭 Java CD 和服务器授权，确认无在途交付或未决事务。管理员在受信目录外备份，按初始化清单安装同一批准提交的 `cd/engine.py`、`cd/image.py`，将生产模板同时安装为 `cd/compose.yaml`、`cd/release-compose.yaml`。核对属主、权限、ACL 和文件摘要。Runner 端的 runner.py 不安装到服务器。无需在 java.env 中配置 JAVA_IMAGE_REF。
+- 升级前关闭 Java CD 和服务器授权，确认无在途交付或未决事务。管理员在受信目录外备份，按[统一安装清单](java-server-bootstrap.md#统一安装清单)安装全部同版程序与模板。核对属主、权限、ACL 和文件摘要。Runner 端的 runner.py 不安装到服务器。无需在 java.env 中配置 JAVA_IMAGE_REF。
 - 失败日志中 compose-config、database-admission、oci-archive、image-load、image-inspect、container-start、health-check 分别定位配置、准入、归档、加载、镜像查询与校验、启动、探针。回退阶段另标 rollback-start 或 rollback-health。事务前失败可能只有 Actions stderr 和 consumed 记录。保留消费记录，禁止重放。首装按新 main 发布重新核准 bootstrap.sha，不复用旧任务。
 - 独立复验使用两台临时 Docker 29.1.3 DinD 测试实例，分别使用传统 overlay2 和 containerd。仅在可销毁的本地测试环境运行，镜像为 docker:29.1.3-dind、网络 none、无宿主目录绑定，外层需有静态编译工具链。对各实例运行 `JAVA_TEST_DIND=<容器ID> python3 -B deploy/java-backend/tests/image_import.py`。结束后移除测试实例及其专属匿名卷。
 

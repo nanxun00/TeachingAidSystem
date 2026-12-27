@@ -42,6 +42,8 @@ GitHub 仓库变量 `JAVA_CD_ENABLED` 只控制 Actions 是否进入部署工作
 
 ## 单次 SSH
 
+交付计时只写 stderr，stdout 保留精确 VERIFIED 回执。按 Actions 日志时间比较 ssh-start 到 receive-start（含握手、认证、远端启动及日志回传）。packet-ready 是本地打包时间，ssh-end 覆盖整个 SSH 子进程。上传途中每隔约 30 秒在读到下一块后报告累计字节，完全阻塞时等待下次读取。接收端按固定帧名记录字节、SHA256 结果、哈希耗时和含网络读取与落盘的整帧耗时。upload-complete 表示已收齐全部声明字节，eof 单独计量等待流关闭，receive-complete 表示可交给 sudo，dispatch-end 包含提权及部署。单调时钟毫秒仅在同一进程内相减，哈希耗时已计入帧耗时。中断时依最后一个成功检查点定位，禁止开启 SSH 详细调试或打印环境。
+
 唯一请求是 `submit <sha> gha-<run_id>-<attempt>`，单个 ASCII 空格，无额外换行。两个数字均为无前导零的正整数，上限分别 20 和 10 位。登录端强制命令，禁用交互、代理和转发。客户端严格固定主机记录，无 agent 回退，SSH 超时 1850 秒。接收器总限时 1800 秒，sudo 调用限时 1200 秒，root 读取限时 300 秒。
 
 标准输入以 `TAJ1 4\n` 起始。按表中顺序，每个文件先发送 `<name> <decimal_size> <sha256_hex>\n`，紧接精确长度的原始字节，无分隔换行。长度正整数、无前导零，头部最多读取 160 字节，第四项结束后要求 EOF。
