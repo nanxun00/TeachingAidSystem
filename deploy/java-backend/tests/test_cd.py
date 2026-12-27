@@ -215,6 +215,57 @@ class Package(unittest.TestCase):
             self.assertRaises(ValueError, self.verify)
             file.write_bytes(saved)
 
+    def rejected_before_consumption(self, reason, location):
+        self.wire.seek(0)
+        def dispatch(cd, sha, task, packet):
+            engine.deploy(cd, self.docker, sha, task, packet)
+
+        with redirect_stderr(io.StringIO()):
+            try:
+                p.receive(COMMAND, self.wire, self.cd, dispatch)
+            except ValueError as error:
+                self.assertIn(reason, str(error))
+                message = engine.failure_message(error)
+            else:
+                self.fail("expected rejection")
+        self.assertTrue(message.startswith("Java deployment failed: ValueError [transaction] "))
+        self.assertRegex(message, location + r":[0-9]+$")
+        self.assertNotIn(str(self.cd), message)
+        self.assertNotIn("PRIVATE", message)
+        self.assertFalse(any((self.cd / "incoming").iterdir()))
+        self.assertFalse(list(self.cd.glob(".deploy.*")))
+        for path in (self.record(), self.journal, self.log, self.cd / "releases" / TASK):
+            self.assertFalse(path.exists())
+        self.assertEqual(self.docker.mock_calls, [])
+        return message
+
+    def test_signed_installation_drift_and_payload_have_distinct_locations(self):
+        script = self.cd / "engine.py"
+        original = script.read_bytes()
+        script.write_bytes(original + b"\n")
+        drift = self.rejected_before_consumption("approved code", "protocol.py:verify")
+        script.write_bytes(original)
+        self.pack.write_bytes(b"PRIVATE")
+        self.wire = io.BytesIO()
+        p.send(self.folder, self.wire)  # valid transport checksums, unchanged signed manifest
+        payload = self.rejected_before_consumption("signed payload", "protocol.py:verify")
+        self.assertNotEqual(drift, payload)
+
+    def test_transaction_diagnostics_for_authorization_record_and_ancestry(self):
+        self.authorization.write_bytes(b'{"enabled": true}\n')
+        self.rejected_before_consumption("invalid deployment authorization", "engine.py:require_authorized")
+        self.authorize()
+        engine.atomic(self.state, dict(self.previous, result="PRIVATE"))
+        self.rejected_before_consumption("invalid version record", "engine.py:record")
+        engine.atomic(self.state, dict(self.previous, commit_sha="c" * 40))
+        self.rejected_before_consumption("divergent release", "engine.py:deploy")
+
+    def test_transaction_does_not_echo_parser_errors(self):
+        self.resign(dict(self.meta, build_time="PRIVATE"))
+        self.wire = io.BytesIO()
+        p.send(self.folder, self.wire)
+        self.rejected_before_consumption("PRIVATE", "protocol.py:verify")
+
     def test_redis_network_must_match_signed_template(self):
         for name in ("compose.yaml", "release-compose.yaml"):
             path = self.cd / name

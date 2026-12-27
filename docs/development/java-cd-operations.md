@@ -1,6 +1,6 @@
 # Java CD 运行与恢复手册
 
-> 2026-12-20 · 运行前核对[初始化清单](java-server-bootstrap.md)、[安全边界](java-cd-security.md)与[数据库审批](java-database-deployment-risk.md)。下列服务器步骤须另行授权。
+> 2026-12-27 · 运行前核对[初始化清单](java-server-bootstrap.md)、[安全边界](java-cd-security.md)与[数据库审批](java-database-deployment-risk.md)。下列服务器步骤须另行授权。
 
 生产 SSH 用户固定为 hit。按[初始化清单](java-server-bootstrap.md)核查 UID、组和全部 sudo 规则。Java 密钥只执行 receive，接收器使用 `sudo -k -n` 忽略缓存凭据并禁止交互，root 入口复核 SUDO_USER。不要对整个 hit 账号设置 ForceCommand。撤销 Java 登录权限时只撤销该公钥，保留 Python 和管理入口。切换版本时须同步安装同版签名校验范围内的代码。
 
@@ -111,6 +111,32 @@ sync
 | SSH 中断或回执不明 | 先按 deployment_id 核对服务器状态，避免重复发布。SIGKILL、断电和磁盘满可能需要人工清理暂存区，须确认锁和活动进程。不可假设已回滚 |
 
 回滚复用现行配置和持久化目录，不恢复数据库、文件或外部效果。releases/ 与 consumed/ 中的已用任务证据用于防重放，回滚与恢复均不撤销；失败任务的重试必须来自新的运行或运行尝试（新的 deployment_id）。Docker 导入后、pending.json 写入前中断可能留下已消费任务、空的 release 目录或本地镜像；首装事务在 journal 持久化后、候选启动前中断会由恢复删除残留 `bootstrap.sha` 并记录 `bootstrap_failed`，须人工核对后以新任务重试。硬中断可能在状态目录留下未完成的 `.atomic.*` 文件。仅允许 root 单链接、普通文件、0600 且无 ACL 的此类暂存文件留存，恢复只读取正式事务记录；由管理员在无活动部署时归档或清理。容量治理需单独批准，并保留当前版本、旧版、待恢复事务、消费记录及审计证据。
+
+### 收包完成后出现 `ValueError [transaction]`
+
+`transaction` 是 [engine.py](../../deploy/java-backend/cd/engine.py) 对未标记阶段异常的默认值。诊断补丁在此类错误后附加受信模块的文件名、函数名和行号。用**实际安装版本**定位最后一个调用点。输出省略通用 `require`、源码、路径、变量和原始异常文本。旧日志无法补回这些位置。
+
+先按 run 和 attempt 确定任务号。核对当时是否有旧 pending 触发恢复。在没有旧事务且消费记录完整保留时，缺少该任务的 consumed 表示尚未完成消费。此时无需调试 Docker 或更换运行容器。由获授权管理员在可信控制台按以下顺序只读取证。
+
+1. 对照**失败运行的提交**逐字节核对受信文件。以下沿用[安装手册](java-server-bootstrap.md)中的批准源目录 SRC 和安装目录 C。只输出差异文件名，任何读取错误同样需要核实。
+
+   ```bash
+   : "${SRC:?}" "${C:?}"
+   for f in deploy.sh engine.py protocol.py image.py receive database.py database.sql database.baseline; do
+     cmp -s "$SRC/cd/$f" "$C/$f" || printf 'check %s\n' "$f"
+   done
+   for f in release-compose.yaml compose.yaml; do
+     cmp -s "$SRC/compose.yaml" "$C/$f" || printf 'check %s\n' "$f"
+   done
+   ```
+
+2. 核对同号 releases 和 consumed、授权文件的属主、0600、单链接和无 ACL。运行 `printf '{"enabled":true}\n' | cmp - "$C/authorization.json"` 检查精确内容。仅解析 JSON 会漏掉空格和末尾换行的差异。
+3. 核对 image.env 的合法任务号、健康结果、两个摘要和旧提交。主记录缺失时才读取备份。用完整仓库的 `git rev-list <候选提交>` 核对首行和旧提交所在行。不要改写版本记录或创建首装许可来绕过失败。再核对签发时间、时钟偏差与身份信息。
+4. 只修复已确认的差异。升级受信代码须按安装手册停用双端授权、排空任务、持锁备份并安装与待发提交一致的全套文件。诊断补丁也改变签名绑定的摘要，不能与旧工作流混用。复核后在授权窗口使用新 attempt 或新运行，检查回执、消费记录、日志、双份健康版本、探针及 pending 清理结果。
+
+#### 2026-12-27 本地复验
+
+[失败作业](https://github.com/nanxun00/TeachingAidSystem/actions/runs/51973584380/job/160712477368) 对应 `7901da6`。四帧校验成功，allowed-versions 为 7421 字节，与该提交的 181 行历史长度相同，旧版 `b20f7f3` 在本地第 42 行。长度无法证明内容相同。使用临时签名包和模拟 Docker，在原版代码上分别替换安装目录中的 engine.py 为 `e02dcdb` 版本、改变授权空格、改变版本结果或使用非祖先，均复现同一错误和无记录现象。坏签名对照产生 CalledProcessError。原版单测 140 项通过，补丁后 143 项通过。未连接生产，具体拒绝条件待现场证据确认。
 
 ## 离线导入故障与升级
 
