@@ -575,6 +575,26 @@ def deploy(cd, docker, sha, task, stream):
             print(f"VERIFIED {task} {sha} {meta['image_digest']}", flush=True)
 
 
+def failure_message(error):
+    phase = getattr(error, "deployment_stage", "transaction")
+    message = f"Java deployment failed: {type(error).__name__} [{phase}]"
+    if phase == "database-admission" and isinstance(error, ValueError) and str(error).startswith("database admission "):
+        return message + " " + str(error)
+    if phase != "transaction":
+        return message
+    # Only reviewed code locations cross SSH. Skip require() to identify its caller.
+    trace = error.__traceback__
+    locations = []
+    while trace:
+        frame = trace.tb_frame
+        code = frame.f_code
+        if frame.f_globals is globals() or frame.f_globals is vars(sys.modules["protocol"]):
+            if code.co_name not in ("require", "<module>"):
+                locations.append(f"{Path(code.co_filename).name}:{code.co_name}:{trace.tb_lineno}")
+        trace = trace.tb_next
+    return " ".join([message, *locations])
+
+
 if __name__ == "__main__":
     os.umask(0o077)
     for signum in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGALRM):
@@ -584,6 +604,4 @@ if __name__ == "__main__":
         loaded_from(CD)
         deploy(CD, Docker(CD), sys.argv[1], sys.argv[2], sys.stdin.buffer)
     except Exception as error:
-        detail = str(error) if isinstance(error, ValueError) and str(error).startswith("database admission ") else ""
-        phase = getattr(error, "deployment_stage", "transaction")
-        sys.exit(f"Java deployment failed: {type(error).__name__} [{phase}]" + (" " + detail if detail else ""))
+        sys.exit(failure_message(error))

@@ -207,7 +207,9 @@ def verify(folder, cd, sha, task):
                     issued_at=data["issued_at"], expires_at=data["expires_at"],
                     image_digest=data["image_digest"], approved=approved(cd),
                     files={n: checksum(folder / n) for n in ("image.pack", "allowed-versions")})
-    require(raw == canonical(expected), "manifest, destination, approved code or payload mismatch")
+    require(data.get("approved") == expected["approved"], "approved code or template mismatch")
+    require(data.get("files") == expected["files"], "signed payload mismatch")
+    require(raw == canonical(expected), "manifest or destination mismatch")
     require(checksum(cd / "compose.yaml") == expected["approved"]["release-compose.yaml"],
             "active compose differs from approved template")
     versions = (folder / "allowed-versions").read_text("ascii").splitlines()
