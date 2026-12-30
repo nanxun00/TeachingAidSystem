@@ -530,3 +530,13 @@ D 模块补充组卷 questionIds 和个人学情 report.full 返回转换，增�
 ## 2026-12-24 · D 与 Java 客户端联调
 
 使用仓库 3de3a20 的 EduAiPythonClient 对本机统一服务完成 HTTP 验证。教师入口已对齐 EduAiService 整数分折算与零分归属，补充 4 个测试和公共契约。未改动 Java 源码。待测试环境验证真实题库、作答记录、认证与限流。
+
+## 2026-12-24 · C 模块批量出题
+
+分支 `feature/python-question-batch`，基线 `647bcd6`。补齐 `GenerationRequest.count` 一直未落地的缺口：以前要 5 道题只会静默返回 1 道。
+
+- `app/modules/question_ai/service.py`：新增 `QuestionAIService.generate_many()`，按 `count` 逐条生成、逐条评估，并把同批已生成的草稿作为后续条目的查重候选；`count > 1` 时每条 `draftId` 追加 `-1`/`-2`… 保证唯一。`generate()` 现在只接受 `count == 1`，大于 1 抛 `ValueError`，不再静默只出一条。
+- 同批内题干完全相同的情况现在会写入 `warnings`（以前只有语义相似才提示，精确重复没有警告）；`duplicate_check.exact_duplicate` 与 `exact_matched_question_ids` 本来就有。
+- 测试：新增 `tests/test_question_ai_batch.py` 5 项。C 模块与契约测试 93 passed；全量 `uv run --locked pytest -q` 为 351 passed（`test_app`、`test_uvicorn` 3 项仍因 Windows 临时目录权限报错）。
+- 文档：`CONTRACTS.md` §3.1 补 `generate_many`，§8「批量生成」一行改为“已实现同步批量，是否改由任务系统托管待确认”。
+- 说明：本次基于本地分支（`main` 还停在 12-15 的 `ca68bd8`；`ghfast.top` 镜像和 GitHub 直连都失败，未能同步到 12-24 的 `31caa42`）。网络恢复后需再合一次 main。
