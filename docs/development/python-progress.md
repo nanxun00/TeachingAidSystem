@@ -530,3 +530,22 @@ D 模块补充组卷 questionIds 和个人学情 report.full 返回转换，增�
 ## 2026-12-24 · D 与 Java 客户端联调
 
 使用仓库 3de3a20 的 EduAiPythonClient 对本机统一服务完成 HTTP 验证。教师入口已对齐 EduAiService 整数分折算与零分归属，补充 4 个测试和公共契约。未改动 Java 源码。待测试环境验证真实题库、作答记录、认证与限流。
+
+## 2026-12-27 · A1 教学资料 AI 整理
+
+分支 `feature/material-parse`，基线 `3e66073`。公共 `MaterialRequest` / `MaterialResponse` 保持不变，新增独立路由但未修改默认应用装配：
+
+- 在 `knowledge_engine/document/material.py` 实现教学资料整理服务，复用既有
+  `clean_plain_text()` 和 `split_text_windows()` 完成清洗与分块。
+- 正文空白、超过绝对上限、非教学资料、模型不可用和限流分别返回确定结果；
+  长文本采用“前两个分块 + 中间省略提示 + 最后一个分块”的确定性摘录，不修改调用方原文。
+- 通过平台 `ModelGateway` 调用模型，提示版本为 `material-parse-v1`；最多重试 2 次，
+  严格校验 JSON、字段长度和 `keyPoints` 原文依据，不生成伪成功摘要。
+- 新增 `api/v1/material.py`，直接返回 Java 五路契约字段；默认未装配，待负责人注册
+  路由并接入正式模型 Provider。
+- 新增[模块说明](../../python-service/docs/features/material-parse/README.md)与
+  18 项服务/HTTP 测试，覆盖正常、多段中文、空白、超长、非教学、模型故障/超时和默认 404。
+
+验证：A1 定向测试 `18 passed`；全量 `729 passed, 8 skipped`，
+跳过项均为未配置 PostgreSQL 的集成测试；真实 Milvus 集成测试通过。
+真实模型质量、Java/Vue 联调和原文成功保存策略仍待联调确认。
