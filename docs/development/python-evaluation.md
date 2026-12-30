@@ -459,3 +459,14 @@ JDK 25 单独编译仓库 EduAiPythonClient，使用本地测试替身替代 Edu
 | C 模块与契约 | `tests/test_question_ai_batch.py tests/test_question_ai_draft.py tests/test_question_ai_generation.py tests/test_grading_ai.py tests/test_question_ai_llm.py tests/test_grading_ai_llm.py tests/contract/test_question_grading_contracts.py ...` 93 passed |
 | 全量 | `uv run --locked pytest -q` 351 passed；`test_app`、`test_uvicorn` 3 项 Windows 临时目录权限 error，与改动无关 |
 | 覆盖边界 | 不调用模型；LLM 批量 = 循环 N 次单条调用，真实耗时与成本未测；某条生成失败时整批抛错，不返回部分结果 |
+
+## 2026-12-30 · C1 `/paper/parse` 规则解析首版
+
+验证 `app/modules/question_ai/text_parsing.py:parse_paper()`；全部为合成文本，不调用模型、网络或数据库。
+
+| 验证 | 结果 |
+| --- | --- |
+| 解析专项 | `.venv\Scripts\python.exe -m pytest tests/test_question_ai_parse.py -q -p no:cacheprovider`：16 passed；16 组样例见 `python-service/docs/features/question-grading-ai/PARSING.md` §5 |
+| C 模块与契约 | 加上 `tests/test_question_ai_batch.py tests/test_question_ai_draft.py tests/test_question_ai_generation.py tests/test_grading_ai.py tests/test_question_ai_llm.py tests/test_grading_ai_llm.py tests/contract/test_question_grading_contracts.py tests/test_ai_contracts.py`：92 passed |
+| 覆盖边界 | 只验规则解析；HTTP 路由未接，未跑 Java/Vue 联调，未用真实模型；`inferMeta` 首版不参与推断；20000 字符上限、默认 5 分与置信度阈值为暂定 |
+| 环境 | 本地旧 venv 缺 main 新依赖（python-docx 等），全量 pytest 未能跑；以 CI 为准 |

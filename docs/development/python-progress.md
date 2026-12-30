@@ -540,3 +540,16 @@ D 模块补充组卷 questionIds 和个人学情 report.full 返回转换，增�
 - 测试：新增 `tests/test_question_ai_batch.py` 5 项。C 模块与契约测试 93 passed；全量 `uv run --locked pytest -q` 为 351 passed（`test_app`、`test_uvicorn` 3 项仍因 Windows 临时目录权限报错）。
 - 文档：`CONTRACTS.md` §3.1 补 `generate_many`，§8「批量生成」一行改为“已实现同步批量，是否改由任务系统托管待确认”。
 - 说明：本次基于本地分支（`main` 还停在 12-15 的 `ca68bd8`；`ghfast.top` 镜像和 GitHub 直连都失败，未能同步到 12-24 的 `31caa42`）。网络恢复后需再合一次 main。
+
+## 2026-12-30 · C 组新任务：C1 `/paper/parse` 规则解析首版
+
+任务书 `06-Python-C组.md` / `04_Python_C.docx`：C1「AI 读取题目」建议 C 组承接（**归属待负责人确认**）；C2 智能出题、C3 主观题评分建议、C4 联调随后。PR #44 已合并，main 为 `c108db3`。
+
+分支 `feature/python-question-parse`（与 `c108db3` 同树）。先做不依赖确认答复的规则解析器（不接路由、不改公共契约）。
+
+- 新增 `app/modules/question_ai/text_parsing.py`：`parse_paper(ParseRequest) -> ParseResponse`。支持多种题号、题型提示与结构推断（single/judge/short，另支持 multi，blank 暂按 short 并警告）、选项/答案/分值/知识点识别；保留 `rawText` 原文。
+- 异常不静默丢题：缺答案、答案歧义/越界、缺选项、多个不一致答案、题号重复/不连续、无题号都会保留题目并写 `warnings`；空文本返回空题并警告；超过 `MAX_TEXT_CHARS=20000` 字符时不截断、返回空题+明确 warning。
+- `confidences` 是规则完整度提示（非准确率），与 `questions` 逐题对齐；首版从 0.95 按缺项扣分，详见 PARSING.md。
+- 测试：新增 `tests/test_question_ai_parse.py` 16 项，覆盖契约样例、多行单选、判断（含选项字母）、简答、三种题号混排、缺答案、歧义、缺选项、重复/不连续题号、空文本、超长、无题号、无法识别块、多答案冲突、多选、CRLF。parse 16 passed；与既有 C 测试、`test_ai_contracts` 合计 92 passed。
+- 文档：新增 `python-service/docs/features/question-grading-ai/PARSING.md`（支持格式、置信度规则、16 组样例、待确认清单）。
+- 未做：HTTP 路由 `/paper/parse` 还没注册（等 C1 归属与路由开关确认）；`inferMeta` 首版不参与推断；本地旧 venv 缺 main 新依赖，全量 pytest 尚未跑，以 CI 为准。
