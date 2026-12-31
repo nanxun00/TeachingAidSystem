@@ -64,7 +64,42 @@ class QuestionAIService:
         *,
         existing_drafts: Sequence[QuestionDraft] = (),
     ) -> QuestionDraft:
-        """生成一条草稿，评估后决定送审还是打回。"""
+        """生成一条草稿，评估后决定送审还是打回。
+
+        `count > 1` 的请求请走 `generate_many()`，避免静默只出一条。
+        """
+        if request.count != 1:
+            raise ValueError("批量出题请使用 generate_many()，单条请把 count 设为 1")
+        return self._generate_one(request, existing_drafts)
+
+    def generate_many(
+        self,
+        request: GenerationRequest,
+        *,
+        existing_drafts: Sequence[QuestionDraft] = (),
+    ) -> list[QuestionDraft]:
+        """按 `request.count` 生成多条草稿。
+
+        每条草稿分别评估；先前的同批草稿会作为查重候选传给后面的生成，
+        所以同一批内部的重复会被标出来，而不是互相看不见。
+        """
+        drafts: list[QuestionDraft] = []
+        for index in range(request.count):
+            single = request.model_copy(update={"count": 1})
+            draft = self._generate_one(single, [*existing_drafts, *drafts])
+            if request.count > 1:
+                # 生成器一次只返回一条，draftId 会重复；同批补上序号保证唯一。
+                draft = draft.model_copy(
+                    update={"draft_id": f"{draft.draft_id}-{index + 1}"}
+                )
+            drafts.append(draft)
+        return drafts
+
+    def _generate_one(
+        self,
+        request: GenerationRequest,
+        existing_drafts: Sequence[QuestionDraft],
+    ) -> QuestionDraft:
         draft = self._generator(request)
         report = self.evaluate(draft)
         draft.quality_report = report
@@ -80,6 +115,8 @@ class QuestionAIService:
                 f"（候选 {candidate.draft_id}）"
                 for candidate in result.semantic_candidates
             )
+            for exact in result.exact_matched_question_ids:
+                draft.warnings.append(f"疑似重复：题干与 {exact} 完全相同")
         return draft
 
     def evaluate(self, draft: QuestionDraft) -> QuestionQualityReport:

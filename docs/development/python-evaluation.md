@@ -460,3 +460,14 @@ uv sync --locked 后，uv run --locked --offline pytest -q -rs --tb=short tests/
 ## 2026-12-24 · D 与 Java 客户端联调
 
 JDK 25 单独编译仓库 EduAiPythonClient，使用本地测试替身替代 EduConcurrencyGuard，反射注入回环地址、超时及源码默认路径。以合成 JSON 调用 Uvicorn app.main:app，教师选题 q1/q3、55% 取整、空卷、中文报告 25% 得分率与 50% 正确率、错误请求 422 后客户端返回 null、释放计数均通过。未启动完整 Spring 应用，未验证数据库或 Redis。uv run --locked --offline pytest -q -rs --tb=short 全量 709 通过、10 跳过（8 PostgreSQL、2 Milvus）、1 条 pymilvus 弃用警告，20.34 秒。
+
+## 2026-12-24 · C 模块批量出题
+
+验证 `QuestionAIService.generate_many()` 的行为；全部使用合成数据和确定性生成器。
+
+| 验证 | 结果 |
+| --- | --- |
+| 批量测试 | `uv run --locked python -m pytest tests/test_question_ai_batch.py -q` 5 项通过：count=3 返回 3 条且 `draftId` 唯一、批内重复被标注、生成器每次收到 `count=1`、`count>1` 调 `generate()` 抛 `ValueError`、与既有草稿重复被标注 |
+| C 模块与契约 | `tests/test_question_ai_batch.py tests/test_question_ai_draft.py tests/test_question_ai_generation.py tests/test_grading_ai.py tests/test_question_ai_llm.py tests/test_grading_ai_llm.py tests/contract/test_question_grading_contracts.py ...` 93 passed |
+| 全量 | `uv run --locked pytest -q` 351 passed；`test_app`、`test_uvicorn` 3 项 Windows 临时目录权限 error，与改动无关 |
+| 覆盖边界 | 不调用模型；LLM 批量 = 循环 N 次单条调用，真实耗时与成本未测；某条生成失败时整批抛错，不返回部分结果 |
