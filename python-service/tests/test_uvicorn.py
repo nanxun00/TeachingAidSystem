@@ -92,8 +92,8 @@ def test_uvicorn_access_log(tmp_path: Path, documented_launch: bool) -> None:
                         assert response.json()["data"]["name"] == "HTTP test service"
                     elif route == "/openapi.json":
                         assert set(response.json()["paths"]) == (
-                            {"/health", "/api/v1/info"} if documented_launch
-                            else {"/health", "/api/v1/info", "/test/{student}"}
+                            {"/health", "/api/v1/info", "/paper/parse"} if documented_launch
+                            else {"/health", "/api/v1/info", "/paper/parse", "/test/{student}"}
                         )
                     else:
                         assert "Swagger UI" in response.text

@@ -494,3 +494,5 @@ JDK 25 单独编译仓库 EduAiPythonClient，使用本地测试替身替代 Edu
 | 合计 | parse + parse_http + question_ai batch/draft/generation、grading_ai、llm 测试、question grading 契约、test_ai_contracts、platform responses：**115 passed** |
 | 环境边界 | 本地旧 venv 缺 docx；HTTP/契约测试运行时临时将 DSH 自带 python site-packages 加入 PYTHONPATH（不改 uv.lock / .venv）。全量 pytest 未在本机跑，以 CI 为准 |
 | 覆盖边界 | 只验规则解析与路由契约；未与真实 Java/Vue 联调、未调真实模型；`inferMeta` 仍不参与推断；20000 字/默认 5 分/阈值仍为首版暂定 |
+
+PR #52 首轮 CI（`e476aad`）在 `test_uvicorn_access_log` 失败：该测试对真实启动的 Uvicorn `/openapi.json` 路径集合做了精确断言，旧断言没有 `/paper/parse`。已在 `tests/test_uvicorn.py` 中把 `/paper/parse` 加入两种启动方式的期望集合。该测试在本地受 Windows 临时目录 `PermissionError` 影响，不能本地复跑；下一轮 CI 验证。

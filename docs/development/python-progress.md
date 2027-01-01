@@ -585,3 +585,4 @@ D 模块补充组卷 questionIds 和个人学情 report.full 返回转换，增�
 - 验证：parse 18 passed；HTTP + platform contract 21 passed；parse + parse_http + C 模块 + 契约 + platform responses 合计 **115 passed**。本地 venv 缺 docx 等新依赖，跑 HTTP 相关测试时临时把 DSH 自带 site-packages 加进 `PYTHONPATH`（未改仓库依赖）；全量 pytest 仍以 CI 为准。
 - 文档 `PARSING.md` 同步为路由已接入、18 组样例与已确认/仍假设清单。
 - 待同步：main 已有 PR #50（material parse）与 PR #51 合并后的内容，本地分支尚未 fetch/merge；追加的两份 ledger 可能要与 main 解决冲突后再 push。C2/C3 未开始（等共享任务存储/查询入口约定）。
+- CI 首跑（PR #52，`e476aad`）失败：`tests/test_uvicorn.py` 的 OpenAPI paths 集合断言仍只期望 `/health`、`/api/v1/info`（以及测试路由）。已同步把 `/paper/parse` 加进该断言；本地该测试受 Windows 临时目录 PermissionError 限制未能复跑，待 CI 验证。
