@@ -308,6 +308,15 @@ def chunking_profile_fingerprint(config: ChunkingConfig) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def split_text_windows(
+    text: str,
+    config: ChunkingConfig | None = None,
+) -> tuple[str, ...]:
+    """Expose the document chunker for bounded text-only AI inputs."""
+
+    return tuple(_split_text(text, config or ChunkingConfig()))
+
+
 def _split_text(text: str, config: ChunkingConfig) -> list[str]:
     if len(text) <= config.max_chars:
         return [text]

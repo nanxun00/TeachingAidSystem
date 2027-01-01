@@ -99,6 +99,16 @@ def clean_parsed_content(
     return clean_parsed_content_with_report(parsed, config).content
 
 
+def clean_plain_text(
+    text: str,
+    config: CleaningConfig | None = None,
+) -> str:
+    """Clean user-supplied teaching text without changing its meaning."""
+
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    return _clean_text(normalized, config or CleaningConfig())
+
+
 def clean_parsed_content_with_report(
     parsed: ParsedContent,
     config: CleaningConfig | None = None,

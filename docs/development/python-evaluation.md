@@ -409,6 +409,18 @@ GitHub Actions 发布尚未执行。包级写权限、GitHub Actions 缓存与�
 | 跳过原因 | 8 项 PostgreSQL 集成未配置 `TEST_DATABASE_URL`；Milvus 真实测试已执行，不再跳过 |
 | 环境安全 | 地址、用户名、密码和数据库名仅从已被 Git 忽略的 `.env` 读取，测试未输出密码 |
 
+## 2026-12-27 · A1 教学资料 AI 整理回归
+
+基线 `3e66073`，使用仓库现有 Python 3.12 虚拟环境；模型使用离线替身，不访问外部服务。
+
+| 验证 | 结果 |
+|---|---|
+| `pytest -q tests/test_material_parse.py tests/test_material_parse_http.py` | `18 passed`，0.71 秒 |
+| A1、五路契约、文档清洗/分块回归 | `75 passed`，0.82 秒 |
+| Python 全量 `pytest -q` | `729 passed, 8 skipped`，40.47 秒；真实 Milvus 集成通过 |
+| 跳过原因 | 8 项 PostgreSQL 集成未配置 `TEST_DATABASE_URL` |
+| 覆盖边界 | 已验证接口字段、多段中文、空白、超长截断、非教学、模型重试/超时/失败和默认未装配；真实模型效果、Java/Vue 页面和教师确认保存未验证 |
+
 ## 2026-12-14 · D 模块跨模块样例
 
 | 验证 | 结果 |
