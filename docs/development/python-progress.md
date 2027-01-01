@@ -553,3 +553,16 @@ D 模块补充组卷 questionIds 和个人学情 report.full 返回转换，增�
 - 测试：新增 `tests/test_question_ai_parse.py` 16 项，覆盖契约样例、多行单选、判断（含选项字母）、简答、三种题号混排、缺答案、歧义、缺选项、重复/不连续题号、空文本、超长、无题号、无法识别块、多答案冲突、多选、CRLF。parse 16 passed；与既有 C 测试、`test_ai_contracts` 合计 92 passed。
 - 文档：新增 `python-service/docs/features/question-grading-ai/PARSING.md`（支持格式、置信度规则、16 组样例、待确认清单）。
 - 未做：HTTP 路由 `/paper/parse` 还没注册（等 C1 归属与路由开关确认）；`inferMeta` 首版不参与推断；本地旧 venv 缺 main 新依赖，全量 pytest 尚未跑，以 CI 为准。
+
+## 2027-01-01 · C1 确认归属：接入 `/paper/parse` 路由 + 多选误判修复
+
+梁子豪确认（2026-12-31）：C1 由 C 组补齐 `/paper/parse` 路由和业务实现，按现有 Java 五路契约；`defaultPoint` 默认是 Java 传来的空字符串，`inferMeta` 传 true/false，现有公共模型保持不变、缺字段或 null 按现有校验处理。C2/C3 路径和 202/TaskAccepted 也已给出，但共享任务存储与查询入口由他统一协调，先不重复实现。
+
+分支 `feature/python-parse-route`（接着已合并的 PR #51 的 `04d1c20`）。
+
+- 新增 `app/api/paper_parse.py`：`POST /paper/parse`，顶层直出 `ParseResponse`（不套平台 Envelope），挂在 `platform_router` 上；`app/main.py` 的 `create_app()` 已 include 该 router（默认启用）。公共 Schema 未改。
+- 多选误判修复：未标题型但答案含多个选项字母（`ABD`、`A、B、C`）时按 `multi` 而不是 `single`；题干标注“单选题”但答案为多字母时也改按 `multi` 并写 warning“请确认”。`A或B` 这类不确定写法仍按单选歧义交人工复核，不误改 multi。
+- 测试：`tests/test_question_ai_parse.py` 16 → **18 项**（新增两个多选误判回归）；新增 `tests/test_question_ai_parse_http.py`（成功、缺失/null/类型 422、空文本 200+warning、未知字段按现有模型忽略、OpenAPI、X-Request-ID）。同步更新 `tests/contract/test_platform_responses.py`：默认 app 的 paths 增加 `/paper/parse`，其余 4 条建议路径仍 404。
+- 验证：parse 18 passed；HTTP + platform contract 21 passed；parse + parse_http + C 模块 + 契约 + platform responses 合计 **115 passed**。本地 venv 缺 docx 等新依赖，跑 HTTP 相关测试时临时把 DSH 自带 site-packages 加进 `PYTHONPATH`（未改仓库依赖）；全量 pytest 仍以 CI 为准。
+- 文档 `PARSING.md` 同步为路由已接入、18 组样例与已确认/仍假设清单。
+- 待同步：main 已有 PR #50（material parse）与 PR #51 合并后的内容，本地分支尚未 fetch/merge；追加的两份 ledger 可能要与 main 解决冲突后再 push。C2/C3 未开始（等共享任务存储/查询入口约定）。

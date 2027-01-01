@@ -470,3 +470,15 @@ JDK 25 单独编译仓库 EduAiPythonClient，使用本地测试替身替代 Edu
 | C 模块与契约 | 加上 `tests/test_question_ai_batch.py tests/test_question_ai_draft.py tests/test_question_ai_generation.py tests/test_grading_ai.py tests/test_question_ai_llm.py tests/test_grading_ai_llm.py tests/contract/test_question_grading_contracts.py tests/test_ai_contracts.py`：92 passed |
 | 覆盖边界 | 只验规则解析；HTTP 路由未接，未跑 Java/Vue 联调，未用真实模型；`inferMeta` 首版不参与推断；20000 字符上限、默认 5 分与置信度阈值为暂定 |
 | 环境 | 本地旧 venv 缺 main 新依赖（python-docx 等），全量 pytest 未能跑；以 CI 为准 |
+
+## 2027-01-01 · C1 `/paper/parse` 路由接入 + 多选误判回归
+
+在 `feature/python-parse-route` 上验证 `app/api/paper_parse.py` 与修复后的 `text_parsing.py`。合成文本、无模型。
+
+| 验证 | 结果 |
+| --- | --- |
+| 解析 + 多选回归 | `tests/test_question_ai_parse.py`：18 passed（新增：无题型 `ABD`→multi、单选标注但答案多字母→multi 并告警） |
+| HTTP 契约 | `tests/test_question_ai_parse_http.py` + `tests/contract/test_platform_responses.py`：21 passed。覆盖 200 顶层 ParseResponse、X-Request-ID、missing/null/类型 422（VALIDATION_ERROR，无原文回显）、空文本 200+warning、未知字段沿用现有模型忽略、OpenAPI 含 `/paper/parse` 且默认 app 路径已更新 |
+| 合计 | parse + parse_http + question_ai batch/draft/generation、grading_ai、llm 测试、question grading 契约、test_ai_contracts、platform responses：**115 passed** |
+| 环境边界 | 本地旧 venv 缺 docx；HTTP/契约测试运行时临时将 DSH 自带 python site-packages 加入 PYTHONPATH（不改 uv.lock / .venv）。全量 pytest 未在本机跑，以 CI 为准 |
+| 覆盖边界 | 只验规则解析与路由契约；未与真实 Java/Vue 联调、未调真实模型；`inferMeta` 仍不参与推断；20000 字/默认 5 分/阈值仍为首版暂定 |

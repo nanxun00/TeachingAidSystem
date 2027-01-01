@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from app.api.paper_parse import router as paper_parse_router
 from app.api.routes import router
 from app.api.v1.document import router as document_router
 from app.core.config import SERVICE_VERSION, Settings
@@ -78,6 +79,7 @@ def create_app(
     )
     application.state.settings = config
     application.include_router(router)
+    application.include_router(paper_parse_router)
     if config.enable_paper_learning_routes:
         from app.api.student_analysis import router as analysis_router
         from app.api.teacher_paper import router as teacher_router
