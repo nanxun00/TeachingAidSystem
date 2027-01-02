@@ -215,6 +215,18 @@ def _normalize_choice_answer(qtype: str, raw: str, options: list[str]) -> tuple[
     return ",".join(sorted(set(letters), key=ord)), None
 
 
+def _looks_like_multi_answer(answer: str, option_count: int) -> bool:
+    """答案是否明确由多个选项字母组成（如 ABC / A、B、C / A,B,C）。
+
+    “A或B”这类不确定/歧义写法不算——它仍按单选题的歧义处理，交给人工复核。
+    """
+    body = re.sub(r"[\s,，、;；.。()（）]", "", answer.strip())
+    if len(body) < 2 or not re.fullmatch(r"[A-Ha-h]+", body):
+        return False
+    letters = {c.upper() for c in body}
+    return len(letters) >= 2 and all(ord(c) - ord("A") < option_count for c in letters)
+
+
 def _parse_block(number: str | None, content: str, default_point: str) -> _Parsed:
     work = content.strip()
 
@@ -244,14 +256,24 @@ def _parse_block(number: str | None, content: str, default_point: str) -> _Parse
     type_inferred = False
     if qtype is None:
         if len(options) >= 2:
-            qtype = "single"
-            type_inferred = True
+            if _looks_like_multi_answer(answer_raw, len(options)):
+                qtype = "multi"
+                type_inferred = True
+                warnings.append(f"{label}：未标注题型但答案含多个选项字母，按多选题处理，请确认")
+            else:
+                qtype = "single"
+                type_inferred = True
         elif answer_raw and not options and _normalize_judge(answer_raw):
             qtype = "judge"
             type_inferred = True
         else:
             qtype = "short"
             type_inferred = True
+    elif qtype == "single" and _looks_like_multi_answer(answer_raw, len(options)):
+        # 题干也明确写了“单选题”，但答案是多字母：不能把它悄悄当单选判错。
+        qtype = "multi"
+        type_inferred = True
+        warnings.append(f"{label}：题干标注为单选但答案含多个选项字母，按多选题处理，请确认")
 
     if qtype == "blank":
         # 首版不专门支持填空题；按简答题保留内容，交人工确认

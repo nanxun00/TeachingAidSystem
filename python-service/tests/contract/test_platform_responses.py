@@ -54,7 +54,8 @@ async def test_service_errors_use_safe_messages_and_real_http_status(
 @pytest.mark.anyio
 async def test_opt_in_success_validation_and_system_compatibility() -> None:
     app = create_app()
-    assert set(app.openapi()["paths"]) == {"/health", "/api/v1/info"}
+    # C1 /paper/parse 已按 Java 五路契约实装；其余建议路径仍未装配。
+    assert set(app.openapi()["paths"]) == {"/health", "/api/v1/info", "/paper/parse"}
     router = platform_router()
 
     @router.get("/test/count", response_model=Envelope[dict[str, int]])
@@ -85,7 +86,7 @@ async def test_opt_in_success_validation_and_system_compatibility() -> None:
             old = await client.get(path)
             assert old.status_code == 200 and old.json()["code"] == "OK"
             assert set(old.json()) == {"code", "message", "data"}
-        for path in ("/analysis", "/paper/generate", "/paper/parse", "/material/parse", "/graph/summarize"):
+        for path in ("/analysis", "/paper/generate", "/material/parse", "/graph/summarize"):
             missing = await client.post(path, json={})
             assert missing.status_code == 404
             assert missing.json() == {"code": "HTTP_ERROR", "message": "Request failed", "data": None}

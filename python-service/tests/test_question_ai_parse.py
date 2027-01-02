@@ -142,6 +142,7 @@ def test_ambiguous_answer_is_flagged_and_not_guessed() -> None:
     )
 
     assert result.questions[0].answer == "A或B"
+    assert result.questions[0].type == "single"
     assert any("参考答案" not in w and "需人工复核" in w for w in result.warnings)
 
 
@@ -227,6 +228,28 @@ def test_multi_choice_answer_is_normalized_when_explicit_type_given() -> None:
 
     assert result.questions[0].type == "multi"
     assert result.questions[0].answer == "A,B,C"
+
+
+def test_unlabeled_multi_letter_answer_is_not_misclassified_as_single() -> None:
+    result = _parse(
+        "1. 下列属于线性结构的有（ ）。\n"
+        "A. 数组 B. 栈 C. 队列 D. 树\n答案：ABD"
+    )
+
+    assert result.questions[0].type == "multi"
+    assert result.questions[0].answer == "A,B,D"
+    assert any("按多选题处理" in w for w in result.warnings)
+
+
+def test_explicit_single_label_with_multi_letter_answer_is_reclassified_with_warning() -> None:
+    result = _parse(
+        "1. 单选题：下列属于线性结构的有（ ）。\n"
+        "A. 数组 B. 栈 C. 队列 D. 树\n答案：A、B、C\n（6分）"
+    )
+
+    assert result.questions[0].type == "multi"
+    assert result.questions[0].answer == "A,B,C"
+    assert any("题干标注为单选" in w for w in result.warnings)
 
 
 def test_default_score_constant_and_crlf_text_preserved() -> None:
