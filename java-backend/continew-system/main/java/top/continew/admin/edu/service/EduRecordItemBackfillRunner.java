@@ -21,16 +21,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import top.continew.admin.edu.model.entity.EduQuestionDO;
 import top.continew.admin.edu.model.entity.EduRecordDO;
 import top.continew.admin.edu.model.entity.EduRecordItemDO;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -43,8 +39,6 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(prefix = "edu.record-item", name = "backfill-on-startup",
-    havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 @Order(100)
 public class EduRecordItemBackfillRunner implements ApplicationRunner {
@@ -66,16 +60,7 @@ public class EduRecordItemBackfillRunner implements ApplicationRunner {
                 if (done.contains(record.getId())) {
                     continue;
                 }
-                List<EduQuestionDO> questions = new ArrayList<>();
-                for (Map<String, Object> raw : parseItems(record.getItems())) {
-                    String qid = String.valueOf(raw.get("qid"));
-                    EduQuestionDO q = Db.getById(qid, EduQuestionDO.class);
-                    if (q != null) {
-                        questions.add(q);
-                    }
-                }
-                if (!questions.isEmpty()) {
-                    recordItemService.saveItems(record, questions);
+                if (!recordItemService.listOrBackfill(record).isEmpty()) {
                     filled++;
                 }
             }
@@ -84,19 +69,6 @@ public class EduRecordItemBackfillRunner implements ApplicationRunner {
             }
         } catch (Exception e) {
             log.warn("答题明细回填失败（不影响启动，读取时会自愈补全）：{}", e.getMessage());
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> parseItems(String items) {
-        if (items == null || items.isBlank()) {
-            return List.of();
-        }
-        try {
-            return (List<Map<String, Object>>) (List<?>) cn.hutool.json.JSONUtil.parseArray(items)
-                .toList(Map.class);
-        } catch (Exception e) {
-            return List.of();
         }
     }
 }

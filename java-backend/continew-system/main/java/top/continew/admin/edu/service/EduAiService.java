@@ -71,19 +71,46 @@ public class EduAiService {
      * @param studentId  当前学生 ID，仅用于 Java 端查库，不发给 Python
      * @param paperIds   指定试卷 ID，为空表示全部试卷
      * @param reportType 报告类型，仅作为业务参数发给 Python
-     * @param paperScope 试卷范围：all=全部试卷，papers=指定试卷
+     * @param paperScope 试卷范围：all=全部试卷，papers=指定试卷，records=指定作答
      */
     public Map<String, Object> analysis(String studentId, List<String> paperIds,
         String reportType, String paperScope) {
-        List<String> selectedPaperIds = paperIds == null ? List.of() : paperIds.stream()
-            .filter(StrUtil::isNotBlank).distinct().collect(Collectors.toList());
+        return analysis(studentId, paperIds, List.of(), reportType, paperScope);
+    }
+
+    /**
+     * AI 学情分析：支持按试卷（paperIds）或按作答记录（recordIds）筛选。
+     * recordIds 与 studentId 强绑定，任一记录不属于当前学生即拒绝，避免跨学生读取。
+     */
+    public Map<String, Object> analysis(String studentId, List<String> paperIds,
+        List<String> recordIds, String reportType, String paperScope) {
+        List<String> selectedPaperIds = normalizeIds(paperIds);
+        List<String> selectedRecordIds = normalizeIds(recordIds);
         LambdaQueryWrapper<EduRecordDO> query = Wrappers.lambdaQuery(EduRecordDO.class)
             .eq(EduRecordDO::getStudentId, studentId);
+        if (!selectedRecordIds.isEmpty()) {
+            query.in(EduRecordDO::getId, selectedRecordIds);
+        }
         if (!selectedPaperIds.isEmpty()) {
             query.in(EduRecordDO::getPaperId, selectedPaperIds);
         }
         List<EduRecordDO> records = Db.list(query);
+        if (!selectedRecordIds.isEmpty()) {
+            Set<String> owned = records.stream().map(EduRecordDO::getId)
+                .collect(Collectors.toSet());
+            if (!owned.containsAll(selectedRecordIds)) {
+                throw new EduException(EduError.FORBIDDEN, "分析对象与当前身份不一致或作答记录不存在");
+            }
+        }
         records.sort(Comparator.comparing(r -> r.getTs() == null ? 0L : r.getTs()));
+        if (records.isEmpty()) {
+            Map<String, Object> report = new LinkedHashMap<>();
+            report.put("full", "");
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("report", report);
+            result.put("empty", true);
+            return result;
+        }
 
         List<Map<String, Object>> testRecords = new ArrayList<>();
         Map<String, EduQuestionDO> questionCache = new HashMap<>();
@@ -143,7 +170,12 @@ public class EduAiService {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("reportType", StrUtil.isBlank(reportType) ? "analysis" : reportType);
         payload.put("paperScope", StrUtil.isBlank(paperScope)
-            ? (selectedPaperIds.isEmpty() ? "all" : "papers") : paperScope);
+            ? (!selectedRecordIds.isEmpty() ? "records"
+                : (selectedPaperIds.isEmpty() ? "all" : "papers"))
+            : paperScope);
+        if (!selectedRecordIds.isEmpty()) {
+            payload.put("recordIds", selectedRecordIds);
+        }
         payload.put("paperIds", selectedPaperIds);
         payload.put("paperCount", records.stream().map(EduRecordDO::getPaperId)
             .filter(StrUtil::isNotBlank).distinct().count());
@@ -154,7 +186,13 @@ public class EduAiService {
         report.put("full", extractReportText(response));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("report", report);
+        result.put("empty", false);
         return result;
+    }
+
+    private List<String> normalizeIds(List<String> ids) {
+        return ids == null ? List.of() : ids.stream().filter(StrUtil::isNotBlank)
+            .distinct().collect(Collectors.toList());
     }
 
     /**
@@ -301,9 +339,17 @@ public class EduAiService {
             return emptyTeacherResult(candidateSetVersion, name);
         }
 
-        Map<String, Object> response = candidatePayload.isEmpty() ? null
-            : pythonClient.generateTeacherPaper(Map.of("constraints", req,
-                "candidates", candidatePayload));
+        Map<String, Object> response;
+        try {
+            response = candidatePayload.isEmpty() ? null
+                : pythonClient.generateTeacherPaper(Map.of("constraints", req,
+                    "candidates", candidatePayload));
+        } catch (EduException e) {
+            if (EduError.SERVER_ERROR.equals(e.getCode())) {
+                return emptyTeacherResult(candidateSetVersion, name, e.getMessage(), true);
+            }
+            throw e;
+        }
         List<String> selectedIds = extractIds(response, candidateIds);
         if (selectedIds.isEmpty()) {
             return emptyTeacherResult(candidateSetVersion, name);
@@ -348,16 +394,24 @@ public class EduAiService {
         result.put("candidateSetVersion", candidateSetVersion);
         result.put("name", StrUtil.isNotBlank(name) ? name : "智能组卷");
         result.put("msg", "");
+        result.put("pythonError", false);
         return result;
     }
 
     private Map<String, Object> emptyTeacherResult(String candidateSetVersion, String name) {
+        return emptyTeacherResult(candidateSetVersion, name,
+            "本次未生成符合要求的试卷，请补充候选题或调整组卷条件后重试", false);
+    }
+
+    private Map<String, Object> emptyTeacherResult(String candidateSetVersion, String name,
+        String msg, boolean pythonError) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("questions", List.of());
         result.put("questionIds", List.of());
         result.put("candidateSetVersion", candidateSetVersion);
         result.put("name", StrUtil.isNotBlank(name) ? name : "智能组卷");
-        result.put("msg", "本次未生成符合要求的试卷，请补充候选题或调整组卷条件后重试");
+        result.put("msg", msg);
+        result.put("pythonError", pythonError);
         return result;
     }
 

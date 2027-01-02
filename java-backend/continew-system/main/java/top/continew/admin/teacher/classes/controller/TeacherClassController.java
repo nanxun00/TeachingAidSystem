@@ -185,8 +185,35 @@ public class TeacherClassController {
     public EduResp.Success publish(@RequestBody(required = false) Map<String, Object> body) {
         String teacherId = EduContext.requireTeacherId();
         String classId = body == null ? null : str(body.get("classId"));
-        syncQueueService.enqueue(teacherId, classId);
-        return EduResp.Success.builder().success(true).published(0).synced(0).build();
+        String taskId = syncQueueService.enqueue(teacherId, classId);
+        return EduResp.Success.builder().success(true).published(0).synced(0).taskId(taskId)
+            .build();
+    }
+
+    @Operation(summary = "查询同步任务状态")
+    @GetMapping("/sync/students/task")
+    public Map<String, Object> syncTaskStatus(@RequestParam String taskId) {
+        String teacherId = EduContext.requireTeacherId();
+        Map<String, Object> task = syncQueueService.status(taskId);
+        if (task.isEmpty() || !teacherId.equals(String.valueOf(task.get("teacherId")))) {
+            throw new top.continew.admin.edu.exception.EduException(
+                top.continew.admin.edu.constant.EduError.FORBIDDEN, "无权查询该同步任务");
+        }
+        return task;
+    }
+
+    @Operation(summary = "幂等重试失败的同步任务")
+    @PostMapping("/sync/students/retry")
+    public Map<String, Object> retrySyncTask(@RequestBody Map<String, Object> body) {
+        String teacherId = EduContext.requireTeacherId();
+        String taskId = str(body == null ? null : body.get("taskId"));
+        Map<String, Object> task = syncQueueService.status(taskId);
+        if (task.isEmpty() || !teacherId.equals(String.valueOf(task.get("teacherId")))) {
+            throw new top.continew.admin.edu.exception.EduException(
+                top.continew.admin.edu.constant.EduError.FORBIDDEN, "无权操作该同步任务");
+        }
+        boolean retried = syncQueueService.retry(taskId);
+        return Map.of("taskId", taskId, "retried", retried);
     }
 
     private String str(Object v) {

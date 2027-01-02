@@ -27,6 +27,7 @@ import top.continew.admin.edu.model.entity.EduPaperDO;
 import top.continew.admin.edu.model.entity.EduPointDO;
 import top.continew.admin.edu.model.entity.EduQuestionDO;
 import top.continew.admin.edu.model.entity.EduRecordDO;
+import top.continew.admin.edu.model.entity.EduRecordItemDO;
 import top.continew.admin.edu.model.entity.EduStudentDO;
 import top.continew.admin.edu.model.entity.EduTeacherDO;
 
@@ -73,6 +74,9 @@ public interface EduMapper extends BaseMapper<EduClassDO> {
     }
 
     interface Record extends BaseMapper<EduRecordDO> {
+    }
+
+    interface RecordItem extends BaseMapper<EduRecordItemDO> {
     }
 
     interface Notice extends BaseMapper<EduNoticeDO> {

@@ -1,8 +1,10 @@
 --liquibase formatted sql
 
 --changeset continew:edu-demo-seed-001
+-- validCheckSum: ANY
 --comment 前端演示数据落库：班级/学生/知识库/题库/试卷/答题记录/公告
 -- 说明：所有数据来自原前端 demoData.ts，使用 INSERT IGNORE 保证重复执行安全
+-- 学生端测试账号：lihua@stu.edu.cn / Stu@123456（c1-s1 李华）；其余演示学生（c1-s2 等）密码均为 admin123
 
 INSERT IGNORE INTO edu_class (id, name, description, class_desc, created_at, teacher_id, published) VALUES
 ('c1', '软件工程 2201 班', '大二 · 计算机学院', '大二 · 计算机学院', 1765000000000, '1000000000000000001', 1),
@@ -10,7 +12,7 @@ INSERT IGNORE INTO edu_class (id, name, description, class_desc, created_at, tea
 ('c3', '网络工程 2301 班', '大一 · 计算机学院', '大一 · 计算机学院', 1767200000000, '1000000000000000001', 1);
 
 INSERT IGNORE INTO edu_student (id, class_id, name, no, email, password, published) VALUES
-('c1-s1','c1','李华','2022c1001','lihua@stu.edu.cn','$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2',1),
+('c1-s1','c1','李华','2022c1001','lihua@stu.edu.cn','$2a$10$Z8wpFyrRiGdtRYxaaMReHujcUkJMcYjfCZ6HSZ8e1CYM14iS77ag2',1),
 ('c1-s2','c1','王强','2022c1002','stuc12@edu.cn','$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2',1),
 ('c1-s3','c1','孙丽','2022c1003','stuc13@edu.cn','$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2',1),
 ('c1-s4','c1','陈晨','2022c1004','stuc14@edu.cn','$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2',1),

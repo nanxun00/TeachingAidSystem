@@ -85,6 +85,7 @@ public final class EduResp {
         private Integer published;
         private Integer synced;
         private Integer expireIn;
+        private String taskId;
     }
 
     @Data

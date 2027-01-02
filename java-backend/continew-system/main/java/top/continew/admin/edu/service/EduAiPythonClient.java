@@ -25,6 +25,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import top.continew.admin.edu.constant.EduError;
+import top.continew.admin.edu.exception.EduException;
 
 import java.time.Duration;
 import java.util.Map;
@@ -79,10 +81,10 @@ public class EduAiPythonClient {
     }
 
     /**
-     * 请求 Python 基于测试答题数据生成学情分析文字。
+     * 请求 Python 基于测试答题数据生成学情分析文字；依赖异常显式抛出，便于与空数据区分。
      */
     public Map<String, Object> analyze(Map<String, Object> payload) {
-        return postMap(analysisPath, payload);
+        return requestMap(analysisPath, payload, "AI 学情分析服务暂不可用，请稍后重试");
     }
 
     /**
@@ -93,10 +95,10 @@ public class EduAiPythonClient {
     }
 
     /**
-     * 请求 Python D 模块从教师课程候选题中挑选组卷题目。
+     * 请求 Python D 模块从教师课程候选题中挑选组卷题目；依赖异常显式抛出，便于与「无解」区分。
      */
     public Map<String, Object> generateTeacherPaper(Map<String, Object> payload) {
-        return postMap(teacherPaperGeneratePath, payload);
+        return requestMap(teacherPaperGeneratePath, payload, "AI 组卷服务暂不可用，请稍后重试");
     }
 
     /**
@@ -118,12 +120,22 @@ public class EduAiPythonClient {
      * 调用失败返回 null，由调用方降级处理。
      */
     private Map<String, Object> postMap(String path, Object payload) {
+        return requestMap(path, payload, null);
+    }
+
+    /**
+     * 统一 POST JSON；errorMessage 非空时表示依赖异常需要显式抛出，不再静默降级。
+     */
+    private Map<String, Object> requestMap(String path, Object payload, String errorMessage) {
         String token = concurrencyGuard.acquireAi();
         try {
             String response = client().post().uri(baseUrl + path)
                 .contentType(MediaType.APPLICATION_JSON).body(payload).retrieve()
                 .body(String.class);
             if (StrUtil.isBlank(response)) {
+                if (errorMessage != null) {
+                    throw new EduException(EduError.SERVER_ERROR, errorMessage);
+                }
                 return null;
             }
             String text = response.trim();
@@ -131,8 +143,13 @@ public class EduAiPythonClient {
                 return JSONUtil.parseObj(text);
             }
             return Map.of("text", text);
+        } catch (EduException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("调用 Python AI 服务 {} 失败：{}", path, e.getMessage());
+            if (errorMessage != null) {
+                throw new EduException(EduError.SERVER_ERROR, errorMessage, e);
+            }
             return null;
         } finally {
             concurrencyGuard.releaseAi(token);

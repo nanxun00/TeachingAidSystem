@@ -22,6 +22,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.toolkit.Db;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import top.continew.admin.edu.constant.EduError;
 import top.continew.admin.edu.exception.EduException;
 import top.continew.admin.edu.model.entity.EduClassDO;
@@ -67,6 +68,7 @@ public class EduExamService {
      * @param answers   原始作答
      * @param times     每题用时（仅参考，最终以服务端为准）
      */
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> submit(String paperId, String studentId, String classId,
         Map<String, String> answers, Map<String, Integer> times, String idempotencyKey) {
         concurrencyGuard.acquireExamSubmit();

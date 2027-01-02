@@ -57,13 +57,26 @@ public class StudentAnalysisController {
         }
         String reportType = body.get("reportType") == null ? "analysis" : String.valueOf(body
             .get("reportType"));
-        @SuppressWarnings("unchecked")
-        List<String> paperIds = (List<String>) body.get("paperIds");
+        List<String> paperIds = toStringList(body.get("paperIds"));
+        List<String> recordIds = toStringList(body.get("recordIds"));
         Object scopeValue = body.get("paperScope") == null ? body.get("scopeMode")
             : body.get("paperScope");
         String paperScope = scopeValue == null
-            ? (paperIds == null || paperIds.isEmpty() ? "all" : "papers")
+            ? (!recordIds.isEmpty() ? "records"
+                : (paperIds.isEmpty() ? "all" : "papers"))
             : String.valueOf(scopeValue);
-        return aiService.analysis(studentId, paperIds, reportType, paperScope);
+        return aiService.analysis(studentId, paperIds, recordIds, reportType, paperScope);
+    }
+
+    private List<String> toStringList(Object value) {
+        if (value == null) {
+            return List.of();
+        }
+        if (value instanceof Iterable<?> iterable) {
+            List<String> result = new java.util.ArrayList<>();
+            iterable.forEach(item -> result.add(String.valueOf(item)));
+            return result;
+        }
+        return List.of(String.valueOf(value));
     }
 }

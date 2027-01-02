@@ -1160,8 +1160,12 @@ public class EduDataService {
     /**
      * 把教师个人库复制到本班每个学生的独立命名空间，而不是仅翻转 published 标记。
      *
+     * <p>未选班级时按教师名下所有班级分别同步，每名学生只接收自己所在班级的资料，
+     * 绝不把多班资料合并发给同一名学生。</p>
+     *
      * @return 本次同步的学生数
      */
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public int syncToStudents(String teacherId, String classId) {
         List<String> sourceClassIds;
         if (StrUtil.isNotBlank(classId)) {
@@ -1173,14 +1177,19 @@ public class EduDataService {
         if (sourceClassIds.isEmpty()) {
             return 0;
         }
-        List<String> studentIds = Db.lambdaQuery(EduStudentDO.class)
-            .in(EduStudentDO::getClassId, sourceClassIds).list().stream()
-            .map(EduStudentDO::getId).filter(StrUtil::isNotBlank).distinct()
-            .collect(Collectors.toList());
-        for (String studentId : studentIds) {
-            syncOneStudent(studentId, sourceClassIds);
+        List<EduStudentDO> students = Db.lambdaQuery(EduStudentDO.class)
+            .in(EduStudentDO::getClassId, sourceClassIds).list();
+        int synced = 0;
+        for (EduStudentDO student : students) {
+            String studentId = student.getId();
+            String ownClassId = student.getClassId();
+            if (StrUtil.isBlank(studentId) || !sourceClassIds.contains(ownClassId)) {
+                continue;
+            }
+            syncOneStudent(studentId, List.of(ownClassId));
+            synced++;
         }
-        return studentIds.size();
+        return synced;
     }
 
     private void syncOneStudent(String studentId, List<String> sourceClassIds) {
